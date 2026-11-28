@@ -2841,7 +2841,7 @@ const additionalCards={
 const starterDeck=seed.map(t=>{const quiz=challenges.find(q=>q.topic===t.id);const [q,a,why]=additionalCards[t.id]||[quiz.forms[0].q,quiz.forms[0].options[0],quiz.why];return {id:t.id,q,a,why}});
 let deckMode='auto',shownCard=null,faceUp=false;
 function reviewQueue(){
- return state.cards.filter(c=>plan().ids.includes(c.id)&&c.due<=Date.now()).sort((a,b)=>Number(b.reason==='erro')-Number(a.reason==='erro')||a.due-b.due)
+ return state.cards.filter(c=>plan().ids.includes(c.id)&&!c.ankiHeld&&c.due<=Date.now()).sort((a,b)=>Number(b.reason==='erro')-Number(a.reason==='erro')||a.due-b.due)
 }
 function starterQueue(){
  const ranks=new Map([...ranked(),...topics().filter(t=>isPractice(t.id))].map((t,i)=>[t.id,i]));
@@ -2867,7 +2867,7 @@ function errorGames(){
 function deckView(){
  const due=reviewQueue(),starters=starterQueue(),starter=deckMode==='starter'||deckMode==='auto'&&!due.length,card=starter?starters[0]:due[0];
  if(shownCard!==card){shownCard=card;faceUp=false}
- const controls='<div class="actions">'+btn('Minha revisão ('+due.length+')','deckPersonal')+' '+btn('Iniciais ('+starters.length+')','deckStarter')+' '+btn('Criar cartão','card')+' '+btn('Importar Anki','ankiImport')+' '+btn('Gerenciar cartões','myCards')+'</div>'+(ankiNotice?'<p role="status">'+esc(ankiNotice)+'</p>':'');
+ const controls='<div class="actions">'+btn('Minha revisão ('+due.length+')','deckPersonal')+' '+btn('Iniciais ('+starters.length+')','deckStarter')+' '+btn('Criar cartão','card')+' '+btn('Importar Anki','ankiImport')+' '+btn('Liberar por assunto','releaseAnki')+' '+btn('Gerenciar cartões','myCards')+'</div>'+(ankiNotice?'<p role="status">'+esc(ankiNotice)+'</p>':'');
  let html='<h1>Flashcards</h1>'+controls+errorGames();
  if(!card)return html+'<section class="box"><h2>'+ (starter?'Baralho inicial concluído':'Revisão em dia')+'</h2><p>'+ (starter?'Os cartões que você marcou para rever estão na sua revisão pessoal.':'Erros em quizzes e associações aparecem aqui. Você também pode incluir dúvidas e conteúdos importantes.')+'</p></section>';
  const topic=topics().find(t=>t.id===card.id);
@@ -3122,20 +3122,19 @@ function inventory(){
  return rows
 }
 let catalogSearch='';
-function filterAssets(){
- const query=normal(catalogSearch);let count=0;
- for(const row of document.querySelectorAll('.assetRow')){
-  row.hidden=!normal(row.dataset.search).includes(query);row.style.display=row.hidden?'none':'';if(!row.hidden)count++;
- }
- const status=document.querySelector('#catalogCount');if(status)status.textContent=count+' itens';
+let catalogPage=0;
+function searchCatalog(){
+ const input=$('#catalogSearch'),pos=input.selectionStart;catalogSearch=input.value;catalogPage=0;
+ render();const next=$('#catalogSearch');next.focus();try{next.setSelectionRange(pos,pos)}catch{}
 }
-document.addEventListener('input',e=>{if(e.target.id==='catalogSearch'){catalogSearch=e.target.value;filterAssets()}});
+document.addEventListener('input',e=>{if(e.target.id==='catalogSearch')searchCatalog()});
 function acervo(){
  const types={quiz:'Quizzes',flash:'Flashcards',conceitos:'Conceitos',formulas:'Fórmulas'},ts=topics(),subjects=[...new Set(ts.map(t=>t.subject))];
  if(!subjects.includes(collectionSubject))collectionSubject='';
- const list=inventory().filter(r=>(r.type===collectionKind||r.type==='pair'&&r.item.mode===collectionKind)&&(!collectionSubject||ts.find(t=>t.id===r.topic)?.subject===collectionSubject));
+ const lookup=new Map(ts.map(t=>[t.id,t])),query=normal(catalogSearch);const list=inventory().filter(r=>(r.type===collectionKind||r.type==='pair'&&r.item.mode===collectionKind)&&(!collectionSubject||lookup.get(r.topic)?.subject===collectionSubject)).filter(r=>!query||normal([r.title,r.item.why,r.item.a,...(r.item.answers||[]),...(r.item.forms||[]).flatMap(f=>[f.q,...f.options]),r.item.right,lookup.get(r.topic)?.name].filter(Boolean).join(' ')).includes(query));
+ catalogPage=Math.min(catalogPage,Math.max(0,Math.ceil(list.length/50)-1));
  const add=collectionKind==='quiz'?'newQuestion':collectionKind==='flash'?'card':'catalogPair';
- return '<section class="box"><div class="between"><h2>Meu acervo</h2>'+btn('Adicionar '+({quiz:'pergunta',flash:'flashcard',conceitos:'conceito',formulas:'fórmula'})[collectionKind],add,'',true)+'</div><div class="catalogFilters"><label>Material<select id="catalogKind">'+Object.entries(types).map(([k,v])=>'<option value="'+k+'" '+(k===collectionKind?'selected':'')+'>'+v+'</option>').join('')+'</select></label><label>Matéria<select id="catalogSubject"><option value="">Todas as matérias</option>'+subjects.map(s=>'<option '+(s===collectionSubject?'selected':'')+'>'+esc(s)+'</option>').join('')+'</select></label></div><label>Buscar no acervo<input id="catalogSearch" type="search" value="'+esc(catalogSearch)+'"></label><p class="sub" id="catalogCount">'+list.length+' itens</p>'+list.map(r=>'<article class="assetRow" data-search="'+esc([r.title,r.item.why,r.item.a,...(r.item.answers||[]),...(r.item.forms||[]).flatMap(f=>[f.q,...f.options]),r.item.right].filter(Boolean).join(' '))+'"><div><small>'+esc(ts.find(t=>t.id===r.topic).name)+' · '+(r.base?'Inicial':'Pessoal')+'</small><strong>'+esc(r.title)+'</strong></div><div>'+btn('Editar','assetEdit',r.key)+' '+btn('Excluir','assetDelete',r.key)+'</div></article>').join('')+'</section>'
+ return '<section class="box"><div class="between"><h2>Meu acervo</h2>'+btn('Adicionar '+({quiz:'pergunta',flash:'flashcard',conceitos:'conceito',formulas:'fórmula'})[collectionKind],add,'',true)+'</div><div class="catalogFilters"><label>Material<select id="catalogKind">'+Object.entries(types).map(([k,v])=>'<option value="'+k+'" '+(k===collectionKind?'selected':'')+'>'+v+'</option>').join('')+'</select></label><label>Matéria<select id="catalogSubject"><option value="">Todas as matérias</option>'+subjects.map(s=>'<option '+(s===collectionSubject?'selected':'')+'>'+esc(s)+'</option>').join('')+'</select></label></div><label>Buscar no acervo<input id="catalogSearch" type="search" value="'+esc(catalogSearch)+'"></label><p class="sub" id="catalogCount">'+list.length+' itens</p>'+list.slice(catalogPage*50,(catalogPage+1)*50).map(r=>'<article class="assetRow"><div><small>'+esc(ts.find(t=>t.id===r.topic).name)+' · '+(r.base?'Inicial':'Pessoal')+'</small><strong>'+esc(r.title)+'</strong></div><div>'+btn('Editar','assetEdit',r.key)+' '+btn('Excluir','assetDelete',r.key)+'</div></article>').join('')+(list.length>50?'<div class="actions">'+(catalogPage?btn('Anterior','catalogPrev'):'')+' '+(catalogPage+1)+' / '+Math.ceil(list.length/50)+' '+((catalogPage+1)*50<list.length?btn('Próxima','catalogNext'):'')+'</div>':'')+'</section>'
 }
 function practiceScreen(){return '<h1>Praticar</h1><div class="switcher">'+['play','library'].map((x,i)=>'<button data-act="practiceTab" data-id="'+x+'" aria-pressed="'+(x===practiceTab)+'">'+['Jogar','Meu acervo'][i]+'</button>').join('')+'</div>'+(practiceTab==='library'?acervo():quizView())}
 function manageAsset(key,remove){
@@ -3171,8 +3170,8 @@ function manageAsset(key,remove){
 }
 document.addEventListener('change',e=>{
  if(e.target.dataset.stage){const id=e.target.dataset.stage;if(!plan().ids.includes(id))return;const open=[...document.querySelectorAll('#screen details')].map(d=>d.open);(plan().stages??={})[id]=Number(e.target.value);persist();document.querySelectorAll('#screen details').forEach((d,i)=>d.open=!!open[i])}
- if(e.target.id==='catalogKind'){collectionKind=e.target.value;render()}
- if(e.target.id==='catalogSubject'){collectionSubject=e.target.value;render()}
+ if(e.target.id==='catalogKind'){collectionKind=e.target.value;catalogPage=0;render()}
+ if(e.target.id==='catalogSubject'){collectionSubject=e.target.value;catalogPage=0;render()}
 });
 
 'use strict';
@@ -3389,7 +3388,7 @@ function render(){const ts=topics(),rs=ranked(),first=rs[0],p=plan();$('#objecti
  html+='<details><summary>Últimas sessões</summary>'+recent.map(l=>'<div class="row">'+esc(state.topics.find(t=>t.id===l.id).name)+'<small>'+new Date(l.time).toLocaleDateString('pt-BR')+' · '+l.ok+'/'+l.n+' · '+(l.fresh?'Inéditas':'Revisão')+'</small></div>').join('')+'</details>'
  }
  if(tab!=='Hoje'&&state.plans.some(p=>p.timer))html=timerView()+html;
- $('#screen').innerHTML=html;if(document.querySelector('#catalogSearch'))filterAssets()
+ $('#screen').innerHTML=html;
 }
 function topicRow(t){return '<div class="row between"><div><strong>'+esc(t.name)+'</strong><small>'+esc(t.subject)+' · '+pct(t)+'</small></div>'+(state.plans.some(p=>p.timer)?'':btn('▶ Iniciar','focus',t.id))+' '+btn('Registrar questões','study',t.id)+(isPractice(t.id)?'':' '+btn('Incidência','incidenceEdit',t.id))+'</div>'}
 function modal(title,html,save){$('#dialogTitle').textContent=title;$('#fields').innerHTML=html;onSave=save;$('dialog').showModal()}
@@ -3411,7 +3410,7 @@ document.onclick=e=>{const b=e.target.closest('[data-act]');if(!b)return;const i
  case 'quizCard':quizCard();return;
  case 'quizNext':quizNext();return;
  case 'newQuestion':createQuestion();return;case 'newPair':createPair();return;case 'pairs':startPairs(id);return;case 'pairleft':pickPair('left',+id);return;case 'pairright':pickPair('right',+id);return;case 'lobby':pairing=null;practice=null;break;
- case 'ankiImport':ankiImport();return;case 'myCards':tab='Praticar';collectionKind='flash';practiceTab='library';break;case 'card':flashEditor(null);return;
+ case 'releaseAnki':releaseAnki();return;case 'ankiImport':ankiImport();return;case 'catalogPrev':catalogPage=Math.max(0,catalogPage-1);break;case 'catalogNext':catalogPage++;break;case 'myCards':tab='Praticar';collectionKind='flash';practiceTab='library';break;case 'card':flashEditor(null);return;
  case 'editFlash':flashEditor(shownCard);return;
  case 'weakQuiz':playQuiz('',false,true);return;
  case 'weakPairs':startPairs(id,true);return;
@@ -4602,7 +4601,7 @@ async function ankiRead(file){
   if(modern){for(const [,data] of protoFields(b).filter(([k])=>k===1)){const name=new Map(protoFields(data)).get(1);media.set(ankiText.decode(name),String(media.size))}}
   else for(const [idx,name] of Object.entries(JSON.parse(ankiText.decode(b))))media.set(name,idx);
  }
- const assets=new Map();
+ const assets=new Map(),images=new Map();
  async function pictures(names){
   const result=[];
   for(const name of new Set(names)){
@@ -4610,7 +4609,7 @@ async function ankiRead(file){
    if(!type||!media.has(name))continue;
    if(!assets.has(name)){const entry=zip.file(media.get(name));if(!entry)continue;
     const blob=new Blob([await unpack(entry)],{type:'image/'+type});
-    assets.set(name,await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=reject;r.readAsDataURL(blob)}));
+    const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await blob.arrayBuffer())),b=>b.toString(16).padStart(2,'0')).join('');assets.set(name,hash);if(!images.has(hash))images.set(hash,await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=reject;r.readAsDataURL(blob)}));
    }
    result.push(assets.get(name));
   }
@@ -4621,46 +4620,92 @@ async function ankiRead(file){
  const cards=[];let skipped=0;
  try{
   const models=ankiModels(db,modern);
-  for(const [guid,mid,ord,raw,modified] of ankiRows(db,'SELECT n.guid,n.mid,c.ord,n.flds,n.mod FROM cards c JOIN notes n ON n.id=c.nid ORDER BY c.id')){
+  const decks=modern?new Map(ankiRows(db,'SELECT id,name FROM decks').map(([id,name])=>[id,name.replaceAll('\x1f','::')])):new Map(Object.entries(JSON.parse(ankiRows(db,'SELECT decks FROM col')[0][0])).map(([id,d])=>[Number(id),d.name]));
+  for(const [guid,mid,ord,raw,modified,did] of ankiRows(db,'SELECT n.guid,n.mid,c.ord,n.flds,n.mod,CASE WHEN c.odid>0 THEN c.odid ELSE c.did END FROM cards c JOIN notes n ON n.id=c.nid ORDER BY c.id')){
    const model=models[mid],parts=raw.split('\x1f'),values=new Map((model?.flds||[]).map((f,i)=>[f.name,parts[i]||'']));
    const tpl=model?.tmpls[ord]||model?.tmpls[0];
    if(!tpl){skipped++;continue}
    const front=ankiSide(tpl.qfmt,values,ord,false),back=ankiSide(tpl.afmt,values,ord,true);
    const qImages=await pictures(front.images),aImages=await pictures(back.images);
    if(!front.text&&!qImages.length||!back.text&&!aImages.length){skipped++;continue}
-   cards.push({ankiKey:JSON.stringify([guid,ord]),ankiModified:modified,q:front.text||'Imagem da pergunta',a:back.text||'Imagem da resposta',qImages,aImages});
+   cards.push({ankiDeck:decks.get(did)||'A classificar',ankiKey:JSON.stringify([guid,ord]),ankiModified:modified,q:front.text||'Imagem da pergunta',a:back.text||'Imagem da resposta',qImages,aImages});
   }
  }finally{db.close()}
- return {cards,skipped};
+ return {cards,skipped,images};
 }
-function applyAnki(batch,topic){
- const known=new Map(state.cards.filter(c=>c.ankiKey&&plan().ids.includes(c.id)).map(c=>[c.ankiKey,c]));
+function deckParts(path){return path.split('::').map(s=>s.replace(/^\s*\d+(?:\.\d+)*[.)]?\s*/u,'').replace(/^[^\p{L}\p{N}]+/u,'').trim()||s)}
+function deckInfo(path){
+ const parts=deckParts(path);
+ return {subject:parts.length>2?parts[1]:parts[0],name:parts.length>2?parts.slice(2).join(' › '):parts.at(-1)};
+}
+function deckPreview(batch){
+ const groups=new Map(),subjects=[...new Set(studyItems().map(t=>t.subject))].sort();
+ for(const card of batch.cards){
+  const {subject}=deckInfo(card.ankiDeck),paths=groups.get(subject)||new Map();
+  paths.set(card.ankiDeck,(paths.get(card.ankiDeck)||0)+1);groups.set(subject,paths);
+ }
+ const choice=(name,selected,fallback)=>'<select name="'+name+'"><option value="">'+fallback+'</option>'+subjects.map(s=>'<option '+(selected===s?'selected':'')+'>'+esc(s)+'</option>').join('')+'</select>';
+ batch.groups=[...groups].sort(([a],[b])=>a.localeCompare(b,'pt'));
+ return batch.groups.map(([subject,paths],i)=>{
+  const saved=plan().ankiGroups?.[subject];
+  const match=saved??subjects.find(s=>normal(s)===normal(subject));
+  return '<details><summary>'+esc(subject)+' · '+[...paths.values()].reduce((a,b)=>a+b,0)+' cartões</summary><label>Matéria no plano'+choice('group'+i,match,'Manter matéria do Anki')+'</label>'+[...paths].map(([path,count],j)=>'<label>'+esc(deckInfo(path).name)+' · '+count+choice('path'+i+'-'+j,plan().ankiPaths?.[path],'Usar vínculo da matéria')+'</label>').join('')+'</details>';
+ }).join('');
+}
+function applyAnki(batch,form){
+ const p=plan(),ids=new Set(p.ids),known=new Map(state.cards.filter(c=>c.ankiKey&&ids.has(c.id)).map(c=>[c.ankiKey,c]));
+ const existing=new Map(state.topics.filter(t=>ids.has(t.id)&&t.ankiDeck).map(t=>[t.ankiDeck,t]));
+ const target=new Map();
+ p.ankiGroups??={};p.ankiPaths??={};p.practiceOnly??=[];
+ for(const [i,[group,paths]] of batch.groups.entries()){
+  const mapped=form.get('group'+i)||'';p.ankiGroups[group]=mapped;
+  for(const [j,path] of [...paths.keys()].entries()){
+   const override=form.get('path'+i+'-'+j)||'';p.ankiPaths[path]=override;
+   const subject=override||mapped||group;
+   let t=existing.get(path);
+   if(!t){t={id:crypto.randomUUID(),name:deckInfo(path).name,subject,group:subject,inc:null,source:'Anki',ankiDeck:path};state.topics.push(t);p.ids.push(t.id);p.practiceOnly.push(t.id)}
+   else if(t.subject!==subject){t.subject=t.group=subject;if(p.edital?.bindings?.[t.id])Object.assign(p.edital.bindings[t.id],{subject,group:subject})}
+   target.set(path,t.id);
+  }
+ }
+ Object.assign(state.ankiMedia??={},Object.fromEntries(batch.images));
  let added=0,updated=0,kept=0;
  for(const data of batch.cards){
-  const old=known.get(data.ankiKey);
-  if(old){if(data.ankiModified<=old.ankiModified){kept++;continue}Object.assign(old,data);updated++}
-  else{const card={...data,id:topic,reason:'Anki',step:0,due:Date.now()};state.cards.push(card);known.set(data.ankiKey,card);added++}
+  const old=known.get(data.ankiKey),id=target.get(data.ankiDeck);
+  if(old){old.id=id;old.ankiDeck=data.ankiDeck;if(data.ankiModified<=old.ankiModified){kept++;continue}Object.assign(old,data);updated++}
+  else{const card={...data,id,ankiHeld:true,reason:'Anki',step:0,due:0};state.cards.push(card);known.set(data.ankiKey,card);added++}
  }
- return added+' novos · '+updated+' atualizados · '+kept+' já presentes · '+batch.skipped+' incompatíveis';
+ return added+' novos no acervo · '+updated+' atualizados · '+kept+' já presentes · '+batch.skipped+' incompatíveis';
+}
+function releaseAnki(){
+ const counts=new Map(),ids=new Set(plan().ids);
+ for(const c of state.cards)if(ids.has(c.id)&&c.ankiHeld)counts.set(c.id,(counts.get(c.id)||0)+1);
+ const options=topics().filter(t=>counts.has(t.id)).sort((a,b)=>a.subject.localeCompare(b.subject,'pt')||a.name.localeCompare(b.name,'pt'));
+ if(!options.length){ankiNotice='Todos os cartões importados já estão liberados.';render();return}
+ modal('Liberar cartões para revisão','<label>Matéria e assunto<select name="deck">'+options.map(t=>'<option value="'+esc(t.id)+'">'+esc(t.subject+' › '+t.name)+' ('+counts.get(t.id)+')</option>').join('')+'</select></label><label>Quantidade de cartões novos<input required type="number" name="quantity" min="1" step="1" value="10"></label>',f=>{
+  const group=f.get('deck'),count=Number(f.get('quantity'));if(!Number.isSafeInteger(count)||count<1)return false;
+  const cards=state.cards.filter(c=>c.id===group&&c.ankiHeld).slice(0,count);
+  cards.forEach(c=>{c.ankiHeld=false;c.due=Date.now()});deckMode='personal';ankiNotice=cards.length+' cartões liberados para revisão.';
+ });
 }
 function ankiImport(){
  if(!needTopic())return;
  let batch=null,seq=0;
- modal('Importar baralho Anki',topicField()+'<label>Baralho (.apkg)<input required type="file" id="ankiFile" accept=".apkg"></label><p role="status" id="ankiStatus"></p>',f=>{
+ modal('Importar baralho Anki','<label>Baralho (.apkg)<input required type="file" id="ankiFile" accept=".apkg"></label><p role="status" id="ankiStatus"></p><div id="ankiPreview"></div>',f=>{
   if(!batch)return false;
-  ankiNotice=applyAnki(batch,f.get('topic'));deckMode='personal';return true;
+  ankiNotice=applyAnki(batch,f);deckMode='personal';return true;
  });
  const save=$('#form button.primary');save.disabled=true;
  const reset=()=>{seq++;save.disabled=false};$('dialog').addEventListener('close',reset,{once:true});
  $('#ankiFile').onchange=async e=>{
   const file=e.target.files[0],run=++seq;batch=null;save.disabled=true;if(!file)return;
   $('#ankiStatus').textContent='Lendo baralho…';
-  try{const parsed=await ankiRead(file);if(run!==seq)return;batch=parsed;
-   $('#ankiStatus').textContent=parsed.cards.length+' cartões disponíveis · '+parsed.skipped+' incompatíveis';save.disabled=!parsed.cards.length;
+  try{const parsed=await ankiRead(file);if(run!==seq)return;batch=parsed;$('#ankiPreview').innerHTML=deckPreview(parsed);
+   $('#ankiStatus').textContent=parsed.cards.length+' cartões para o acervo · '+parsed.skipped+' incompatíveis';save.disabled=!parsed.cards.length;
   }catch(err){if(run===seq)$('#ankiStatus').textContent='Falha ao ler o arquivo. '+err.message}
  };
 }
-function ankiImages(images){return (Array.isArray(images)?images:[]).filter(s=>typeof s==='string'&&/^data:image\/(png|jpeg|webp|gif|avif);base64,[A-Za-z0-9+/=]+$/.test(s)).map(src=>'<img class="ankiImage" alt="Imagem do cartão" src="'+src+'">').join('')}
+function ankiImages(images){return (Array.isArray(images)?images:[]).map(s=>state.ankiMedia?.[s]||s).filter(s=>typeof s==='string'&&/^data:image\/(png|jpeg|webp|gif|avif);base64,[A-Za-z0-9+/=]+$/.test(s)).map(src=>'<img class="ankiImage" alt="Imagem do cartão" src="'+src+'">').join('')}
 
 initStorage();
 
