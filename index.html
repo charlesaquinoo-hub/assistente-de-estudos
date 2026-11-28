@@ -2883,8 +2883,24 @@ const additionalCards={
 const starterDeck=seed.map(t=>{const quiz=challenges.find(q=>q.topic===t.id);const [q,a,why]=additionalCards[t.id]||[quiz.forms[0].q,quiz.forms[0].options[0],quiz.why];return {id:t.id,q,a,why}});
 let deckMode='auto',shownCard=null,faceUp=false,deckScope='edital';
 function deckSubjectKey(s){const n=normal(s);return ({'portugues':'lingua portuguesa','informatica':'nocoes de informatica','contabilidade geral':'contabilidade geral e societaria'})[n]||n}
+function deckSubjectParts(s){
+ const k=deckSubjectKey(s);
+ const parts={
+ 'direito tributario e previdenciario':['direito tributario','direito previdenciario'],
+ 'direito constitucional e administrativo':['direito constitucional','direito administrativo'],
+ 'administracao geral e publica':['administracao geral','administracao publica'],
+ 'administracao geral e publica e financas publicas':['administracao geral','administracao publica','financas publicas'],
+ 'raciocinio logico matematico e estatistica':['raciocinio logico matematico','raciocinio logico','estatistica'],
+ 'raciocinio logico e estatistica':['raciocinio logico','raciocinio logico matematico','estatistica'],
+ 'raciocinio logico matematico':['raciocinio logico'],
+ 'raciocinio logico':['raciocinio logico matematico'],
+ 'administracao financeira e orcamentaria':['afo'],
+ 'afo':['administracao financeira e orcamentaria']
+ };
+ return [k,...(parts[k]||[])];
+}
 function deckSyllabusIds(){
- const p=plan(),items=studyItems().filter(t=>!p.officialATRFB||officialIds.has(t.id)),names=new Set(items.map(t=>deckSubjectKey(t.subject))),ids=new Set(items.map(t=>t.id));
+ const p=plan(),items=studyItems().filter(t=>!p.officialATRFB||officialIds.has(t.id)),names=new Set(items.flatMap(t=>deckSubjectParts(t.subject))),ids=new Set(items.map(t=>t.id));
  for(const t of topics())if(names.has(deckSubjectKey(t.subject)))ids.add(t.id);
  return ids
 }
@@ -4764,9 +4780,17 @@ function ankiRichBlock(label,raw,open=false){
  const content=ankiRichHTML(raw);
  return content?'<details class="ankiDetail" '+(open?'open':'')+'><summary>'+esc(label)+'</summary><div class="ankiRichPaper">'+content+'</div></details>':'';
 }
+function ankiLegacyDisplay(card,key){
+ let value=cardText(card,key),images=card[key==='q'?'qImages':'aImages'];
+ if(card.ankiKey){
+  if(Array.isArray(images))images=images.filter(x=>x!=='d6ef2a8f239c80272b69bb4c96aa4e77d14848b248c54d5db04e548dc7ce2edc');
+  if(key==='q'&&/^(?:Responda a assertiva abaixo:|Julgue a assertiva abaixo:|Qual o termo oculto\?)/i.test(value))value=value.replace(/\n+\s*DICA 🔔\s*$/u,'').trim();
+ }
+ return '<p class="faceText'+(value.length>180?' long':'')+'">'+esc(value)+'</p>'+ankiImages(images);
+}
 function ankiCardFace(card,key){
  const r=card.ankiRich;
- const plain=()=>'<p class="faceText'+(String(card[key]||'').length>180?' long':'')+'">'+esc(cardText(card,key))+'</p>'+ankiImages(card[key==='q'?'qImages':'aImages']);
+ const plain=()=>ankiLegacyDisplay(card,key);
  if(!r||r.v!==ANKI_RICH_VERSION)return plain();
  const main=ankiRichHTML(key==='q'?r.front:r.back),matched=card[key]===(key==='q'?r.qText:r.aText);
  let html=main&&matched?'<div class="ankiRichPaper ankiMain">'+main+'</div>':plain();
@@ -4872,8 +4896,8 @@ function applyAnki(batch,form){
    const upgrade=data.ankiRich&&old.ankiRich?.v!==data.ankiRich.v;
    if(data.ankiModified<=old.ankiModified&&!upgrade){kept++;continue}
    if(upgrade&&data.ankiModified===old.ankiModified){
-    if(old.q!==legacyQ&&old.q!==data.q)data.q=old.q;
-    if(old.a!==legacyA&&old.a!==data.a)data.a=old.a;
+    if(cleanAnkiText(old.q)!==cleanAnkiText(legacyQ)&&old.q!==data.q)data.q=old.q;
+    if(cleanAnkiText(old.a)!==cleanAnkiText(legacyA)&&old.a!==data.a)data.a=old.a;
    }
    Object.assign(old,data);updated++;
   }else{const card={...data,id,ankiHeld:true,reason:'Anki',step:0,due:0};state.cards.push(card);known.set(data.ankiKey,card);added++}
