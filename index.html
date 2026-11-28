@@ -2881,7 +2881,7 @@ const additionalCards={
  p23r3:['Segundo o CTN, qual evento é fato gerador do IPI para produto de procedência estrangeira importado?','O desembaraço aduaneiro.','CTN, art. 46, I. A simples assinatura do contrato de compra não corresponde a esse evento.']
 };
 const starterDeck=seed.map(t=>{const quiz=challenges.find(q=>q.topic===t.id);const [q,a,why]=additionalCards[t.id]||[quiz.forms[0].q,quiz.forms[0].options[0],quiz.why];return {id:t.id,q,a,why}});
-let deckMode='auto',shownCard=null,faceUp=false,deckScope='edital';
+let deckMode='auto',shownCard=null,faceUp=false,deckScope='all';
 function deckSubjectKey(s){const n=normal(s);return ({'portugues':'lingua portuguesa','informatica':'nocoes de informatica','contabilidade geral':'contabilidade geral e societaria'})[n]||n}
 function deckSubjectParts(s){
  const k=deckSubjectKey(s);
@@ -2975,7 +2975,7 @@ function deckView(){
  const due=reviewQueue(),starters=starterQueue(),{card,starter}=fsrsSelect(deckMode,due,starters);
  if(shownCard!==card){shownCard=card;faceUp=false}
  const controls='<div class="actions">'+btn('Minha revisão ('+due.length+')','deckPersonal')+' '+btn('Iniciais ('+starters.length+')','deckStarter')+' '+btn('Criar cartão','card')+' '+btn('Importar Anki','ankiImport')+' '+btn('Liberar cartões','releaseAnki')+' '+btn('Gerenciar cartões','myCards')+'</div>'+(ankiNotice?'<p role="status">'+esc(ankiNotice)+'</p>':'');
- let html='<h1>Flashcards</h1><div class="switcher" role="group" aria-label="Acervo de revisão">'+[['edital','Matérias do edital'],['complementar','Complementares'],['all','Todos']].map(([k,label])=>'<button type="button" data-act="deckScope" data-id="'+k+'" aria-pressed="'+(deckScope===k)+'">'+esc(label)+'</button>').join('')+'</div>'+controls+errorGames();
+ let html='<h1>Flashcards</h1>'+controls+errorGames();
  if(!card)return html+'<section class="box"><h2>'+ (deckMode==='starter'?'Baralho inicial concluído':'Revisão em dia')+'</h2><p>'+ (deckMode==='starter'?'Os cartões avaliados seguem na revisão pessoal.':'Erros em quizzes e associações aparecem aqui. Você também pode incluir dúvidas e conteúdos importantes.')+'</p></section>';
  const topic=topics().find(t=>t.id===card.id);
  return html+'<section class="deck"><div class="between"><strong>'+esc(topic.subject)+'</strong><small>'+ (starter?'Baralho inicial':card.reason==='erro'?'Revisão de erro':'Revisão pessoal')+'</small></div><div class="turnCard'+(faceUp?' turned':'')+'" id="turnCard"><div class="face front" '+(faceUp?'hidden':'')+'><small>'+esc(topic.name)+'</small><div class="faceBody" tabindex="0" role="region" aria-label="Pergunta do cartão">'+ankiCardFace(card,'q')+'</div><button type="button" class="faceFlip" data-act="flip">Virar cartão ↻</button></div><div class="face back" '+(!faceUp?'hidden':'')+'><small>Resposta</small><div class="faceBody" tabindex="0" role="region" aria-label="Resposta do cartão">'+ankiCardFace(card,'a')+(card.why?'<p class="why"><b>Por quê?</b> '+esc(cardText(card,'why'))+'</p>':'')+(card.source?'<small class="faceSource">'+esc(card.source)+'</small>':'')+'</div><button type="button" class="faceFlip" data-act="flip">Voltar à pergunta ↻</button></div></div><div id="deckChoices" '+(!faceUp?'hidden':'')+'>'+fsrsButtons(card)+'</div><div class="actions">'+btn('Criar quiz com este cartão','cardToQuiz')+' '+(!starter?btn('Editar cartão','editFlash'):'')+'</div>'+'</section>'
@@ -4780,12 +4780,31 @@ function ankiRichBlock(label,raw,open=false){
  const content=ankiRichHTML(raw);
  return content?'<details class="ankiDetail" '+(open?'open':'')+'><summary>'+esc(label)+'</summary><div class="ankiRichPaper">'+content+'</div></details>':'';
 }
+function ankiLegacyAnswer(card,value,images){
+ const lines=value.split('\n'),parts=[{label:'',lines:[]}];
+ const heading=/^\s*(?:[📚📖💡🔔❓👆📝⚖️✅➡️]\s*)*(Fundamentação|Justificativa|Comentários(?:\s*[|/e]\s*Exemplos)?|Resumo|Questão\s*\d+|Resposta da questão\s*\d+|Gabarito(?:\s*e\s*resolução)?)\s*(?:[:：]\s*(.*))?$/iu;
+ for(const line of lines){const m=line.match(heading);if(m){parts.push({label:m[1],lines:m[2]?[m[2]]:[]})}else parts.at(-1).lines.push(line)}
+ const content=x=>cleanAnkiText(x.lines.join('\n'));
+ const main=content(parts[0]),seen=new Set(main?[main]:[]);
+ const body=t=>'<p class="faceText'+(t.length>180?' long':'')+'">'+esc(t)+'</p>';
+ let html=main?body(main):'',question='';
+ for(const part of parts.slice(1)){const t=content(part);if(!t||seen.has(t))continue;seen.add(t);
+ const label=part.label,answer=/^(?:Resposta da questão|Gabarito)/i.test(label);
+ const block='<details class="ankiDetail"><summary>'+esc(answer?'Revelar '+label.toLowerCase():label)+'</summary><div class="ankiRichPaper">'+body(t)+'</div></details>';
+ if(/^Questão\s*\d/i.test(label)){if(question)html+=question+'</details>';question='<details class="ankiDetail"><summary>'+esc(label)+'</summary><div class="ankiRichPaper">'+body(t)+'</div>'}
+ else if(answer&&question){question+=block+'</details>';html+=question;question=''}
+ else{if(question){html+=question+'</details>';question=''}html+=block}
+ }
+ if(question)html+=question+'</details>';
+ return html+ankiImages(images);
+}
 function ankiLegacyDisplay(card,key){
  let value=cardText(card,key),images=card[key==='q'?'qImages':'aImages'];
  if(card.ankiKey){
   if(Array.isArray(images))images=images.filter(x=>x!=='d6ef2a8f239c80272b69bb4c96aa4e77d14848b248c54d5db04e548dc7ce2edc');
   if(key==='q'&&/^(?:Responda a assertiva abaixo:|Julgue a assertiva abaixo:|Qual o termo oculto\?)/i.test(value))value=value.replace(/\n+\s*DICA 🔔\s*$/u,'').trim();
  }
+ if(key==='a'&&(card.ankiKey||card.reason==='Anki'))return ankiLegacyAnswer(card,value,images);
  return '<p class="faceText'+(value.length>180?' long':'')+'">'+esc(value)+'</p>'+ankiImages(images);
 }
 function ankiCardFace(card,key){
@@ -4798,11 +4817,12 @@ function ankiCardFace(card,key){
   const number=ankiRichHTML(r.number),options=ankiRichHTML(r.options);
   return '<small class="ankiPrompt">'+({cloze:'Qual o termo oculto?',judge:'Julgue a assertiva',qa:'Responda à pergunta'}[r.kind]||'Pergunta')+'</small>'+(number?'<div class="ankiRichPaper ankiNumber">'+number+'</div>':'')+html+(options?'<div class="ankiRichPaper ankiOptions">'+options+'</div>':'')+ankiRichBlock('Dica',r.hint);
  }
- html+=ankiRichBlock('Justificativa',r.justification,true)+ankiRichBlock('Fundamentação',r.foundation)+ankiRichBlock('Comentários e exemplos',r.comments)+ankiRichBlock('Resumo',r.summary);
+ const used=new Set([main].filter(Boolean));
+ for(const [label,raw] of [['Justificativa',r.justification],['Fundamentação',r.foundation],['Comentários e exemplos',r.comments],['Resumo',r.summary]]){const content=ankiRichHTML(raw);if(content&&!used.has(content)){used.add(content);html+=ankiRichBlock(label,raw)}}
  const questions=(Array.isArray(r.questions)?r.questions:[]).filter(x=>x&&Number.isInteger(x.n)&&x.n>=1&&x.n<=5).slice(0,5).map(x=>{
   const q=ankiRichHTML(x.q),a=ankiRichHTML(x.a);return '<div class="ankiQuestion"><small>Questão '+x.n+'</small>'+(q?'<div class="ankiRichPaper">'+q+'</div>':'')+(a?ankiRichBlock('Revelar gabarito e resolução',x.a):'')+'</div>';
  }).join('');
- return html+(questions?'<details class="ankiDetail"><summary>Questões complementares</summary>'+questions+'</details>':'');
+ return html+(questions?'<details class="ankiDetail"><summary>Questões de concurso</summary>'+questions+'</details>':'');
 }
 
 async function ankiRead(file){
@@ -4924,15 +4944,15 @@ function releaseAnki(){
  const options=topics().filter(t=>counts.has(t.id)).sort((a,b)=>a.subject.localeCompare(b.subject,'pt')||a.name.localeCompare(b.name,'pt'));
  if(!options.length){ankiNotice='Todos os cartões importados já estão liberados.';render();return}
  const groups=new Map();
- for(const t of options){const scope=syllabus.has(t.id)?'edital':'complementar',key=scope+'|'+deckSubjectKey(t.subject);if(!groups.has(key))groups.set(key,{scope,name:t.subject,topics:[]});groups.get(key).topics.push(t)}
+ for(const t of options){const key=deckSubjectKey(t.subject);if(!groups.has(key))groups.set(key,{name:t.subject,topics:[]});groups.get(key).topics.push(t)}
  const rows=[...groups.values()];
  const groupHTML=(g,i)=>'<section class="releaseGroup"><label><input type="checkbox" data-release-group="'+i+'"> <b>'+esc(g.name)+'</b> · '+g.topics.reduce((a,t)=>a+counts.get(t.id),0)+'</label><details><summary>Escolher assuntos ('+g.topics.length+')</summary>'+g.topics.map(t=>'<label><input type="checkbox" name="deck" data-release-topic="'+i+'" value="'+esc(t.id)+'"> '+esc(t.name)+' ('+counts.get(t.id)+')</label>').join('')+'</details></section>';
- modal('Liberar cartões para revisão','<div class="actions"><button type="button" id="releaseAll">Selecionar todos</button><button type="button" id="releaseNone">Limpar</button></div><div id="releaseList" class="releaseList">'+['edital','complementar'].map(scope=>{const list=rows.map((g,i)=>g.scope===scope?groupHTML(g,i):'').join('');return list?'<h3>'+ (scope==='edital'?'Matérias do edital':'Acervo complementar')+'</h3>'+list:''}).join('')+'</div><p role="status" id="releaseStatus">Selecione matérias ou assuntos.</p><label>Quantidade total de cartões novos<input required type="number" name="quantity" min="1" step="1" value="10"></label>',f=>{
+ modal('Liberar cartões para revisão','<div class="actions"><button type="button" id="releaseAll">Selecionar todos</button><button type="button" id="releaseNone">Limpar</button></div><div id="releaseList" class="releaseList">'+rows.map(groupHTML).join('')+'</div><p role="status" id="releaseStatus">Selecione matérias ou assuntos.</p><label>Quantidade total de cartões novos<input required type="number" name="quantity" min="1" step="1" value="10"></label>',f=>{
   const selected=new Map(f.getAll('deck').map(id=>[id,deckSubjectKey(options.find(t=>t.id===id)?.subject||id)])),count=Number(f.get('quantity'));
   if(!selected.size||!Number.isSafeInteger(count)||count<1){$('#releaseStatus').textContent='Selecione pelo menos um assunto e informe a quantidade.';return false}
   const cards=releaseSelection(state.cards,selected,count);
   const now=Date.now();cards.forEach(c=>{c.ankiHeld=false;c.due=now});
-  const scopes=new Set(cards.map(c=>syllabus.has(c.id)?'edital':'complementar'));deckScope=scopes.size>1?'all':(scopes.values().next().value||deckScope);
+  deckScope='all';
   deckMode='personal';shownCard=null;faceUp=false;ankiNotice=cards.length+' cartões liberados para revisão.';return true
  });
  const list=$('#releaseList'),children=i=>[...list.querySelectorAll('[data-release-topic="'+i+'"]')],refresh=()=>{
