@@ -1,0 +1,11 @@
+'use strict';
+const test=require('node:test');const assert=require('node:assert/strict');const fs=require('node:fs');const path=require('node:path');const vm=require('node:vm');
+const source=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
+const start=source.indexOf('function journeyFlames('),end=source.indexOf('function journeyPreference(',start);assert.ok(start>=0&&end>start);
+const ctx=vm.createContext({});vm.runInContext("const normal=s=>String(s).normalize('NFD').toLowerCase();"+source.slice(start,end),ctx);
+const run=code=>vm.runInContext(code,ctx);
+test('15 and 100 consecutive-day milestones',()=>assert.equal(run("JSON.stringify([0,14,15,99,100,101].map(journeyFlames))"),JSON.stringify(['','','🔥','🔥','🔥🔥','🔥🔥'])));
+test('pre-edital requires explicit subject closure; empty plan not complete',()=>assert.equal(run("JSON.stringify([journeySnapshot({stages:{a:2}},[{id:'a',subject:'A',name:'A'}]),journeySnapshot({},[])])"),JSON.stringify([{completed:[],final:false},{completed:[],final:false}])));
+test('completion prioritizes final, repeated render does not replay, new topic reopens',()=>assert.equal(run("(()=>{const a={id:'a',subject:'A',name:'A'},b={id:'b',subject:'B',name:'B'},extra={id:'c',subject:'A',name:'Tópico'};const p={stages:{a:2,b:2},journeyClosed:{}};let old=journeySnapshot(p,[a,b]);p.journeyClosed[journeyClosureKey('A',[a])]=true;const mid=journeySnapshot(p,[a,b]);p.journeyClosed[journeyClosureKey('B',[b])]=true;const end=journeySnapshot(p,[a,b]);return JSON.stringify([journeyTransition(old,mid).kind,journeyTransition(mid,end).kind,journeyTransition(end,end),journeySnapshot(p,[a,b,extra]).final,journeyValidClosures(p.journeyClosed)])})()"),JSON.stringify(['subject','final',null,false,true])));
+test('known official syllabus uses explicitly completed topics',()=>assert.equal(run("journeySnapshot({officialATRFB:true,stages:{a:2}},[{id:'a',subject:'A',name:'Tópico'}]).final"),true));
+test('invalid closure markers rejected',()=>assert.equal(run("journeyValidClosures({bad:true})||journeyValidClosures([])||journeyValidClosures(null)"),false));
