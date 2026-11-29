@@ -51,6 +51,12 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:330px;overflow:auto;f
 </style><style>/* Anki: use normal page scrolling for expandable answer content. */
 .deck .back .faceBody:has(.ankiLegacyLayout,.ankiRichPaper,.ankiDetail){max-height:none;overflow:visible;overscroll-behavior-y:auto;touch-action:auto}
 .deck .ankiLegacyNotice{font-size:.875rem;line-height:1.45;opacity:.9;margin:0 0 8px}.deck .ankiLegacyLayout .ankiRichPaper .faceText{font-size:1rem;line-height:1.5;font-weight:400}.deck .ankiDetail>summary{overflow-wrap:anywhere}
+
+/* Optional, non-blocking celebration. No permanent character or external assets. */
+.journeyCelebration{position:fixed;z-index:80;bottom:max(16px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:min(360px,calc(100% - 32px));padding:12px;display:flex;align-items:center;gap:12px;background:var(--panel);color:var(--text);border:1px solid var(--edge);border-radius:16px;box-shadow:0 8px 32px #0004;pointer-events:none}
+.journeyCelebration svg{width:88px;flex:none;display:block}.journeyCelebration strong{display:block}.journeyCelebration small{overflow-wrap:anywhere}.journeyFinal{display:block;text-align:center}.journeyFinal svg{width:100%;max-height:160px;margin:0 auto 8px}.journeySubject .journeyWalker{animation:journeyHop .6s ease-in-out 2}.journeyFinal .journeyWalker{animation:journeyClimb 2.6s ease-in-out both}
+@keyframes journeyHop{0%,100%{transform:translateY(0)}45%{transform:translateY(-9px)}}@keyframes journeyClimb{0%{transform:translate(0,0)}33%{transform:translate(44px,-28px)}66%{transform:translate(81px,-52px)}100%{transform:translate(132px,-87px)}}
+@media(prefers-reduced-motion:reduce){.journeyCelebration .journeyWalker{animation:none!important}.journeyFinal .journeyWalker{transform:translate(132px,-87px)}}
 </style></head><body><header><div class="wrap topline"><strong><i aria-hidden="true">▥</i> Assistente de Estudos</strong><span id="objective"></span><label class="themeSwitch"><input type="checkbox" role="switch" id="themeSwitch">Modo claro</label></div></header><main class="wrap"><nav aria-label="Seções"></nav><div id="screen"></div><p id="status" role="status"></p></main><dialog><form id="form"><h2 id="dialogTitle"></h2><div id="fields"></div><div class="actions"><button type="button" id="cancel">Cancelar</button><button class="primary">Salvar</button></div></form></dialog><script>const seed=[{"id": "p6r1", "name": "Planejamento estratégico, tático e operacional · BSC", "subject": "Administração Geral", "group": "Administração geral e pública", "inc": 39.64, "source": "Ranking AFRFB · p. 6 · 116 questões"}, {"id": "p6r2", "name": "Direção e liderança", "subject": "Administração Geral", "group": "Administração geral e pública", "inc": 9.49, "source": "Ranking AFRFB · p. 6 · 116 questões"}, {"id": "p6r3", "name": "Gestão de processos", "subject": "Administração Geral", "group": "Administração geral e pública", "inc": 9.48, "source": "Ranking AFRFB · p. 6 · 116 questões"}, {"id": "p7r1", "name": "Governança pública e accountability", "subject": "Administração Pública", "group": "Administração geral e pública", "inc": 24.59, "source": "Ranking AFRFB · p. 7 · 183 questões"}, {"id": "p7r2", "name": "Reformas administrativas", "subject": "Administração Pública", "group": "Administração geral e pública", "inc": 14.21, "source": "Ranking AFRFB · p. 7 · 183 questões"}, {"id": "p7r3", "name": "Ciclo de políticas públicas", "subject": "Administração Pública", "group": "Administração geral e pública", "inc": 13.11, "source": "Ranking AFRFB · p. 7 · 183 questões"}, {"id": "p10r1", "name": "Imobilizado e depreciação", "subject": "Contabilidade Geral", "group": "Contabilidade geral", "inc": 10.24, "source": "Ranking AFRFB · p. 10 · 254 questões"}, {"id": "p10r2", "name": "Demonstração dos fluxos de caixa", "subject": "Contabilidade Geral", "group": "Contabilidade geral", "inc": 7.48, "source": "Ranking AFRFB · p. 10 · 254 questões"}, {"id": "p10r4", "name": "Estoques", "subject": "Contabilidade Geral", "group": "Contabilidade geral", "inc": 6.69, "source": "Ranking AFRFB · p. 10 · 254 questões"}, {"id": "p10r6", "name": "Balanço patrimonial", "subject": "Contabilidade Geral", "group": "Contabilidade geral", "inc": 6.3, "source": "Ranking AFRFB · p. 10 · 254 questões"}, {"id": "p11r1", "name": "Licitações públicas", "subject": "Direito Administrativo", "group": "Direito administrativo", "inc": 19.53, "source": "Ranking AFRFB · p. 11 · 297 questões"}, {"id": "p11r3", "name": "Controle da Administração", "subject": "Direito Administrativo", "group": "Direito administrativo", "inc": 7.74, "source": "Ranking AFRFB · p. 11 · 297 questões"}, {"id": "p11r4", "name": "Atos administrativos", "subject": "Direito Administrativo", "group": "Direito administrativo", "inc": 7.07, "source": "Ranking AFRFB · p. 11 · 297 questões"}, {"id": "p12r1", "name": "Inteligência artificial e aprendizado de máquina", "subject": "Fluência em Dados", "group": "Fluência em dados", "inc": 23.86, "source": "Ranking AFRFB · p. 12 · 373 questões"}, {"id": "p12r2", "name": "Ciência de dados e Big Data", "subject": "Fluência em Dados", "group": "Fluência em dados", "inc": 11.8, "source": "Ranking AFRFB · p. 12 · 373 questões"}, {"id": "p12r7", "name": "Modelo relacional", "subject": "Fluência em Dados", "group": "Fluência em dados", "inc": 6.17, "source": "Ranking AFRFB · p. 12 · 373 questões"}, {"id": "p13r1", "name": "Organização político-administrativa do Estado", "subject": "Direito Constitucional", "group": "Direito constitucional", "inc": 11.17, "source": "Ranking AFRFB · p. 13 · 376 questões"}, {"id": "p13r2", "name": "Direitos e deveres individuais e coletivos", "subject": "Direito Constitucional", "group": "Direito constitucional", "inc": 10.64, "source": "Ranking AFRFB · p. 13 · 376 questões"}, {"id": "p13r7", "name": "Processo legislativo", "subject": "Direito Constitucional", "group": "Direito constitucional", "inc": 7.45, "source": "Ranking AFRFB · p. 13 · 376 questões"}, {"id": "p15r1", "name": "Probabilidade", "subject": "Estatística", "group": "Raciocínio lógico e estatística", "inc": 18.55, "source": "Ranking AFRFB · p. 15 · 194 questões"}, {"id": "p15r2", "name": "Análise combinatória", "subject": "Estatística", "group": "Raciocínio lógico e estatística", "inc": 10.31, "source": "Ranking AFRFB · p. 15 · 194 questões"}, {"id": "p15r6", "name": "Medidas de dispersão", "subject": "Estatística", "group": "Raciocínio lógico e estatística", "inc": 9.28, "source": "Ranking AFRFB · p. 15 · 194 questões"}, {"id": "p16r1", "name": "Interpretação de textos e cognatos", "subject": "Língua Inglesa", "group": "Inglês", "inc": 80.97, "source": "Ranking AFRFB · p. 16 · 268 questões"}, {"id": "p16r2", "name": "Verbos, conjunções e tempos verbais", "subject": "Língua Inglesa", "group": "Inglês", "inc": 10.45, "source": "Ranking AFRFB · p. 16 · 268 questões"}, {"id": "p16r3", "name": "Adjetivos e advérbios", "subject": "Língua Inglesa", "group": "Inglês", "inc": 4.48, "source": "Ranking AFRFB · p. 16 · 268 questões"}, {"id": "p17r1", "name": "Gêneros e interpretação de textos", "subject": "Língua Portuguesa", "group": "Português", "inc": 45.06, "source": "Ranking AFRFB · p. 17 · 142 questões"}, {"id": "p17r2", "name": "Coesão textual", "subject": "Língua Portuguesa", "group": "Português", "inc": 13.38, "source": "Ranking AFRFB · p. 17 · 142 questões"}, {"id": "p17r3", "name": "Semântica", "subject": "Língua Portuguesa", "group": "Português", "inc": 7.74, "source": "Ranking AFRFB · p. 17 · 142 questões"}, {"id": "p17r7", "name": "Pontuação", "subject": "Língua Portuguesa", "group": "Português", "inc": 3.53, "source": "Ranking AFRFB · p. 17 · 142 questões"}, {"id": "p18r1", "name": "Conjuntos numéricos", "subject": "Raciocínio Lógico-Matemático", "group": "Raciocínio lógico e estatística", "inc": 11.76, "source": "Ranking AFRFB · p. 18 · 204 questões"}, {"id": "p18r4", "name": "Porcentagem", "subject": "Raciocínio Lógico-Matemático", "group": "Raciocínio lógico e estatística", "inc": 7.84, "source": "Ranking AFRFB · p. 18 · 204 questões"}, {"id": "p18r5", "name": "Lógica de argumentação", "subject": "Raciocínio Lógico-Matemático", "group": "Raciocínio lógico e estatística", "inc": 6.86, "source": "Ranking AFRFB · p. 18 · 204 questões"}, {"id": "p19r1", "name": "Conceito e classificação dos tributos", "subject": "Direito Tributário", "group": "Direito tributário e previdenciário", "inc": 8.87, "source": "Ranking AFRFB · p. 19 · 248 questões"}, {"id": "p19r4", "name": "Limitações ao poder de tributar", "subject": "Direito Tributário", "group": "Direito tributário e previdenciário", "inc": 6.86, "source": "Ranking AFRFB · p. 19 · 248 questões"}, {"id": "p19r11", "name": "Constituição e lançamento do crédito", "subject": "Direito Tributário", "group": "Direito tributário e previdenciário", "inc": 4.84, "source": "Ranking AFRFB · p. 19 · 248 questões"}, {"id": "p19r13", "name": "Extinção do crédito tributário", "subject": "Direito Tributário", "group": "Direito tributário e previdenciário", "inc": 4.43, "source": "Ranking AFRFB · p. 19 · 248 questões"}, {"id": "p19r17", "name": "Suspensão da exigibilidade", "subject": "Direito Tributário", "group": "Direito tributário e previdenciário", "inc": 2.42, "source": "Ranking AFRFB · p. 19 · 248 questões"}, {"id": "p19r21", "name": "Exclusão do crédito tributário", "subject": "Direito Tributário", "group": "Direito tributário e previdenciário", "inc": 0.81, "source": "Ranking AFRFB · p. 19 · 248 questões"}, {"id": "p20r1", "name": "Seguridade social", "subject": "Direito Previdenciário", "group": "Direito tributário e previdenciário", "inc": 33.09, "source": "Ranking AFRFB · p. 20 · 139 questões"}, {"id": "p20r2", "name": "RGPS e segurados", "subject": "Direito Previdenciário", "group": "Direito tributário e previdenciário", "inc": 30.21, "source": "Ranking AFRFB · p. 20 · 139 questões"}, {"id": "p20r3", "name": "Salário de contribuição", "subject": "Direito Previdenciário", "group": "Direito tributário e previdenciário", "inc": 10.07, "source": "Ranking AFRFB · p. 20 · 139 questões"}, {"id": "p22r1", "name": "Tributação sobre o comércio exterior", "subject": "Legislação Aduaneira", "group": "Legislação aduaneira", "inc": 20.83, "source": "Ranking AFRFB · p. 22 · 48 questões"}, {"id": "p22r2", "name": "Regimes aduaneiros especiais", "subject": "Legislação Aduaneira", "group": "Legislação aduaneira", "inc": 18.75, "source": "Ranking AFRFB · p. 22 · 48 questões"}, {"id": "p22r4", "name": "Controle aduaneiro", "subject": "Legislação Aduaneira", "group": "Legislação aduaneira", "inc": 14.58, "source": "Ranking AFRFB · p. 22 · 48 questões"}, {"id": "p23r1", "name": "IPI · princípios e regras constitucionais", "subject": "Legislação Tributária", "group": "Legislação tributária", "inc": null, "source": "Ranking AFRFB · p. 23 · sem estatística"}, {"id": "p23r2", "name": "IPI · contribuintes", "subject": "Legislação Tributária", "group": "Legislação tributária", "inc": null, "source": "Ranking AFRFB · p. 23 · sem estatística"}, {"id": "p23r3", "name": "IPI · fato gerador e base de cálculo", "subject": "Legislação Tributária", "group": "Legislação tributária", "inc": null, "source": "Ranking AFRFB · p. 23 · sem estatística"}];
 const historical={"Administração geral e pública": 10, "Contabilidade geral": 10, "Direito administrativo": 12, "Fluência em dados": 15, "Direito constitucional": 14, "Raciocínio lógico e estatística": 10, "Inglês": 10, "Português": 15, "Direito tributário e previdenciário": 16, "Legislação aduaneira": 14, "Legislação tributária": 14};
 const programaATRFB = [
@@ -3210,8 +3216,9 @@ function dashboardOverview(){
  const practiced=questionActivity(items),{n,done,going,seen,percent}=syllabusProgress(items,practiced),rest=n-seen;
  const supplemental=p.ids.filter(id=>!ids.has(id)&&practiced.has(id)).length;
  const cards=state.cards.filter(c=>p.ids.includes(c.id)&&!c.removed),reviewed=cards.filter(c=>c.lastReview||c.step>0).length;
- const kpi=(label,value,detail,extra='',flame=false)=>'<div><small>'+esc(label)+'</small><strong>'+(flame?'<span aria-hidden="true" style="font-size:.75em">🔥</span> ':'')+esc(value)+'</strong><small>'+esc(detail)+'</small>'+extra+'</div>';
- const blocks='<div class="dashKpis">'+kpi('Horas da semana',clock(weekMs),goal?'Meta '+Math.floor(goal/60)+'h '+goal%60+'min · '+ratio+'%':'Sem meta definida',goal?'<progress aria-label="Meta semanal" max="100" value="'+Math.min(100,ratio)+'"></progress>':'')+kpi('Aproveitamento geral',all.n?Math.round(100*all.ok/all.n)+'%':'—','Questões inéditas')+kpi('Questões inéditas',fmt(all.n),fmt(all.ok)+' acertos')+kpi('Conteúdo estudado',n?coveragePercent(percent):'—',seen+' de '+n+' assuntos · '+done+' concluídos')+kpi('Cartões já revisados',fmt(reviewed),fmt(cards.length)+' no acervo pessoal')+kpi('Sequência de estudos',String(studyRhythm())+' dias','Inclui hoje ou até ontem','',true)+'</div>';
+ const rhythm=studyRhythm();
+ const kpi=(label,value,detail,extra='',flame='')=>'<div><small>'+esc(label)+'</small><strong>'+(flame?'<span aria-hidden="true" style="font-size:.75em">'+flame+'</span> ':'')+esc(value)+'</strong><small>'+esc(detail)+'</small>'+extra+'</div>';
+ const blocks='<div class="dashKpis">'+kpi('Horas da semana',clock(weekMs),goal?'Meta '+Math.floor(goal/60)+'h '+goal%60+'min · '+ratio+'%':'Sem meta definida',goal?'<progress aria-label="Meta semanal" max="100" value="'+Math.min(100,ratio)+'"></progress>':'')+kpi('Aproveitamento geral',all.n?Math.round(100*all.ok/all.n)+'%':'—','Questões inéditas')+kpi('Questões inéditas',fmt(all.n),fmt(all.ok)+' acertos')+kpi('Conteúdo estudado',n?coveragePercent(percent):'—',seen+' de '+n+' assuntos · '+done+' concluídos')+kpi('Cartões já revisados',fmt(reviewed),fmt(cards.length)+' no acervo pessoal')+kpi('Sequência de estudos',String(rhythm)+' dias','Inclui hoje ou até ontem','',journeyFlames(rhythm))+'</div>';
  const series=Array.from({length:6},(_,i)=>{const a=dayKey(dayPlus(monday,(i-5)*7)),b=dayKey(dayPlus(monday,(i-4)*7)),v=sums(logs.filter(l=>{const d=dayKey(new Date(l.time));return d>=a&&d<b}));return {label:a.slice(8)+'/'+a.slice(5,7),v:v.n?Math.round(100*v.ok/v.n):null,n:v.n}});
  const px=i=>44+i*66,py=v=>145-v*1.2;
  let path='',prev=false;series.forEach((a,i)=>{if(a.v===null){prev=false;return}path+=(prev?'L':'M')+px(i)+' '+py(a.v)+' ';prev=true});
@@ -3274,6 +3281,101 @@ function questionActivity(items=syllabusTopics()){
 }
 function stage(id,practiced){return plan().stages?.[id]??(practiced?.has(id)?1:0)}
 function syllabusTopics(){return studyItems().filter(t=>!plan().officialATRFB||officialIds.has(t.id))}
+
+function journeyFlames(days){return days>=100?'🔥🔥':days>=15?'🔥':''}
+function journeyClosureKey(subject,items){return JSON.stringify([subject,items.map(t=>t.id).sort()])}
+function journeyValidClosures(value){
+ if(!value||typeof value!=='object'||Array.isArray(value))return false;
+ return Object.entries(value).every(([key,flag])=>{
+  if(flag!==true)return false;
+  try{const v=JSON.parse(key);return Array.isArray(v)&&v.length===2&&typeof v[0]==='string'&&Array.isArray(v[1])&&v[1].length>0&&v[1].every(id=>typeof id==='string')&&new Set(v[1]).size===v[1].length&&JSON.stringify([v[0],v[1].slice().sort()])===key}catch{return false}
+ });
+}
+function journeyGroups(p,items){
+ const groups=new Map();
+ for(const t of items){if(!groups.has(t.subject))groups.set(t.subject,[]);groups.get(t.subject).push(t)}
+ return [...groups].map(([subject,members])=>{
+  const key=journeyClosureKey(subject,members);
+  const manual=!p.officialATRFB&&(!p.edital||members.some(t=>!p.edital.bindings?.[t.id]||normal(t.name)===normal(t.subject)));
+  const allDone=members.every(t=>p.stages?.[t.id]===2);
+  return {subject,members,key,manual,allDone,complete:allDone&&(!manual||p.journeyClosed?.[key]===true)};
+ });
+}
+function journeySnapshot(p,items){
+ const groups=journeyGroups(p,items),completed=groups.filter(g=>g.complete).map(g=>g.key);
+ return {completed,final:groups.length>0&&completed.length===groups.length};
+}
+function journeyTransition(before,after){
+ if(!before.final&&after.final)return {kind:'final'};
+ const key=after.completed.find(k=>!before.completed.includes(k));
+ return key?{kind:'subject',key,subject:JSON.parse(key)[0]}:null;
+}
+function journeyPreference(){
+ const value=smallGet('estudos-personagem-v1');return ['masculino','feminino','desativado'].includes(value)?value:'masculino';
+}
+function journeyPreferencePanel(){
+ return '<section class="box"><h2>Comemorações de estudo</h2><label>Personagem (somente ao concluir)<select id="journeyCharacter">'+[['masculino','Masculino'],['feminino','Feminino'],['desativado','Desativado']].map(([v,l])=>'<option value="'+v+'" '+(journeyPreference()===v?'selected':'')+'>'+l+'</option>').join('')+'</select></label><small>Preferência deste aparelho. Nada aparece durante o estudo.</small></section>';
+}
+function journeyGroupControls(groups,block){
+ return groups.filter(g=>g.manual&&g.members.some(t=>t.group===block)).map(g=>{
+  // A subject spanning blocks is closed from its first block only.
+  if(g.members[0].group!==block)return '';
+  if(g.complete)return '<p class="sub">Matéria encerrada: '+esc(g.subject)+'</p>';
+  const placeholder=g.members.length===1&&normal(g.members[0].name)===normal(g.subject);
+  if(!g.allDone&&!placeholder)return '<p class="sub">Conclua os assuntos cadastrados para encerrar '+esc(g.subject)+' manualmente.</p>';
+  return '<div class="actions">'+btn('Concluir matéria: '+g.subject,'journeyClose',g.key)+'</div><small>Confirmação manual; não pressupõe quantidade de aulas.</small>';
+ }).join('');
+}
+function journeySaveStages(id,value){
+ const p=plan(),items=syllabusTopics();
+ if(!p.ids.includes(id)||![0,1,2].includes(value))return;
+ const before=journeySnapshot(p,items);
+ if(value!==2){const g=journeyGroups(p,items).find(g=>g.members.some(t=>t.id===id));if(g&&p.journeyClosed)delete p.journeyClosed[g.key]}
+ (p.stages??={})[id]=value;
+ const event=journeyTransition(before,journeySnapshot(p,items));
+ journeyPersist(p,event);
+}
+function journeyCloseSubject(key){
+ if(tab!=='Assuntos')return;
+ const p=plan(),items=syllabusTopics(),g=journeyGroups(p,items).find(g=>g.key===key);
+ if(!g||!g.manual||g.complete)return;
+ const placeholder=g.members.length===1&&normal(g.members[0].name)===normal(g.subject);
+ if(!g.allDone&&!placeholder)return;
+ if(!confirm('Você confirma que encerrou toda a matéria '+g.subject+' neste objetivo?'))return;
+ const before=journeySnapshot(p,items);
+ if(placeholder)(p.stages??={})[g.members[0].id]=2;
+ (p.journeyClosed??={})[g.key]=true;
+ journeyPersist(p,journeyTransition(before,journeySnapshot(p,items)));
+}
+function journeyPersist(p,event){
+ const open=[...document.querySelectorAll('#screen details')].map(d=>d.open);
+ const saved=persist();
+ document.querySelectorAll('#screen details').forEach((d,i)=>d.open=!!open[i]);
+ if(!event||journeyPreference()==='desativado')return;
+ const token=journeyEpoch;
+ saved.then(()=>{
+  if(token!==journeyEpoch||storageBlocked||p!==plan()||tab!=='Assuntos'||document.hidden||document.querySelector('dialog[open]')||state.plans.some(p=>p.timer)||journeyPreference()==='desativado')return;
+  const now=journeySnapshot(p,syllabusTopics());
+  if(event.kind==='final'?!now.final:!now.completed.includes(event.key))return;
+  journeyShow(event);
+ }).catch(()=>{});
+}
+let journeyEpoch=0,journeyTimer=0;
+function journeyCancel(){
+ journeyEpoch++;clearTimeout(journeyTimer);journeyTimer=0;document.getElementById('studyCelebration')?.remove();
+}
+function journeyShow(event){
+ journeyCancel();
+ const pref=journeyPreference();if(pref==='desativado')return;
+ const final=event.kind==='final',node=document.createElement('aside');
+ node.id='studyCelebration';node.className=final?'journeyCelebration journeyFinal':'journeyCelebration journeySubject';node.setAttribute('role','status');node.setAttribute('aria-live','polite');
+ const character='<g class="journeyWalker"><path d="M-8 -17 L-9 -2 M8 -17 L9 -2" stroke="#243f47" stroke-width="5" stroke-linecap="round"/><path d="M-8 -22 L-17 -29 M8 -22 L17 -29" stroke="#c88d60" stroke-width="4" stroke-linecap="round"/><rect x="-10" y="-28" width="20" height="17" rx="6" fill="#e5a94e"/><rect x="-12" y="-29" width="8" height="15" rx="4" fill="#426e6b"/>'+(pref==='feminino'?'<path d="M7 -45 Q21 -43 15 -27" fill="none" stroke="#50372e" stroke-width="7" stroke-linecap="round"/>':'')+'<circle cx="0" cy="-39" r="10" fill="#e8b48d"/><path d="M-10 -39 Q-11 -52 1 -50 Q12 -50 10 -40 Q0 -45 -10 -39" fill="#50372e"/><circle cx="3" cy="-39" r="1.2" fill="#233d3e"/><path d="M1 -35 Q4 -33 7 -36" fill="none" stroke="#70462f" stroke-width="1.1"/></g>';
+ const scene=final?'<svg viewBox="0 0 250 144" aria-hidden="true"><rect width="250" height="144" rx="12" fill="#dce9dc"/><circle cx="36" cy="27" r="15" fill="#fff1c5"/><path d="M0 144 L74 60 116 102 188 17 250 144Z" fill="#779980"/><path d="M140 75 L188 17 220 79 200 65 189 72 177 60 166 78Z" fill="#f3f6e9"/><path d="M0 144 L45 108 72 121 100 95 137 71 188 36" fill="none" stroke="#f2dfb2" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M188 36 V8 L216 14 188 22" fill="#edbd5d" stroke="#45675a" stroke-width="2"/><g transform="translate(56 123)">'+character+'</g></svg>':'<svg viewBox="0 0 110 76" aria-hidden="true"><circle cx="55" cy="39" r="32" fill="#e4eddf"/><path d="M14 18 l3 7 7 3 -7 3 -3 7 -3 -7 -7 -3 7 -3Z M89 9 l3 7 7 3 -7 3 -3 7 -3 -7 -7 -3 7 -3Z" fill="#edb75a"/><g transform="translate(55 62)">'+character+'</g></svg>';
+ node.innerHTML=scene+'<div><strong>'+(final?'Objetivo cadastrado concluído!':'Matéria concluída!')+'</strong><small>'+esc(final?'Você chegou ao topo. Parabéns!':event.subject)+'</small></div>';
+ document.body.append(node);journeyTimer=setTimeout(journeyCancel,final?4600:2400);
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)journeyCancel()});
+
 function coveragePercent(value){
  if(value>0&&value<.1)return '<0,1%';
  if(value>99.9&&value<100)return '>99,9%';
@@ -3355,7 +3457,8 @@ function manageAsset(key,remove){
  practice=null;pairing=null;return true})
 }
 document.addEventListener('change',e=>{
- if(e.target.dataset.stage){const id=e.target.dataset.stage;if(!plan().ids.includes(id))return;const open=[...document.querySelectorAll('#screen details')].map(d=>d.open);(plan().stages??={})[id]=Number(e.target.value);persist();document.querySelectorAll('#screen details').forEach((d,i)=>d.open=!!open[i])}
+ if(e.target.dataset.stage)journeySaveStages(e.target.dataset.stage,Number(e.target.value));
+ if(e.target.id==='journeyCharacter'&&['masculino','feminino','desativado'].includes(e.target.value)){smallSet('estudos-personagem-v1',e.target.value);journeyCancel()}
  if(e.target.id==='catalogKind'){collectionKind=e.target.value;catalogPage=0;render()}
  if(e.target.id==='catalogSubject'){collectionSubject=e.target.value;catalogPage=0;render()}
 });
@@ -3637,6 +3740,7 @@ function validate(x){
  for(const p of x.plans){if(p.quizHistory!==undefined&&(!Array.isArray(p.quizHistory)||!p.quizHistory.every(r=>r&&Array.isArray(r.ids)&&Array.isArray(r.missed)&&r.ids.every(i=>(Number.isInteger(i)&&challenges[i]||questionIds.has(i)))&&r.missed.every(i=>r.ids.includes(i))&&[0,1].includes(r.form)&&r.total===r.ids.length&&r.ok===r.total-r.missed.length)))throw Error()}
  if(x.notes!==undefined&&(!Array.isArray(x.notes)||!x.notes.every(n=>n&&ids.has(n.topic)&&[n.id,n.file,n.hash,n.quote,n.body].every(str)&&Number.isInteger(n.page)&&n.page>0)))throw Error();
  for(const p of x.plans){
+ if(p.journeyClosed!==undefined&&!journeyValidClosures(p.journeyClosed))throw Error();
  if(p.priorityConfig){const c=p.priorityConfig;if(!['original','adaptive','intensive'].includes(c.mode)||typeof c.deadline!=='string'||c.deadline&&!/^\d{4}-\d{2}-\d{2}$/.test(c.deadline)||!num(c.coverage)||c.coverage<1||c.coverage>100||!num(c.unknownShare)||c.unknownShare>100)throw Error()}
  if(p.practiceOnly&&(!Array.isArray(p.practiceOnly)||!p.practiceOnly.every(id=>p.ids.includes(id))))throw Error();
  if(p.incidence&&Object.entries(p.incidence).some(([id,v])=>!p.ids.includes(id)||!v||!(v.value===null||num(v.value)&&v.value<=100)||!str(v.source)||![.5,1,2].includes(v.priority)))throw Error();
@@ -3648,7 +3752,7 @@ function validate(x){
  }
  return installOfficialProgram(preserveReviewDays(x))
 }
-function persist(){driveEdit++;scheduleSave(state).then(()=>{if(!storageBlocked){if(storageMode==='IndexedDB')showStorage('');queueDrive()}}).catch(()=>{});render()}
+function persist(){driveEdit++;const saved=scheduleSave(state);saved.then(()=>{if(!storageBlocked){if(storageMode==='IndexedDB')showStorage('');queueDrive()}}).catch(()=>{});render();return saved}
 const plan=()=>state.plans[state.active],topics=()=>state.topics.filter(t=>plan().ids.includes(t.id)).map(t=>plan().edital?.bindings?.[t.id]?{...t,...plan().edital.bindings[t.id]}:plan().own&&!(plan().localIds||[]).includes(t.id)?{...t,inc:null,source:'Sem referência de incidência para este objetivo'}:t),fmt=n=>Number(n).toLocaleString('pt-BR'),pct=t=>effectiveInc(t)===null?'Incidência desconhecida':fmt(effectiveInc(t))+'% na amostra',btn=(label,act,id='',primary=false)=>'<button type="button" data-act="'+act+'" data-id="'+esc(id)+'" class="'+(primary?'primary':'')+'">'+esc(label)+'</button>';
 function sums(rows){return rows.reduce((a,l)=>({n:a.n+l.n,ok:a.ok+l.ok}),{n:0,ok:0})}
 function stats(id){return sums(state.logs.filter(l=>l.id===id&&l.fresh))}
@@ -3656,7 +3760,7 @@ function ranked(){
  const items=studyItems(),ctx=planningContext(items);
  return adaptiveRank(items,ctx.load,ctx.counts,scheduleConfig().block,ctx);
 }
-function render(){const ts=topics(),rs=ranked(),first=rs[0],p=plan();$('#objective').textContent=p.name;
+function render(){journeyCancel();const ts=topics(),rs=ranked(),first=rs[0],p=plan();$('#objective').textContent=p.name;
  $('nav').innerHTML=['Painel','Hoje','Semana','PDF e resumo','Flashcards','Assuntos','Praticar','Edital e IA','Objetivos','Acompanhamento'].map(v=>'<button data-act="nav" data-id="'+v+'" '+(tab===v?'aria-current="page"':'')+'>'+v+'</button>').join('');
  $('#status').textContent=storageError;
  let html='';
@@ -3664,7 +3768,7 @@ function render(){const ts=topics(),rs=ranked(),first=rs[0],p=plan();$('#objecti
  const syllabus=syllabusTopics(),syllabusIds=new Set(syllabus.map(t=>t.id)),all=sums(state.logs.filter(l=>syllabusIds.has(l.id)&&l.fresh)),practiced=questionActivity(syllabus),covered=syllabus.filter(t=>practiced.has(t.id)).length;
  html=homeLead()+quickPractice()+'<div class="actions">'+btn('Ver meu desempenho','nav','Painel')+' '+tutorButton('topic','Pedir tutoria',first?.id||'')+'</div>'+deckHome()+quizLobby()+'<div class="grid"><section class="box"><h3>Desempenho em inéditas</h3><div class="value">'+(all.n?fmt(Math.round(100*all.ok/all.n))+'%':'Sem registros')+'</div><small>'+all.ok+' acertos em '+all.n+' questões</small></section><section class="box"><h3>Assuntos praticados</h3><div class="value">'+covered+' / '+syllabus.length+'</div><progress aria-label="Cobertura dos assuntos cadastrados" value="'+covered+'" max="'+(syllabus.length||1)+'"></progress></section></div><section class="box"><h2>Na sequência</h2>'+rs.slice(1,4).map(topicRow).join('')+'</section>'
  }else if(tab==='Assuntos'){
- const items=syllabusTopics(),practiced=questionActivity(items),studied=topicScope==='studied';
+ const items=syllabusTopics(),practiced=questionActivity(items),studied=topicScope==='studied',journey=journeyGroups(p,items);
  const visible=t=>!studied||practiced.has(t.id)||stage(t.id,practiced)>0;
  const topicProgress=t=>{
   const activity=practiced.get(t.id);
@@ -3678,7 +3782,7 @@ function render(){const ts=topics(),rs=ranked(),first=rs[0],p=plan();$('#objecti
   return '<details '+(studied?'open':'')+'><summary>'+esc(g)+' · '+done+'/'+n+' concluídos'+(going?' · '+going+' em estudo':'')+' · '+(p.unknown?.includes(g)?'peso a conferir':fmt(p.weights[g])+' pontos')+'</summary>'
    +(p.edital?.notes?.[g]?'<p class="sub">'+esc(p.edital.notes[g])+'</p>':'')
    +(p.officialATRFB&&g==='Português'?'<p>O edital orienta estudar estes itens sob o ponto de vista textual e de sua participação na construção do sentido dos textos.</p>':'')
-   +shown.map(topicProgress).join('')+'</details>';
+   +shown.map(topicProgress).join('')+journeyGroupControls(journey,g)+'</details>';
  }).join('');
  const scope='<div class="switcher"><button data-act="topicScope" data-id="all" aria-pressed="'+!studied+'">Todos os assuntos</button><button data-act="topicScope" data-id="studied" aria-pressed="'+studied+'">Já estudados</button></div>';
  html='<h1>Assuntos do plano</h1>'+progressSummary(practiced)+'<p class="sub">'+esc(p.ref)+' · '+items.length+(p.officialATRFB?' itens do programa':' assuntos cadastrados')+'</p><div class="between">'+scope+btn('Adicionar assunto','add')+'</div>'+byGroup;
@@ -3694,7 +3798,7 @@ function render(){const ts=topics(),rs=ranked(),first=rs[0],p=plan();$('#objecti
  else if(tab==='Flashcards'){html=deckView()}
  else if(tab==='Edital e IA'){html=progressSummary()+editalScreen()}
  else if(tab==='Acompanhamento'){html=followScreen()}
- else{html='<h1>Objetivos de estudo</h1>'+drivePanel()+'<section class="box"><label>Plano atual<select id="plans">'+state.plans.map((p,i)=>'<option value="'+i+'" '+(state.active===i?'selected':'')+'>'+esc(p.name)+'</option>').join('')+'</select></label>'+btn('Novo objetivo','newPlan')+'</section><section class="box"><h2>Pesos do plano</h2><p>'+esc(p.ref)+'</p>'+btn('Revisar pesos','weights')+'</section>'+priorityPanel()+'<section class="box"><h2>Histórico portátil</h2><p>Aplicativo offline neste aparelho.</p><p>Armazenamento: '+esc(storageMode)+'. Exporte uma cópia para restaurar em outro aparelho.</p>'+btn('Exportar cópia','backup')+' '+btn('Restaurar cópia','restore')+'<input hidden type="file" accept=".json" id="file"></section>'}
+ else{html='<h1>Objetivos de estudo</h1>'+journeyPreferencePanel()+drivePanel()+'<section class="box"><label>Plano atual<select id="plans">'+state.plans.map((p,i)=>'<option value="'+i+'" '+(state.active===i?'selected':'')+'>'+esc(p.name)+'</option>').join('')+'</select></label>'+btn('Novo objetivo','newPlan')+'</section><section class="box"><h2>Pesos do plano</h2><p>'+esc(p.ref)+'</p>'+btn('Revisar pesos','weights')+'</section>'+priorityPanel()+'<section class="box"><h2>Histórico portátil</h2><p>Aplicativo offline neste aparelho.</p><p>Armazenamento: '+esc(storageMode)+'. Exporte uma cópia para restaurar em outro aparelho.</p>'+btn('Exportar cópia','backup')+' '+btn('Restaurar cópia','restore')+'<input hidden type="file" accept=".json" id="file"></section>'}
  if(tab==='Hoje'&&state.logs.some(l=>p.ids.includes(l.id))){
  const recent=state.logs.filter(l=>p.ids.includes(l.id)).slice(-5).reverse();
  html+='<details><summary>Últimas sessões</summary>'+recent.map(l=>'<div class="row">'+esc(state.topics.find(t=>t.id===l.id).name)+'<small>'+new Date(l.time).toLocaleDateString('pt-BR')+' · '+l.ok+'/'+l.n+' · '+(l.fresh?'Inéditas':'Revisão')+'</small></div>').join('')+btn('Ver assuntos estudados','studiedTopics')+'</details>'
@@ -3704,7 +3808,7 @@ function render(){const ts=topics(),rs=ranked(),first=rs[0],p=plan();$('#objecti
  if(tab==='PDF e resumo')void renderStudyPdf();
 }
 function topicRow(t){return '<div class="row between"><div><strong>'+esc(t.name)+'</strong><small>'+esc(t.subject)+' · '+pct(t)+'</small></div>'+(state.plans.some(p=>p.timer)?'':btn('▶ Iniciar','focus',t.id))+' '+btn('Registrar questões','study',t.id)+(isPractice(t.id)?'':' '+btn('Incidência','incidenceEdit',t.id))+'</div>'}
-function modal(title,html,save){$('#dialogTitle').textContent=title;$('#fields').innerHTML=html;onSave=save;$('dialog').showModal()}
+function modal(title,html,save){journeyCancel();$('#dialogTitle').textContent=title;$('#fields').innerHTML=html;onSave=save;$('dialog').showModal()}
 const input=(name,label,type='text',extra='')=>'<label>'+esc(label)+'<input required name="'+name+'" type="'+type+'" '+extra+'></label>';
 const opts=arr=>arr.map(t=>'<option value="'+esc(t.id)+'">'+esc(t.subject+' · '+t.name)+'</option>').join('');
 $('#cancel').onclick=()=>$('dialog').close();
@@ -3767,6 +3871,7 @@ function weights(){
 }
 function backup(){const url=URL.createObjectURL(new Blob([JSON.stringify(state)],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download='meus-estudos.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),5000)}
 document.onclick=e=>{const b=e.target.closest('[data-act]');if(!b)return;const id=b.dataset.id;if(b.dataset.act.startsWith('follow')){void followAction(b.dataset.act,id);return}switch(b.dataset.act){
+ case 'journeyClose':journeyCloseSubject(id);return;
  case 'studiedTopics':tab='Assuntos';topicScope='studied';break;
  case 'topicScope':topicScope=id;break;
  case 'practiceTab':practiceTab=id;break;case 'assetEdit':manageAsset(id,false);return;case 'assetDelete':manageAsset(id,true);return;case 'catalogPair':createPair();$('#form [name="mode"]').value=collectionKind;return;case 'period':period=id;break;case 'nav':tab=id;break;case 'study':study(id);return;case 'add':addTopic();return;case 'newPlan':newPlan();return;case 'weights':weights();return;case 'priorityEdit':priorityEditor();return;case 'contestExport':exportContest();return;case 'incidenceEdit':incidenceEditor(id);return;
