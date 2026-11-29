@@ -3146,7 +3146,10 @@ function makeWeek(today=new Date(),previous=[],carry=null){
  const oldLog=state.logs.filter(l=>l.time>Date.now()-7*86400000);
  for(const t of items){const sessions=oldLog.filter(l=>l.id===t.id).length;load.set(t.group,(load.get(t.group)||0)+sessions*cfg.block);count.set(t.id,sessions)}
  for(let i=0;i<7;i++){
- const date=dayPlus(today,i),key=dayKey(date),slots=(previous.find(d=>d.date===key)?.slots||[]).filter(s=>s.done&&p.ids.includes(s.id));let available=(strategy.deadline&&key>=strategy.deadline?0:cfg.minutes[date.getDay()])-slots.reduce((sum,s)=>sum+s.min,0);
+ const date=dayPlus(today,i),key=dayKey(date),planned=previous.find(d=>d.date===key)?.slots||[];
+ const active=p.timer?.date===key?planned.find(s=>!s.done&&s.id===p.timer.id):undefined;
+ const slots=planned.filter(s=>(s.done||s===active)&&p.ids.includes(s.id));
+ let available=(strategy.deadline&&key>=strategy.deadline?0:cfg.minutes[date.getDay()])-slots.reduce((sum,s)=>sum+s.min,0);
  for(const s of slots){const t=items.find(t=>t.id===s.id);if(t){load.set(t.group,(load.get(t.group)||0)+s.min);count.set(t.id,(count.get(t.id)||0)+1)}}
  while(available>0&&items.length){
  const distinct=new Set(slots.map(s=>items.find(t=>t.id===s.id)?.subject));
