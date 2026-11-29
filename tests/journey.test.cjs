@@ -1,7 +1,7 @@
 'use strict';
 const test=require('node:test');const assert=require('node:assert/strict');const fs=require('node:fs');const path=require('node:path');const vm=require('node:vm');
 const source=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
-const start=source.indexOf('function journeyFlames('),end=source.indexOf('function journeyPreference(',start);assert.ok(start>=0&&end>start);
+const start=source.indexOf('function journeyFlames('),end=source.indexOf('function journeyGroupControls(',start);assert.ok(start>=0&&end>start);
 const ctx=vm.createContext({});vm.runInContext("const normal=s=>String(s).normalize('NFD').toLowerCase();"+source.slice(start,end),ctx);
 const run=code=>vm.runInContext(code,ctx);
 test('15 and 100 consecutive-day milestones',()=>assert.equal(run("JSON.stringify([0,14,15,99,100,101].map(journeyFlames))"),JSON.stringify(['','','🔥','🔥','🔥🔥','🔥🔥'])));

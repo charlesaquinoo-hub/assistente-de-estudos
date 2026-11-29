@@ -3310,12 +3310,6 @@ function journeyTransition(before,after){
  const key=after.completed.find(k=>!before.completed.includes(k));
  return key?{kind:'subject',key,subject:JSON.parse(key)[0]}:null;
 }
-function journeyPreference(){
- const value=smallGet('estudos-personagem-v1');return ['masculino','feminino','desativado'].includes(value)?value:'masculino';
-}
-function journeyPreferencePanel(){
- return '<section class="box"><h2>Comemorações de estudo</h2><label>Personagem (somente ao concluir)<select id="journeyCharacter">'+[['masculino','Masculino'],['feminino','Feminino'],['desativado','Desativado']].map(([v,l])=>'<option value="'+v+'" '+(journeyPreference()===v?'selected':'')+'>'+l+'</option>').join('')+'</select></label><small>Preferência deste aparelho. Nada aparece durante o estudo.</small></section>';
-}
 function journeyGroupControls(groups,block){
  return groups.filter(g=>g.manual&&g.members.some(t=>t.group===block)).map(g=>{
   // A subject spanning blocks is closed from its first block only.
@@ -3351,10 +3345,10 @@ function journeyPersist(p,event){
  const open=[...document.querySelectorAll('#screen details')].map(d=>d.open);
  const saved=persist();
  document.querySelectorAll('#screen details').forEach((d,i)=>d.open=!!open[i]);
- if(!event||journeyPreference()==='desativado')return;
+ if(!event)return;
  const token=journeyEpoch;
  saved.then(()=>{
-  if(token!==journeyEpoch||storageBlocked||p!==plan()||tab!=='Assuntos'||document.hidden||document.querySelector('dialog[open]')||state.plans.some(p=>p.timer)||journeyPreference()==='desativado')return;
+  if(token!==journeyEpoch||storageBlocked||p!==plan()||tab!=='Assuntos'||document.hidden||document.querySelector('dialog[open]')||state.plans.some(p=>p.timer))return;
   const now=journeySnapshot(p,syllabusTopics());
   if(event.kind==='final'?!now.final:!now.completed.includes(event.key))return;
   journeyShow(event);
@@ -3366,10 +3360,9 @@ function journeyCancel(){
 }
 function journeyShow(event){
  journeyCancel();
- const pref=journeyPreference();if(pref==='desativado')return;
  const final=event.kind==='final',node=document.createElement('aside');
  node.id='studyCelebration';node.className=final?'journeyCelebration journeyFinal':'journeyCelebration journeySubject';node.setAttribute('role','status');node.setAttribute('aria-live','polite');
- const character='<g class="journeyWalker"><path d="M-8 -17 L-9 -2 M8 -17 L9 -2" stroke="#243f47" stroke-width="5" stroke-linecap="round"/><path d="M-8 -22 L-17 -29 M8 -22 L17 -29" stroke="#c88d60" stroke-width="4" stroke-linecap="round"/><rect x="-10" y="-28" width="20" height="17" rx="6" fill="#e5a94e"/><rect x="-12" y="-29" width="8" height="15" rx="4" fill="#426e6b"/>'+(pref==='feminino'?'<path d="M7 -45 Q21 -43 15 -27" fill="none" stroke="#50372e" stroke-width="7" stroke-linecap="round"/>':'')+'<circle cx="0" cy="-39" r="10" fill="#e8b48d"/><path d="M-10 -39 Q-11 -52 1 -50 Q12 -50 10 -40 Q0 -45 -10 -39" fill="#50372e"/><circle cx="3" cy="-39" r="1.2" fill="#233d3e"/><path d="M1 -35 Q4 -33 7 -36" fill="none" stroke="#70462f" stroke-width="1.1"/></g>';
+ const character='<g class="journeyWalker"><path d="M-8 -17 L-9 -2 M8 -17 L9 -2" stroke="#243f47" stroke-width="5" stroke-linecap="round"/><path d="M-8 -22 L-17 -29 M8 -22 L17 -29" stroke="#c88d60" stroke-width="4" stroke-linecap="round"/><rect x="-10" y="-28" width="20" height="17" rx="6" fill="#e5a94e"/><rect x="-12" y="-29" width="8" height="15" rx="4" fill="#426e6b"/><circle cx="0" cy="-39" r="10" fill="#e8b48d"/><path d="M-10 -39 Q-11 -52 1 -50 Q12 -50 10 -40 Q0 -45 -10 -39" fill="#50372e"/><circle cx="3" cy="-39" r="1.2" fill="#233d3e"/><path d="M1 -35 Q4 -33 7 -36" fill="none" stroke="#70462f" stroke-width="1.1"/></g>';
  const scene=final?'<svg viewBox="0 0 250 144" aria-hidden="true"><rect width="250" height="144" rx="12" fill="#dce9dc"/><circle cx="36" cy="27" r="15" fill="#fff1c5"/><path d="M0 144 L74 60 116 102 188 17 250 144Z" fill="#779980"/><path d="M140 75 L188 17 220 79 200 65 189 72 177 60 166 78Z" fill="#f3f6e9"/><path d="M0 144 L45 108 72 121 100 95 137 71 188 36" fill="none" stroke="#f2dfb2" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M188 36 V8 L216 14 188 22" fill="#edbd5d" stroke="#45675a" stroke-width="2"/><g transform="translate(56 123)">'+character+'</g></svg>':'<svg viewBox="0 0 110 76" aria-hidden="true"><circle cx="55" cy="39" r="32" fill="#e4eddf"/><path d="M14 18 l3 7 7 3 -7 3 -3 7 -3 -7 -7 -3 7 -3Z M89 9 l3 7 7 3 -7 3 -3 7 -3 -7 -7 -3 7 -3Z" fill="#edb75a"/><g transform="translate(55 62)">'+character+'</g></svg>';
  node.innerHTML=scene+'<div><strong>'+(final?'Objetivo cadastrado concluído!':'Matéria concluída!')+'</strong><small>'+esc(final?'Você chegou ao topo. Parabéns!':event.subject)+'</small></div>';
  document.body.append(node);journeyTimer=setTimeout(journeyCancel,final?4600:2400);
@@ -3458,7 +3451,6 @@ function manageAsset(key,remove){
 }
 document.addEventListener('change',e=>{
  if(e.target.dataset.stage)journeySaveStages(e.target.dataset.stage,Number(e.target.value));
- if(e.target.id==='journeyCharacter'&&['masculino','feminino','desativado'].includes(e.target.value)){smallSet('estudos-personagem-v1',e.target.value);journeyCancel()}
  if(e.target.id==='catalogKind'){collectionKind=e.target.value;catalogPage=0;render()}
  if(e.target.id==='catalogSubject'){collectionSubject=e.target.value;catalogPage=0;render()}
 });
@@ -3798,7 +3790,7 @@ function render(){journeyCancel();const ts=topics(),rs=ranked(),first=rs[0],p=pl
  else if(tab==='Flashcards'){html=deckView()}
  else if(tab==='Edital e IA'){html=progressSummary()+editalScreen()}
  else if(tab==='Acompanhamento'){html=followScreen()}
- else{html='<h1>Objetivos de estudo</h1>'+journeyPreferencePanel()+drivePanel()+'<section class="box"><label>Plano atual<select id="plans">'+state.plans.map((p,i)=>'<option value="'+i+'" '+(state.active===i?'selected':'')+'>'+esc(p.name)+'</option>').join('')+'</select></label>'+btn('Novo objetivo','newPlan')+'</section><section class="box"><h2>Pesos do plano</h2><p>'+esc(p.ref)+'</p>'+btn('Revisar pesos','weights')+'</section>'+priorityPanel()+'<section class="box"><h2>Histórico portátil</h2><p>Aplicativo offline neste aparelho.</p><p>Armazenamento: '+esc(storageMode)+'. Exporte uma cópia para restaurar em outro aparelho.</p>'+btn('Exportar cópia','backup')+' '+btn('Restaurar cópia','restore')+'<input hidden type="file" accept=".json" id="file"></section>'}
+ else{html='<h1>Objetivos de estudo</h1>'+drivePanel()+'<section class="box"><label>Plano atual<select id="plans">'+state.plans.map((p,i)=>'<option value="'+i+'" '+(state.active===i?'selected':'')+'>'+esc(p.name)+'</option>').join('')+'</select></label>'+btn('Novo objetivo','newPlan')+'</section><section class="box"><h2>Pesos do plano</h2><p>'+esc(p.ref)+'</p>'+btn('Revisar pesos','weights')+'</section>'+priorityPanel()+'<section class="box"><h2>Histórico portátil</h2><p>Aplicativo offline neste aparelho.</p><p>Armazenamento: '+esc(storageMode)+'. Exporte uma cópia para restaurar em outro aparelho.</p>'+btn('Exportar cópia','backup')+' '+btn('Restaurar cópia','restore')+'<input hidden type="file" accept=".json" id="file"></section>'}
  if(tab==='Hoje'&&state.logs.some(l=>p.ids.includes(l.id))){
  const recent=state.logs.filter(l=>p.ids.includes(l.id)).slice(-5).reverse();
  html+='<details><summary>Últimas sessões</summary>'+recent.map(l=>'<div class="row">'+esc(state.topics.find(t=>t.id===l.id).name)+'<small>'+new Date(l.time).toLocaleDateString('pt-BR')+' · '+l.ok+'/'+l.n+' · '+(l.fresh?'Inéditas':'Revisão')+'</small></div>').join('')+btn('Ver assuntos estudados','studiedTopics')+'</details>'
