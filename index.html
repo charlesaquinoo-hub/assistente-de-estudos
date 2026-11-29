@@ -3206,20 +3206,21 @@ function studyRhythm(){
  let d=new Date(),n=0;if(!days.has(dayKey(d)))d=dayPlus(d,-1);while(days.has(dayKey(d))){n++;d=dayPlus(d,-1)}return n
 }
 function dashboardOverview(){
- const p=plan(),now=new Date(),monday=dayPlus(now,-((now.getDay()+6)%7)),start=dayKey(monday),end=dayKey(dayPlus(monday,7)),ids=new Set(studyItems().filter(t=>!p.officialATRFB||officialIds.has(t.id)).map(t=>t.id));
+ const p=plan(),now=new Date(),monday=dayPlus(now,-((now.getDay()+6)%7)),start=dayKey(monday),end=dayKey(dayPlus(monday,7)),items=syllabusTopics(),ids=new Set(items.map(t=>t.id));
  const logs=state.logs.filter(l=>ids.has(l.id)&&l.fresh),all=sums(logs),sessions=(p.focusHistory||[]).filter(f=>f.ms>0&&ids.has(f.id)),weekMs=sessions.filter(f=>{const d=dayKey(new Date(f.ended));return d>=start&&d<end}).reduce((v,f)=>v+f.ms,0),goal=scheduleConfig().minutes.reduce((a,b)=>a+b,0),ratio=goal?Math.round(weekMs/60000/goal*100):0;
- const items=studyItems().filter(t=>!p.officialATRFB||officialIds.has(t.id)),n=items.length,done=items.filter(t=>stage(t.id)===2).length,going=items.filter(t=>stage(t.id)===1).length,rest=n-done-going,pc=x=>n?Math.round(100*x/n):0;
+ const practiced=questionActivity(items),{n,done,going,seen,percent}=syllabusProgress(items,practiced),rest=n-seen;
+ const supplemental=p.ids.filter(id=>!ids.has(id)&&practiced.has(id)).length;
  const cards=state.cards.filter(c=>p.ids.includes(c.id)&&!c.removed),reviewed=cards.filter(c=>c.lastReview||c.step>0).length;
  const kpi=(label,value,detail,extra='')=>'<div><small>'+esc(label)+'</small><strong>'+esc(value)+'</strong><small>'+esc(detail)+'</small>'+extra+'</div>';
- const blocks='<div class="dashKpis">'+kpi('Horas da semana',clock(weekMs),goal?'Meta '+Math.floor(goal/60)+'h '+goal%60+'min · '+ratio+'%':'Sem meta definida',goal?'<progress aria-label="Meta semanal" max="100" value="'+Math.min(100,ratio)+'"></progress>':'')+kpi('Aproveitamento geral',all.n?Math.round(100*all.ok/all.n)+'%':'—','Questões inéditas')+kpi('Questões inéditas',fmt(all.n),fmt(all.ok)+' acertos')+kpi('Progresso do plano',n?pc(done)+'%':'—',done+' de '+n+' assuntos')+kpi('Cartões já revisados',fmt(reviewed),fmt(cards.length)+' no acervo pessoal')+kpi('Sequência de estudos',String(studyRhythm())+' dias','Inclui hoje ou até ontem')+'</div>';
+ const blocks='<div class="dashKpis">'+kpi('Horas da semana',clock(weekMs),goal?'Meta '+Math.floor(goal/60)+'h '+goal%60+'min · '+ratio+'%':'Sem meta definida',goal?'<progress aria-label="Meta semanal" max="100" value="'+Math.min(100,ratio)+'"></progress>':'')+kpi('Aproveitamento geral',all.n?Math.round(100*all.ok/all.n)+'%':'—','Questões inéditas')+kpi('Questões inéditas',fmt(all.n),fmt(all.ok)+' acertos')+kpi('Conteúdo estudado',n?coveragePercent(percent):'—',seen+' de '+n+' assuntos · '+done+' concluídos')+kpi('Cartões já revisados',fmt(reviewed),fmt(cards.length)+' no acervo pessoal')+kpi('Sequência de estudos',String(studyRhythm())+' dias','Inclui hoje ou até ontem')+'</div>';
  const series=Array.from({length:6},(_,i)=>{const a=dayKey(dayPlus(monday,(i-5)*7)),b=dayKey(dayPlus(monday,(i-4)*7)),v=sums(logs.filter(l=>{const d=dayKey(new Date(l.time));return d>=a&&d<b}));return {label:a.slice(8)+'/'+a.slice(5,7),v:v.n?Math.round(100*v.ok/v.n):null,n:v.n}});
  const px=i=>44+i*66,py=v=>145-v*1.2;
  let path='',prev=false;series.forEach((a,i)=>{if(a.v===null){prev=false;return}path+=(prev?'L':'M')+px(i)+' '+py(a.v)+' ';prev=true});
  const grid=[0,25,50,75,100].map(v=>'<line x1="44" y1="'+py(v)+'" x2="374" y2="'+py(v)+'" stroke="currentColor" opacity=".16"/><text x="36" y="'+(py(v)+4)+'" text-anchor="end" font-size="10" fill="currentColor">'+v+'%</text>').join('');
  const dots=series.map((a,i)=>'<text x="'+px(i)+'" y="165" text-anchor="middle" fill="currentColor" font-size="10">'+a.label+'</text>'+(a.v===null?'':'<circle cx="'+px(i)+'" cy="'+py(a.v)+'" r="4" fill="#8fc7ff"><title>'+a.v+'% · '+a.n+' questões</title></circle><text x="'+px(i)+'" y="'+(py(a.v)-8)+'" text-anchor="middle" fill="currentColor" font-size="10">'+a.v+'%</text>')).join('');
  const evolution='<section class="box"><h2>Evolução dos acertos</h2><small>Últimas seis semanas · somente inéditas · semana atual parcial</small>'+(series.some(a=>a.v!==null)?'<svg class="dashPlot" viewBox="0 0 410 180" role="img" aria-label="Aproveitamento semanal">'+grid+'<path d="'+path+'" stroke="#8fc7ff" stroke-width="2.5" fill="none"/>'+dots+'</svg>':'<p class="dashEmpty">Registre questões inéditas para acompanhar a evolução.</p>')+'</section>';
- const colors=['#299568','#3599d9','#7b8794'],counts=[done,going,rest],labels=['Concluído','Em andamento','Pendente'];
- const coverage='<section class="box"><h2>Conteúdo programático</h2>'+(n?'<div class="dashSegments" role="img" aria-label="Distribuição do progresso">'+counts.map((v,i)=>'<i style="width:'+100*v/n+'%;background:'+colors[i]+'"></i>').join('')+'</div><div class="dashLegend">'+counts.map((v,i)=>'<span style="--dot:'+colors[i]+'">'+labels[i]+' '+pc(v)+'% ('+v+')</span>').join('')+'</div>':'<p>Cadastre assuntos para visualizar seu progresso.</p>')+'</section>';
+ const colors=['#299568','#3599d9','#7b8794'],counts=[done,going,rest],labels=['Concluído','Em estudo','Pendente'];
+ const coverage='<section class="box"><div class="between"><h2>Conteúdo programático</h2>'+btn('Ver assuntos estudados','studiedTopics')+'</div>'+(n?'<div class="dashSegments" role="img" aria-label="Distribuição do progresso">'+counts.map((v,i)=>'<i style="width:'+100*v/n+'%;background:'+colors[i]+'"></i>').join('')+'</div><div class="dashLegend">'+counts.map((v,i)=>'<span style="--dot:'+colors[i]+'">'+labels[i]+' '+esc(coveragePercent(100*v/n))+' ('+v+')</span>').join('')+'</div>':'<p>Cadastre assuntos para visualizar seu progresso.</p>')+(supplemental?'<small>Prática complementar · '+supplemental+' '+(supplemental===1?'assunto praticado':'assuntos praticados')+'</small>':'')+'</section>';
  return blocks+evolution+coverage
 }
 function quickPractice(){return '<section class="box"><div class="between"><div><small>Ritmo de estudos · '+studyRhythm()+' dias seguidos</small><h3>Prática rápida</h3></div>'+btn('Desafio de revisão','quickQuiz')+' '+btn('Revisar cartões','deckOpen')+'</div><small>Opcional · não altera sua meta semanal.</small></section>'}
@@ -3246,15 +3247,49 @@ function homeLead(){
 setInterval(()=>{const node=document.querySelector('#focusClock');if(node){const owner=state.plans.find(p=>p.timer);if(owner)node.textContent=clock(elapsed(watch(owner)))}},500);
 
 'use strict';
-let period='week',practiceTab='play',collectionKind='quiz',collectionSubject='';
+let period='week',practiceTab='play',collectionKind='quiz',collectionSubject='',topicScope='all';
 const stageLabels=['Pendente','Em estudo','Concluído'];
-function stage(id){return plan().stages?.[id]||0}
-function progressSummary(){
- const list=studyItems().filter(t=>!plan().officialATRFB||officialIds.has(t.id)),done=list.filter(t=>stage(t.id)===2).length,ongoing=list.filter(t=>stage(t.id)===1).length,n=list.length,percent=n?Math.floor(100*done/n):0;
- const title=plan().officialATRFB?'Programa de Analista-Tributário · edital de 2022':plan().edital?'Progresso do edital importado':plan().own?'Progresso do plano':'Progresso do plano inicial';
- return '<section class="coverage"><div class="donut" style="--pct:'+percent+'%"><strong>'+percent+'%</strong></div><div><small>'+esc(title)+'</small><h2>'+done+' de '+n+' concluídos</h2><p>Faltam '+(n-done)+' · '+ongoing+' em estudo · '+(n-done-ongoing)+' pendentes</p>'+(plan().officialATRFB?'<small>Somente os itens do Anexo I contam para esta conclusão. <a href="https://www.gov.br/receitafederal/pt-br/acesso-a-informacao/servidores/concurso-publico-2022/20221209-edital-receita-federal-consolidado.pdf" target="_blank" rel="noopener">Consultar edital</a></small>':'')+'</div></section>'
+function questionActivity(items=syllabusTopics()){
+ const aliases=new Map();
+ if(plan().officialATRFB){
+  // The original question bank and the official syllabus have separate topic IDs.
+  const key=t=>JSON.stringify([normal(t.subject),normal(t.name.replace(/^\d+(?:\.\d+)*[.)]?\s+/,''))]);
+  const byTitle=new Map();
+  for(const t of items){const k=key(t);byTitle.set(k,byTitle.has(k)?null:t.id)}
+  for(const t of topics()){
+   if(officialIds.has(t.id))continue;
+   const match=byTitle.get(key(t));
+   if(match)aliases.set(t.id,match);
+  }
+ }
+ const byTopic=new Map();
+ for(const log of state.logs){
+  if(log.n<=0)continue;
+  const id=aliases.get(log.id)??log.id;
+  const activity=byTopic.get(id)||{n:0,ok:0,last:0};
+  activity.n+=log.n;activity.ok+=log.ok;activity.last=Math.max(activity.last,log.time);
+  byTopic.set(id,activity);
+ }
+ return byTopic;
 }
-function stagePicker(t){return '<label class="stageLabel">Situação de '+esc(t.name)+'<select data-stage="'+esc(t.id)+'">'+stageLabels.map((v,i)=>'<option value="'+i+'" '+(stage(t.id)===i?'selected':'')+'>'+v+'</option>').join('')+'</select></label>'}
+function stage(id,practiced){return plan().stages?.[id]??(practiced?.has(id)?1:0)}
+function syllabusTopics(){return studyItems().filter(t=>!plan().officialATRFB||officialIds.has(t.id))}
+function coveragePercent(value){
+ if(value>0&&value<.1)return '<0,1%';
+ if(value>99.9&&value<100)return '>99,9%';
+ return fmt(Math.round(value*10)/10)+'%';
+}
+function syllabusProgress(items,practiced){
+ const stages=items.map(t=>stage(t.id,practiced)),n=items.length;
+ const done=stages.filter(s=>s===2).length,going=stages.filter(s=>s===1).length,seen=done+going;
+ return {n,done,going,seen,percent:n?100*seen/n:0};
+}
+function progressSummary(practiced=questionActivity()){
+ const {n,done,going,seen,percent}=syllabusProgress(syllabusTopics(),practiced);
+ const title=plan().officialATRFB?'Programa de Analista-Tributário · edital de 2022':plan().edital?'Progresso do edital importado':plan().own?'Progresso do plano':'Progresso do plano inicial';
+ return '<section class="coverage"><div class="donut" style="--pct:'+percent+'%"><strong>'+esc(coveragePercent(percent))+'</strong></div><div><small>'+esc(title)+'</small><h2>'+seen+' de '+n+' assuntos estudados</h2><p>'+done+' concluídos · '+going+' em estudo · '+(n-seen)+' pendentes</p>'+(plan().officialATRFB?'<small>Itens do Anexo I. <a href="https://www.gov.br/receitafederal/pt-br/acesso-a-informacao/servidores/concurso-publico-2022/20221209-edital-receita-federal-consolidado.pdf" target="_blank" rel="noopener">Consultar edital</a></small>':'')+'</div></section>'
+}
+function stagePicker(t,practiced){return '<label class="stageLabel">Situação de '+esc(t.name)+'<select data-stage="'+esc(t.id)+'">'+stageLabels.map((v,i)=>'<option value="'+i+'" '+(stage(t.id,practiced)===i?'selected':'')+'>'+v+'</option>').join('')+'</select></label>'}
 function builtinItems(items,prefix){
  const changes=state.catalog||{};return items.map((x,i)=>changes[prefix+i]===null?null:(changes[prefix+i]||x)).filter(Boolean)
 }
@@ -3617,9 +3652,32 @@ function render(){const ts=topics(),rs=ranked(),first=rs[0],p=plan();$('#objecti
  $('#status').textContent=storageError;
  let html='';
  if(tab==='Hoje'){
- const syllabus=studyItems().filter(t=>!p.officialATRFB||officialIds.has(t.id)),syllabusIds=new Set(syllabus.map(t=>t.id)),all=sums(state.logs.filter(l=>syllabusIds.has(l.id)&&l.fresh)),covered=syllabus.filter(t=>stats(t.id).n).length;
+ const syllabus=syllabusTopics(),syllabusIds=new Set(syllabus.map(t=>t.id)),all=sums(state.logs.filter(l=>syllabusIds.has(l.id)&&l.fresh)),practiced=questionActivity(syllabus),covered=syllabus.filter(t=>practiced.has(t.id)).length;
  html=homeLead()+quickPractice()+'<div class="actions">'+btn('Ver meu desempenho','nav','Painel')+'</div>'+deckHome()+quizLobby()+'<div class="grid"><section class="box"><h3>Desempenho em inéditas</h3><div class="value">'+(all.n?fmt(Math.round(100*all.ok/all.n))+'%':'Sem registros')+'</div><small>'+all.ok+' acertos em '+all.n+' questões</small></section><section class="box"><h3>Assuntos praticados</h3><div class="value">'+covered+' / '+syllabus.length+'</div><progress aria-label="Cobertura dos assuntos cadastrados" value="'+covered+'" max="'+(syllabus.length||1)+'"></progress></section></div><section class="box"><h2>Na sequência</h2>'+rs.slice(1,4).map(topicRow).join('')+'</section>'
- }else if(tab==='Assuntos'){html='<h1>Assuntos do plano</h1>'+progressSummary()+'<p class="sub">'+esc(p.ref)+' · '+(p.officialATRFB?officialIds.size+' itens do programa':studyItems().length+' assuntos cadastrados')+'</p>'+btn('Adicionar assunto','add')+Object.keys(p.weights).map(g=>{const items=ts.filter(t=>t.group===g&&!isPractice(t.id)&&(!p.officialATRFB||officialIds.has(t.id)));if(!items.length)return '';return '<details><summary>'+esc(g)+' · '+items.filter(t=>stage(t.id)===2).length+'/'+items.length+' concluídos · '+(p.unknown?.includes(g)?'peso a conferir':fmt(p.weights[g])+' pontos')+'</summary>'+(p.edital?.notes?.[g]?'<p class="sub">'+esc(p.edital.notes[g])+'</p>':'')+(p.officialATRFB&&g==='Português'?'<p>O edital orienta estudar estes itens sob o ponto de vista textual e de sua participação na construção do sentido dos textos.</p>':'')+items.map(t=>'<div class="topicProgress">'+topicRow(t)+stagePicker(t)+'</div>').join('')+'</details>'}).join('');if(p.officialATRFB){const extra=ts.filter(t=>!officialIds.has(t.id));html+='<details class="box"><summary>Prática complementar · '+extra.length+' assuntos</summary>'+extra.map(t=>'<div class="topicProgress">'+topicRow(t)+stagePicker(t)+'</div>').join('')+'</details>'+referenceRanking()}else if(p.practiceOnly?.length){html+='<details class="box"><summary>Prática complementar · acervo reaproveitado</summary>'+ts.filter(t=>isPractice(t.id)).map(topicRow).join('')+'</details>'}if(!p.officialATRFB)html+=referenceRanking()}
+ }else if(tab==='Assuntos'){
+ const items=syllabusTopics(),practiced=questionActivity(items),studied=topicScope==='studied';
+ const visible=t=>!studied||practiced.has(t.id)||stage(t.id,practiced)>0;
+ const topicProgress=t=>{
+  const activity=practiced.get(t.id);
+  const last=activity?'<small>Última sessão de questões '+new Date(activity.last).toLocaleDateString('pt-BR')+' · Total de '+fmt(activity.ok)+' acertos em '+fmt(activity.n)+' questões</small>':'';
+  return '<div class="topicProgress">'+topicRow(t)+last+stagePicker(t,practiced)+'</div>';
+ };
+ const byGroup=Object.keys(p.weights).map(g=>{
+  const group=items.filter(t=>t.group===g),shown=group.filter(visible);
+  if(!shown.length)return '';
+  const {done,going,n}=syllabusProgress(group,practiced);
+  return '<details '+(studied?'open':'')+'><summary>'+esc(g)+' · '+done+'/'+n+' concluídos'+(going?' · '+going+' em estudo':'')+' · '+(p.unknown?.includes(g)?'peso a conferir':fmt(p.weights[g])+' pontos')+'</summary>'
+   +(p.edital?.notes?.[g]?'<p class="sub">'+esc(p.edital.notes[g])+'</p>':'')
+   +(p.officialATRFB&&g==='Português'?'<p>O edital orienta estudar estes itens sob o ponto de vista textual e de sua participação na construção do sentido dos textos.</p>':'')
+   +shown.map(topicProgress).join('')+'</details>';
+ }).join('');
+ const scope='<div class="switcher"><button data-act="topicScope" data-id="all" aria-pressed="'+!studied+'">Todos os assuntos</button><button data-act="topicScope" data-id="studied" aria-pressed="'+studied+'">Já estudados</button></div>';
+ html='<h1>Assuntos do plano</h1>'+progressSummary(practiced)+'<p class="sub">'+esc(p.ref)+' · '+items.length+(p.officialATRFB?' itens do programa':' assuntos cadastrados')+'</p><div class="between">'+scope+btn('Adicionar assunto','add')+'</div>'+byGroup;
+ const extra=ts.filter(t=>(isPractice(t.id)||p.officialATRFB&&!officialIds.has(t.id))&&visible(t));
+ if(extra.length)html+='<details class="box" '+(studied?'open':'')+'><summary>Prática complementar · '+extra.length+' assuntos</summary>'+extra.map(topicProgress).join('')+'</details>';
+ if(studied&&!byGroup&&!extra.length)html+='<p class="sub">Os assuntos aparecem aqui quando você registra questões ou atualiza a situação.</p>';
+ if(!studied)html+=referenceRanking();
+ }
  else if(tab==='Painel'){html='<h1>Painel de desempenho</h1>'+dashboardOverview()+dashboard()}
  else if(tab==='Semana'){html=weekView()}
  else if(tab==='Praticar'){html=practiceScreen()}
@@ -3630,7 +3688,7 @@ function render(){const ts=topics(),rs=ranked(),first=rs[0],p=plan();$('#objecti
  else{html='<h1>Objetivos de estudo</h1>'+drivePanel()+'<section class="box"><label>Plano atual<select id="plans">'+state.plans.map((p,i)=>'<option value="'+i+'" '+(state.active===i?'selected':'')+'>'+esc(p.name)+'</option>').join('')+'</select></label>'+btn('Novo objetivo','newPlan')+'</section><section class="box"><h2>Pesos do plano</h2><p>'+esc(p.ref)+'</p>'+btn('Revisar pesos','weights')+'</section>'+priorityPanel()+'<section class="box"><h2>Histórico portátil</h2><p>Aplicativo offline neste aparelho.</p><p>Armazenamento: '+esc(storageMode)+'. Exporte uma cópia para restaurar em outro aparelho.</p>'+btn('Exportar cópia','backup')+' '+btn('Restaurar cópia','restore')+'<input hidden type="file" accept=".json" id="file"></section>'}
  if(tab==='Hoje'&&state.logs.some(l=>p.ids.includes(l.id))){
  const recent=state.logs.filter(l=>p.ids.includes(l.id)).slice(-5).reverse();
- html+='<details><summary>Últimas sessões</summary>'+recent.map(l=>'<div class="row">'+esc(state.topics.find(t=>t.id===l.id).name)+'<small>'+new Date(l.time).toLocaleDateString('pt-BR')+' · '+l.ok+'/'+l.n+' · '+(l.fresh?'Inéditas':'Revisão')+'</small></div>').join('')+'</details>'
+ html+='<details><summary>Últimas sessões</summary>'+recent.map(l=>'<div class="row">'+esc(state.topics.find(t=>t.id===l.id).name)+'<small>'+new Date(l.time).toLocaleDateString('pt-BR')+' · '+l.ok+'/'+l.n+' · '+(l.fresh?'Inéditas':'Revisão')+'</small></div>').join('')+btn('Ver assuntos estudados','studiedTopics')+'</details>'
  }
  if(tab!=='Hoje'&&state.plans.some(p=>p.timer))html=timerView()+html;
  $('#screen').innerHTML=html;
@@ -3642,12 +3700,14 @@ const input=(name,label,type='text',extra='')=>'<label>'+esc(label)+'<input requ
 const opts=arr=>arr.map(t=>'<option value="'+esc(t.id)+'">'+esc(t.subject+' · '+t.name)+'</option>').join('');
 $('#cancel').onclick=()=>$('dialog').close();
 $('#form').onsubmit=e=>{e.preventDefault();const f=new FormData(e.target);if(onSave(f)===false)return;$('dialog').close();persist()};
-function study(id){const t=topics().find(t=>t.id===id),s=stats(id);modal(t.name,'<p>'+esc(t.source)+((plan().incidence?.[id]?.source||t.incSource)?' · Incidência: '+esc(plan().incidence?.[id]?.source||t.incSource):'')+' · '+pct(t)+'</p><small>Histórico em inéditas: '+s.ok+' acertos em '+s.n+'.</small><p>'+(!plan().own?'<a target="_blank" rel="noopener" href="https://www.tecconcursos.com.br/guias/srfb-2022/analista-tributario-da-receita-federal-do-brasil/-/-">Abrir guia de Analista no TEC</a>':'')+'</p><label>Tipo de sessão<select name="kind"><option>Inéditas</option><option>Revisão</option></select></label>'+input('n','Questões resolvidas','number','min="1" max="10000"')+input('ok','Acertos','number','min="0" max="10000"')+'<label>Guardar um erro como flashcard (opcional)<input name="q" placeholder="Pergunta curta"></label><label>Resposta curta<input name="a"></label><label>Explicação (opcional)<textarea name="why"></textarea></label>',f=>{const n=+f.get('n'),ok=+f.get('ok'),q=f.get('q').trim(),a=f.get('a').trim();if(ok>n||!!q!==!!a){alert('Confira o total de acertos e preencha os dois campos do cartão, se utilizado.');return false}state.logs.push({id,n,ok,fresh:f.get('kind')==='Inéditas',time:Date.now()});if(q)rememberCard({id,q,a,why:String(f.get('why')||'').trim()},'erro')})}
+function study(id){const t=topics().find(t=>t.id===id),s=stats(id);modal(t.name,'<p>'+esc(t.source)+((plan().incidence?.[id]?.source||t.incSource)?' · Incidência: '+esc(plan().incidence?.[id]?.source||t.incSource):'')+' · '+pct(t)+'</p><small>Histórico em inéditas: '+s.ok+' acertos em '+s.n+'.</small><p>'+(!plan().own?'<a target="_blank" rel="noopener" href="https://www.tecconcursos.com.br/guias/srfb-2022/analista-tributario-da-receita-federal-do-brasil/-/-">Abrir guia de Analista no TEC</a>':'')+'</p><label>Tipo de sessão<select name="kind"><option>Inéditas</option><option>Revisão</option></select></label>'+input('n','Questões resolvidas','number','min="1" max="10000"')+input('ok','Acertos','number','min="0" max="10000"')+'<label>Guardar um erro como flashcard (opcional)<input name="q" placeholder="Pergunta curta"></label><label>Resposta curta<input name="a"></label><label>Explicação (opcional)<textarea name="why"></textarea></label>',f=>{const n=+f.get('n'),ok=+f.get('ok'),q=f.get('q').trim(),a=f.get('a').trim();if(ok>n||!!q!==!!a){alert('Confira o total de acertos e preencha os dois campos do cartão, se utilizado.');return false}state.logs.push({id,n,ok,fresh:f.get('kind')==='Inéditas',time:Date.now()});if(plan().stages?.[id]===0)plan().stages[id]=1;if(q)rememberCard({id,q,a,why:String(f.get('why')||'').trim()},'erro')})}
 function addTopic(){modal('Adicionar assunto',input('name','Assunto')+input('group','Disciplina ou bloco do edital','text','list="groups"')+'<datalist id="groups">'+Object.keys(plan().weights).map(g=>'<option>'+esc(g)+'</option>').join('')+'</datalist><label>Incidência na disciplina (%) · opcional<input type="number" min="0" max="100" step="0.01" name="inc"></label>'+input('source','Fonte ou página'),f=>{const id=crypto.randomUUID(),g=f.get('group').trim(),name=f.get('name').trim(),source=f.get('source').trim();if(!g||!name||!source||['__proto__','constructor','prototype'].includes(g))return false;state.topics.push({id,name,group:g,subject:g,inc:f.get('inc')===''?null:+f.get('inc'),source});plan().ids.push(id);(plan().localIds??=[]).push(id);if(!Object.hasOwn(plan().weights,g))plan().weights[g]=1})}
 function newPlan(){modal('Novo objetivo',input('name','Nome do concurso e cargo')+'<p>Escolha os assuntos em comum para aproveitar seu histórico. Os pesos começam iguais e a incidência da Receita fica vinculada ao plano original.</p>'+state.topics.map(t=>'<label><input style="width:auto;display:inline" type="checkbox" name="ids" value="'+esc(t.id)+'"> '+esc(t.subject+' · '+t.name)+'</label>').join(''),f=>{const ids=f.getAll('ids'),name=f.get('name').trim();if(!name)return false;state.plans.push({name,ids,weights:Object.fromEntries(state.topics.filter(t=>ids.includes(t.id)).map(t=>[t.group,1])),ref:'Pré-edital · pesos iguais',own:true});state.active=state.plans.length-1})}
 function weights(){const gs=Object.keys(plan().weights);modal('Pesos por bloco',input('ref','Edital ou referência, com a página')+gs.map((g,i)=>input('w'+i,g,'number','min="0" step="0.01" value="'+plan().weights[g]+'"')).join(''),f=>{const ref=f.get('ref').trim();if(!ref)return false;plan().ref=ref;plan().unknown=[];gs.forEach((g,i)=>plan().weights[g]=+f.get('w'+i))})}
 function backup(){const url=URL.createObjectURL(new Blob([JSON.stringify(state)],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download='meus-estudos.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),5000)}
 document.onclick=e=>{const b=e.target.closest('[data-act]');if(!b)return;const id=b.dataset.id;if(b.dataset.act.startsWith('follow')){void followAction(b.dataset.act,id);return}switch(b.dataset.act){
+ case 'studiedTopics':tab='Assuntos';topicScope='studied';break;
+ case 'topicScope':topicScope=id;break;
  case 'practiceTab':practiceTab=id;break;case 'assetEdit':manageAsset(id,false);return;case 'assetDelete':manageAsset(id,true);return;case 'catalogPair':createPair();$('#form [name="mode"]').value=collectionKind;return;case 'period':period=id;break;case 'nav':tab=id;break;case 'study':study(id);return;case 'add':addTopic();return;case 'newPlan':newPlan();return;case 'weights':weights();return;case 'priorityEdit':priorityEditor();return;case 'contestExport':exportContest();return;case 'incidenceEdit':incidenceEditor(id);return;
  case 'driveSync':driveSync();return;case 'driveConnect':driveConnect();return;case 'driveOff':if(!driveBusy&&!followBusy){followReady='';followGranted=false;followView=null;driveToken='';driveCache.clear();clearTimeout(driveClock);driveStatus('Desconectado');render()}return;case 'backup':backup();return;case 'restore':$('#file').click();return;
  case 'quickQuiz':tab='Praticar';playQuiz('');render();return;case 'play':playQuiz(id);return;
