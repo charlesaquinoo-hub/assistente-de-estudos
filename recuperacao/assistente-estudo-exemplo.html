@@ -1,0 +1,436 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Assistente de estudos — exemplo da montanha</title>
+<style>
+:root { color-scheme: light dark; }
+body { margin: 0; padding: 28px 16px; background: light-dark(#eff2eb, #0e1916); }
+main { width: 100%; max-width: 736px; margin: 0 auto; }
+button, label, input { cursor: pointer; }
+button:disabled { cursor: default; }
+@media(max-width: 460px) { body { padding: 10px 10px 24px; } }
+</style>
+</head>
+<body><main>
+<div id="jornada-estudo-demo" class="viz-dotted-background">
+  <style>
+    #jornada-estudo-demo {
+      --journey-paper: light-dark(#fdfdfa, #142321);
+      --journey-ink: light-dark(#203b34, #ebf3e9);
+      --journey-muted: light-dark(#64776e, #b0c3b8);
+      --journey-line: light-dark(#e4e9e0, #344b43);
+      --journey-green: light-dark(#286047, #aad5a6);
+      --journey-on-green: light-dark(#ffffff, #142b20);
+      --journey-soft: light-dark(#edf3e9, #243c30);
+      --journey-gold: light-dark(#a96624, #f0c084);
+      --journey-sky: light-dark(#edf3eb, #1b322f);
+      --journey-haze: light-dark(#dbe6d8, #29473e);
+      --journey-far: light-dark(#becfbc, #355447);
+      --journey-mountain: light-dark(#a0b89c, #496b52);
+      --journey-face: light-dark(#879e82, #385b44);
+      --journey-front: light-dark(#78936f, #2e4937);
+      --journey-snow: light-dark(#f6f8ee, #c0cfc0);
+      --journey-trail: light-dark(#e3e7d0, #829b73);
+      --journey-route: light-dark(#315b3f, #dfebad);
+      --journey-shadow: light-dark(#233b3412, #00000024);
+      --journey-avatar-cap: #e9a957;
+      --journey-avatar-skin: #eac5a1;
+      --journey-avatar-shirt: #f7eee0;
+      --journey-avatar-dark: #244a3e;
+      color: var(--journey-ink);
+      font: 14px/1.5 ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      width: 100%;
+      padding: 12px 0;
+      box-sizing: border-box;
+    }
+    #jornada-estudo-demo *, #jornada-estudo-demo *::before, #jornada-estudo-demo *::after { box-sizing: border-box; }
+    #jornada-estudo-demo button, #jornada-estudo-demo input { font: inherit; }
+    #jornada-estudo-demo button { -webkit-tap-highlight-color: transparent; }
+    #jornada-estudo-demo .journey-shell {
+      max-width: 736px;
+      margin: 0 auto;
+      background: var(--journey-paper);
+      border: 1px solid var(--journey-line);
+      border-radius: 24px;
+      box-shadow: 0 16px 48px var(--journey-shadow);
+      overflow: hidden;
+    }
+    #jornada-estudo-demo .journey-header { padding: 23px 28px 19px; }
+    #jornada-estudo-demo .journey-brand { font-size: 11px; font-weight: 500; letter-spacing: .14em; text-transform: uppercase; margin: 0 90px 17px 0; }
+    #jornada-estudo-demo .journey-heading { display: flex; justify-content: space-between; align-items: end; flex-wrap: wrap; gap: 14px; }
+    #jornada-estudo-demo .journey-eyebrow { margin: 0 0 2px; color: var(--journey-muted); font-size: 12px; }
+    #jornada-estudo-demo h2 { margin: 0; font: 500 28px/1.18 ui-serif, Georgia, serif; letter-spacing: -.6px; color: var(--journey-ink); }
+    #jornada-estudo-demo .journey-demo-label { display: inline-flex; gap: 6px; align-items: center; color: var(--journey-muted); font-size: 11px; white-space: nowrap; }
+    #jornada-estudo-demo .journey-demo-label::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: var(--journey-gold); }
+    #jornada-estudo-demo .journey-scene {
+      height: 330px;
+      position: relative;
+      isolation: isolate;
+      overflow: hidden;
+      background: var(--journey-sky);
+    }
+    #jornada-estudo-demo .journey-sun { position: absolute; width: 55px; height: 55px; border-radius: 50%; background: light-dark(#faf3d2, #e4dcc270); left: 15%; top: 13%; }
+    #jornada-estudo-demo .journey-cloud { position: absolute; width: 120px; height: 2px; border-radius: 50%; background: light-dark(#ffffff90, #b8d0ba24); left: 6%; top: 33%; }
+    #jornada-estudo-demo .journey-cloud.second { width: 86px; top: 21%; left: auto; right: 7%; }
+    #jornada-estudo-demo .journey-ridge { position: absolute; inset: 0; pointer-events: none; }
+    #jornada-estudo-demo .journey-ridge.far { background: var(--journey-haze); clip-path: polygon(0 77%, 17% 41%, 34% 66%, 50% 44%, 73% 74%, 89% 39%, 100% 60%, 100% 100%, 0 100%); }
+    #jornada-estudo-demo .journey-ridge.middle { background: var(--journey-far); clip-path: polygon(0 100%, 0 89%, 27% 47%, 43% 62%, 61% 36%, 100% 90%, 100% 100%); }
+    #jornada-estudo-demo .journey-ridge.main { background: var(--journey-mountain); clip-path: polygon(0 100%, 17% 75%, 31% 50%, 44% 41%, 66% 12%, 76% 31%, 83% 58%, 100% 100%); }
+    #jornada-estudo-demo .journey-ridge.face { background: var(--journey-face); clip-path: polygon(66% 12%, 76% 31%, 83% 58%, 100% 100%, 53% 100%, 70% 53%, 61% 38%); }
+    #jornada-estudo-demo .journey-ridge.snow { background: var(--journey-snow); clip-path: polygon(55% 26.5%, 66% 12%, 73% 25.3%, 68.7% 23%, 66% 26%, 62.5% 22.5%, 59% 29%); }
+    #jornada-estudo-demo .journey-ridge.foot { background: var(--journey-front); clip-path: polygon(0 94%, 18% 91%, 36% 96%, 48% 92%, 66% 97%, 85% 91%, 100% 95%, 100% 100%, 0 100%); }
+    #jornada-estudo-demo .journey-trail-svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+    #jornada-estudo-demo .journey-trail-base, #jornada-estudo-demo .journey-trail-fill { fill: none; stroke-linecap: round; stroke-linejoin: round; stroke-width: 5; }
+    #jornada-estudo-demo .journey-trail-base { stroke: var(--journey-trail); }
+    #jornada-estudo-demo .journey-trail-fill { stroke: var(--journey-route); }
+    #jornada-estudo-demo .journey-stone { fill: var(--journey-trail); }
+    #jornada-estudo-demo .journey-stone.is-done { fill: var(--journey-route); }
+    #jornada-estudo-demo .journey-landmark { position: absolute; color: var(--journey-ink); font-size: 11px; font-weight: 500; letter-spacing: .05em; pointer-events: none; text-transform: uppercase; }
+    #jornada-estudo-demo .journey-landmark.base { left: 8%; bottom: 7%; }
+    #jornada-estudo-demo .journey-landmark.summit { left: calc(66% + 45px); top: 9%; }
+    #jornada-estudo-demo .journey-landmark.camp-one { left: 46%; top: 65%; }
+    #jornada-estudo-demo .journey-landmark.camp-two { left: 55%; top: 44%; }
+    #jornada-estudo-demo .journey-camp { position: absolute; width: 19px; height: 24px; transform: translate(7px, -100%); opacity: .55; }
+    #jornada-estudo-demo .journey-camp::before { content: ""; position: absolute; width: 2px; height: 24px; background: var(--journey-avatar-dark); left: 0; bottom: 0; border-radius: 2px; }
+    #jornada-estudo-demo .journey-camp::after { content: ""; position: absolute; width: 18px; height: 11px; left: 2px; top: 0; background: var(--journey-trail); clip-path: polygon(0 0, 100% 0, 78% 50%, 100% 100%, 0 100%); transform-origin: left; }
+    #jornada-estudo-demo .journey-camp.is-done { opacity: 1; }
+    #jornada-estudo-demo .journey-camp.is-done::after { background: var(--journey-avatar-cap); }
+    #jornada-estudo-demo .journey-camp.at-summit { width: 24px; height: 33px; transform: translate(15px, -100%); }
+    #jornada-estudo-demo .journey-camp.at-summit::before { height: 33px; }
+    #jornada-estudo-demo .journey-camp.at-summit::after { width: 24px; height: 15px; }
+    #jornada-estudo-demo .journey-camp.is-celebrating::after { animation: journey-flag 900ms ease-in-out 2; }
+    #jornada-estudo-demo .journey-avatar { position: absolute; width: 32px; height: 49px; z-index: 4; transform: translate(-50%, -100%); pointer-events: none; }
+    #jornada-estudo-demo .journey-avatar-shadow { position: absolute; width: 29px; height: 6px; bottom: -3px; left: 3px; border-radius: 50%; background: #18372c26; }
+    #jornada-estudo-demo .journey-person { width: 32px; height: 49px; position: relative; transform-origin: center bottom; }
+    #jornada-estudo-demo .journey-pack { position: absolute; width: 12px; height: 19px; top: 21px; left: 2px; background: var(--journey-avatar-dark); border-radius: 5px 4px 3px 3px; }
+    #jornada-estudo-demo .journey-head { position: absolute; width: 17px; height: 17px; left: 11px; top: 5px; border-radius: 45% 45% 42% 42%; background: var(--journey-avatar-skin); z-index: 4; }
+    #jornada-estudo-demo .journey-head::before { content: ""; position: absolute; width: 2px; height: 3px; background: var(--journey-avatar-dark); right: 3px; top: 8px; border-radius: 2px; }
+    #jornada-estudo-demo .journey-head::after { content: ""; position: absolute; width: 21px; height: 7px; top: -2px; left: -2px; border-radius: 7px 7px 2px 2px; background: var(--journey-avatar-cap); box-shadow: 4px 3px 0 -1px var(--journey-avatar-cap); }
+    #jornada-estudo-demo .journey-torso { position: absolute; width: 17px; height: 19px; top: 21px; left: 10px; border-radius: 5px 5px 3px 3px; background: var(--journey-avatar-shirt); z-index: 3; }
+    #jornada-estudo-demo .journey-torso::after { content: ""; position: absolute; height: 18px; width: 3px; left: 4px; top: 1px; background: var(--journey-avatar-dark); border-radius: 2px; opacity: .7; }
+    #jornada-estudo-demo .journey-arm { position: absolute; width: 6px; height: 16px; top: 23px; border-radius: 5px; background: var(--journey-avatar-skin); transform-origin: 50% 3px; z-index: 4; }
+    #jornada-estudo-demo .journey-arm.left { left: 7px; transform: rotate(12deg); z-index: 2; }
+    #jornada-estudo-demo .journey-arm.right { left: 23px; transform: rotate(-14deg); }
+    #jornada-estudo-demo .journey-leg { position: absolute; width: 6px; height: 12px; top: 36px; background: var(--journey-avatar-dark); transform-origin: center top; border-radius: 2px; }
+    #jornada-estudo-demo .journey-leg::after { content: ""; position: absolute; width: 9px; height: 4px; bottom: 0; border-radius: 3px; background: var(--journey-avatar-dark); }
+    #jornada-estudo-demo .journey-leg.left { left: 11px; }
+    #jornada-estudo-demo .journey-leg.right { left: 21px; }
+    #jornada-estudo-demo .journey-person.is-walking .journey-leg.left { animation: journey-stride 180ms ease-in-out 6 alternate; }
+    #jornada-estudo-demo .journey-person.is-walking .journey-leg.right { animation: journey-stride 180ms ease-in-out 6 alternate-reverse; }
+    #jornada-estudo-demo .journey-person.is-walking { animation: journey-bob 180ms ease-in-out 6 alternate; }
+    #jornada-estudo-demo .journey-person.is-happy { animation: journey-jump 540ms ease-out 2; }
+    #jornada-estudo-demo .journey-person.is-happy .journey-arm.left { transform: rotate(145deg); }
+    #jornada-estudo-demo .journey-person.is-happy .journey-arm.right { transform: rotate(-145deg); }
+    #jornada-estudo-demo .journey-person.is-at-top .journey-arm.right { transform: rotate(-145deg); }
+    #jornada-estudo-demo .journey-particles { position: absolute; inset: 0; z-index: 5; pointer-events: none; overflow: hidden; }
+    #jornada-estudo-demo .journey-confetti { position: absolute; width: 5px; height: 8px; border-radius: 1px; left: 66%; top: 17%; opacity: 0; background: var(--journey-avatar-cap); animation: journey-confetti 1900ms cubic-bezier(.15,.65,.4,1) forwards; }
+    #jornada-estudo-demo .journey-confetti:nth-child(3n + 1) { background: var(--journey-snow); }
+    #jornada-estudo-demo .journey-confetti:nth-child(3n + 2) { background: var(--journey-route); }
+    #jornada-estudo-demo .journey-scene-tag { position: absolute; left: 20px; top: 17px; font-size: 11px; color: var(--journey-ink); letter-spacing: .04em; }
+    #jornada-estudo-demo .journey-progress-section { padding: 19px 28px 0; }
+    #jornada-estudo-demo .journey-progress-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+    #jornada-estudo-demo .journey-progress-text { margin: 0; font-size: 13px; font-variant-numeric: tabular-nums; font-weight: 500; }
+    #jornada-estudo-demo .journey-today { color: var(--journey-muted); font-size: 12px; }
+    #jornada-estudo-demo .journey-today.is-active { color: var(--journey-gold); }
+    #jornada-estudo-demo .journey-track { display: flex; gap: 5px; margin: 11px 0 0; }
+    #jornada-estudo-demo .journey-track span { flex: 1; height: 5px; border-radius: 4px; background: var(--journey-line); }
+    #jornada-estudo-demo .journey-track span.is-done { background: var(--journey-green); }
+    #jornada-estudo-demo .journey-subjects { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding: 13px 0 17px; border-bottom: 1px solid var(--journey-line); }
+    #jornada-estudo-demo .journey-subject { min-width: 0; color: var(--journey-muted); }
+    #jornada-estudo-demo .journey-subject-name { display: block; font-size: 12px; font-weight: 500; overflow-wrap: break-word; }
+    #jornada-estudo-demo .journey-subject-state { display: block; margin-top: 2px; font-size: 11px; }
+    #jornada-estudo-demo .journey-subject.is-current .journey-subject-name, #jornada-estudo-demo .journey-subject.is-done { color: var(--journey-green); }
+    #jornada-estudo-demo .journey-feedback { padding: 19px 28px 15px; min-height: 91px; }
+    #jornada-estudo-demo .journey-feedback h3 { margin: 0 0 3px; font-size: 19px; font-weight: 500; letter-spacing: -.3px; color: var(--journey-ink); }
+    #jornada-estudo-demo .journey-feedback p { margin: 0; font-size: 13px; color: var(--journey-muted); }
+    #jornada-estudo-demo .journey-actions { padding: 0 28px 20px; display: flex; align-items: center; flex-wrap: wrap; gap: 8px 18px; }
+    #jornada-estudo-demo .journey-button { border: 0; background: var(--journey-green); color: var(--journey-on-green); border-radius: 12px; padding: 12px 19px; min-height: 46px; font-weight: 500; display: inline-flex; justify-content: center; align-items: center; gap: 16px; }
+    #jornada-estudo-demo .journey-button:hover { filter: brightness(.95); }
+    #jornada-estudo-demo .journey-button:active { transform: translateY(1px); }
+    #jornada-estudo-demo .journey-button:disabled { opacity: .62; }
+    #jornada-estudo-demo .journey-button-secondary { padding: 11px 2px; min-height: 44px; background: transparent; border: 0; color: var(--journey-muted); font-size: 12px; text-decoration: underline; text-underline-offset: 4px; }
+    #jornada-estudo-demo .journey-footer { background: var(--journey-soft); border-top: 1px solid var(--journey-line); padding: 12px 28px; display: flex; justify-content: space-between; gap: 8px 18px; align-items: center; flex-wrap: wrap; }
+    #jornada-estudo-demo .journey-motion { display: flex; align-items: center; gap: 8px; min-height: 32px; color: var(--journey-muted); font-size: 12px; }
+    #jornada-estudo-demo .journey-motion input { width: 16px; height: 16px; accent-color: var(--journey-green); margin: 0; }
+    #jornada-estudo-demo .journey-caption { font-size: 11px; color: var(--journey-muted); }
+    #jornada-estudo-demo[data-reduced="true"] *, #jornada-estudo-demo[data-reduced="true"] *::before, #jornada-estudo-demo[data-reduced="true"] *::after { animation: none !important; transition: none !important; }
+    @keyframes journey-stride { from { transform: rotate(-23deg); } to { transform: rotate(23deg); } }
+    @keyframes journey-bob { from { transform: translateY(0); } to { transform: translateY(-2px); } }
+    @keyframes journey-jump { 0%, 100% { transform: translateY(0); } 38% { transform: translateY(-8px) rotate(-5deg); } 67% { transform: translateY(-3px) rotate(3deg); } }
+    @keyframes journey-flag { 0%, 100% { transform: scaleX(1); } 50% { transform: scaleX(.8) skewY(-8deg); } }
+    @keyframes journey-confetti { 0% { transform: translate(0,0) rotate(0); opacity: 0; } 10% { opacity: 1; } 68% { opacity: 1; } 100% { transform: translate(var(--dx), var(--dy)) rotate(var(--spin)); opacity: 0; } }
+    @media (prefers-reduced-motion: reduce) {
+      #jornada-estudo-demo *, #jornada-estudo-demo *::before, #jornada-estudo-demo *::after { animation: none !important; transition: none !important; }
+    }
+    @media (max-width: 460px) {
+      #jornada-estudo-demo { padding: 4px 0; }
+      #jornada-estudo-demo .journey-shell { border-radius: 19px; }
+      #jornada-estudo-demo .journey-header { padding: 21px 19px 17px; }
+      #jornada-estudo-demo .journey-heading { align-items: start; gap: 8px; }
+      #jornada-estudo-demo h2 { font-size: 26px; }
+      #jornada-estudo-demo .journey-demo-label { width: 100%; }
+      #jornada-estudo-demo .journey-scene { height: 310px; }
+      #jornada-estudo-demo .journey-scene-tag { left: 15px; top: 14px; }
+      #jornada-estudo-demo .journey-sun { width: 40px; height: 40px; }
+      #jornada-estudo-demo .journey-landmark { letter-spacing: .03em; }
+      #jornada-estudo-demo .journey-progress-section { padding: 17px 19px 0; }
+      #jornada-estudo-demo .journey-progress-heading { gap: 4px; }
+      #jornada-estudo-demo .journey-feedback { padding: 17px 19px 15px; min-height: 102px; }
+      #jornada-estudo-demo .journey-feedback h3 { font-size: 18px; }
+      #jornada-estudo-demo .journey-actions { padding: 0 19px 16px; gap: 3px 12px; }
+      #jornada-estudo-demo .journey-button { width: 100%; }
+      #jornada-estudo-demo .journey-button-secondary { margin: 0 auto; }
+      #jornada-estudo-demo .journey-footer { padding: 9px 19px 12px; gap: 3px; }
+      #jornada-estudo-demo .journey-motion { min-height: 44px; }
+      #jornada-estudo-demo .journey-caption { width: 100%; }
+    }
+  </style>
+
+  <section class="journey-shell" aria-labelledby="journey-title">
+    <header class="journey-header">
+      <p class="journey-brand">Assistente de estudos</p>
+      <div class="journey-heading">
+        <div><p class="journey-eyebrow">Matemática · sua jornada</p><h2 id="journey-title">A montanha da porcentagem</h2></div>
+        <span class="journey-demo-label">Exemplo interativo</span>
+      </div>
+    </header>
+
+    <div class="journey-scene" role="img" aria-label="Trilha de estudo. Avatar na base, com zero de seis aulas concluídas.">
+      <div class="journey-sun" aria-hidden="true"></div>
+      <div class="journey-cloud" aria-hidden="true"></div><div class="journey-cloud second" aria-hidden="true"></div>
+      <div class="journey-ridge far" aria-hidden="true"></div><div class="journey-ridge middle" aria-hidden="true"></div>
+      <div class="journey-ridge main" aria-hidden="true"></div><div class="journey-ridge face" aria-hidden="true"></div>
+      <div class="journey-ridge snow" aria-hidden="true"></div><div class="journey-ridge foot" aria-hidden="true"></div>
+      <svg class="journey-trail-svg" aria-hidden="true"><path class="journey-trail-base"></path><path class="journey-trail-fill"></path><g class="journey-stones"></g></svg>
+      <span class="journey-scene-tag" aria-hidden="true">Uma etapa de cada vez.</span>
+      <span class="journey-landmark base" aria-hidden="true">Base</span>
+      <span class="journey-landmark camp-one" aria-hidden="true">Parada 1</span>
+      <span class="journey-landmark camp-two" aria-hidden="true">Parada 2</span>
+      <span class="journey-landmark summit" aria-hidden="true">Topo</span>
+      <span class="journey-camp" data-camp="2" aria-hidden="true"></span>
+      <span class="journey-camp" data-camp="4" aria-hidden="true"></span>
+      <span class="journey-camp at-summit" data-camp="6" aria-hidden="true"></span>
+      <div class="journey-avatar" aria-hidden="true"><div class="journey-avatar-shadow"></div><div class="journey-person"><span class="journey-pack"></span><span class="journey-leg left"></span><span class="journey-leg right"></span><span class="journey-arm left"></span><span class="journey-head"></span><span class="journey-torso"></span><span class="journey-arm right"></span></div></div>
+      <div class="journey-particles" aria-hidden="true"></div>
+    </div>
+
+    <div class="journey-progress-section">
+      <div class="journey-progress-heading"><p class="journey-progress-text">0 de 6 aulas · 0 de 3 assuntos</p><span class="journey-today">Seu primeiro passo</span></div>
+      <div class="journey-track" role="progressbar" aria-label="Aulas concluídas neste exemplo" aria-valuemin="0" aria-valuemax="6" aria-valuenow="0" aria-valuetext="0 de 6 aulas concluídas"><span></span><span></span><span></span><span></span><span></span><span></span></div>
+      <div class="journey-subjects" aria-label="Assuntos do módulo">
+        <div class="journey-subject is-current"><span class="journey-subject-name">1. Fundamentos</span><span class="journey-subject-state">Próxima etapa</span></div>
+        <div class="journey-subject"><span class="journey-subject-name">2. Cálculo</span><span class="journey-subject-state">A seguir</span></div>
+        <div class="journey-subject"><span class="journey-subject-name">3. Aplicação</span><span class="journey-subject-state">A seguir</span></div>
+      </div>
+    </div>
+    <div class="journey-feedback" aria-live="polite" aria-atomic="true"><h3>Sua trilha começa aqui.</h3><p>Próxima aula: o que significa porcentagem.</p></div>
+    <div class="journey-actions">
+      <button class="journey-button cursor-interaction" type="button" data-action="next"><span>Simular aula concluída</span><span aria-hidden="true">↗</span></button>
+      <button class="journey-button-secondary cursor-interaction" type="button" data-action="reset">Reiniciar exemplo</button>
+    </div>
+    <footer class="journey-footer"><label class="journey-motion cursor-interaction"><input type="checkbox" data-action="motion"><span data-motion-label>Reduzir movimento</span></label><span class="journey-caption">Demonstração · progresso fictício</span></footer>
+  </section>
+
+  <script>
+    (() => {
+      const root = document.getElementById('jornada-estudo-demo');
+      if (!root || root.dataset.ready === 'true') return;
+      root.dataset.ready = 'true';
+      const get = (selector) => root.querySelector(selector);
+      const scene = get('.journey-scene');
+      const svg = get('.journey-trail-svg');
+      const basePath = get('.journey-trail-base');
+      const activePath = get('.journey-trail-fill');
+      const stones = get('.journey-stones');
+      const avatar = get('.journey-avatar');
+      const person = get('.journey-person');
+      const particles = get('.journey-particles');
+      const next = get('[data-action="next"]');
+      const reset = get('[data-action="reset"]');
+      const motion = get('[data-action="motion"]');
+      const systemMotion = matchMedia('(prefers-reduced-motion: reduce)');
+      const camps = Array.from(root.querySelectorAll('[data-camp]'));
+      const subjects = Array.from(root.querySelectorAll('.journey-subject'));
+      const segments = Array.from(root.querySelectorAll('.journey-track span'));
+      const lessonNames = ['O que significa porcentagem', 'Frações e porcentagens', 'Calcular uma porcentagem', 'Encontrar o valor total', 'Descontos e aumentos', 'Porcentagem em problemas'];
+      const coordinates = [[.13,.85],[.28,.77],[.42,.65],[.34,.54],[.51,.44],[.55,.32],[.66,.19]];
+      const titles = ['Sua trilha começa aqui.', 'Primeiro passo dado.', 'Primeiro assunto concluído!', 'Mais um trecho conquistado.', 'Segundo assunto concluído!', 'Falta uma aula para o topo.', 'Você chegou ao topo!'];
+      const details = [
+        'Próxima aula: o que significa porcentagem.',
+        'Aula 1 concluída. Próxima: frações e porcentagens.',
+        'Fundamentos concluídos. Próxima parada: cálculo.',
+        'Aula 3 concluída. Próxima: encontrar o valor total.',
+        'Cálculo concluído. Próxima parada: aplicação.',
+        'Aula 5 concluída. Próxima: porcentagem em problemas.',
+        'Módulo concluído: 6 aulas e 3 assuntos. Cada etapa conta.'
+      ];
+      let count = 0;
+      let lengths = [0];
+      let points = [];
+      let distance = 0;
+      let frame = 0;
+      let celebrationTimer = 0;
+      let movementTarget = 0;
+      let userReduced = false;
+      motion.checked = systemMotion.matches;
+      motion.disabled = systemMotion.matches;
+      if(systemMotion.matches) get('[data-motion-label]').textContent = 'Movimento reduzido pelo sistema';
+      const reduced = () => motion.checked || systemMotion.matches;
+      root.dataset.reduced = String(reduced());
+
+      function stopEffects() {
+        cancelAnimationFrame(frame);
+        frame = 0;
+        clearTimeout(celebrationTimer);
+        person.classList.remove('is-walking', 'is-happy', 'is-at-top');
+        camps.forEach(c => c.classList.remove('is-celebrating'));
+        particles.replaceChildren();
+      }
+
+      function position(value) {
+        distance = Math.max(0, Math.min(lengths[6] || 0, value));
+        if (!basePath.getAttribute('d')) return;
+        const p = basePath.getPointAtLength(distance);
+        avatar.style.left = p.x + 'px';
+        avatar.style.top = p.y + 'px';
+        const total = lengths[6] || 1;
+        activePath.style.strokeDasharray = distance + ' ' + (total + 1);
+        activePath.style.opacity = distance > 0 ? '1' : '0';
+      }
+
+      function draw() {
+        const w = scene.clientWidth;
+        const h = scene.clientHeight;
+        if (!w || !h) return;
+        cancelAnimationFrame(frame);
+        person.classList.remove('is-walking');
+        points = coordinates.map(([x,y]) => ({x:x*w, y:y*h}));
+        svg.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
+        let d = 'M ' + points[0].x + ' ' + points[0].y;
+        lengths = [0];
+        for (let i = 0; i < points.length - 1; i++) {
+          const a = points[Math.max(0, i-1)];
+          const b = points[i];
+          const c = points[i+1];
+          const e = points[Math.min(points.length-1, i+2)];
+          d += ' C ' + (b.x+(c.x-a.x)/6) + ' ' + (b.y+(c.y-a.y)/6) + ' ' + (c.x-(e.x-b.x)/6) + ' ' + (c.y-(e.y-b.y)/6) + ' ' + c.x + ' ' + c.y;
+          basePath.setAttribute('d', d);
+          lengths.push(basePath.getTotalLength());
+        }
+        activePath.setAttribute('d', d);
+        stones.replaceChildren();
+        points.forEach((p,i) => {
+          const dot = document.createElementNS('http://www.w3.org/2000/svg','circle');
+          dot.setAttribute('cx', String(p.x)); dot.setAttribute('cy', String(p.y));
+          dot.setAttribute('r', i % 2 === 0 ? '5' : '3.7');
+          dot.setAttribute('class', 'journey-stone' + (i <= count ? ' is-done' : ''));
+          stones.appendChild(dot);
+        });
+        camps.forEach(c => {
+          const p = points[Number(c.dataset.camp)];
+          c.style.left = p.x + 'px'; c.style.top = p.y + 'px';
+        });
+        position(lengths[count]);
+        if(count === 6) person.classList.add('is-at-top');
+      }
+
+      function update() {
+        get('.journey-progress-text').textContent = count + ' de 6 aulas · ' + Math.floor(count/2) + ' de 3 assuntos';
+        get('.journey-today').textContent = count ? '🔥 Dia de estudo' : 'Seu primeiro passo';
+        get('.journey-today').classList.toggle('is-active', count > 0);
+        const track = get('.journey-track');
+        track.setAttribute('aria-valuenow', String(count));
+        track.setAttribute('aria-valuetext', count + ' de 6 aulas concluídas');
+        segments.forEach((s,i) => s.classList.toggle('is-done', i<count));
+        Array.from(stones.children).forEach((s,i) => s.classList.toggle('is-done', i<=count));
+        camps.forEach(c => c.classList.toggle('is-done', Number(c.dataset.camp)<=count));
+        subjects.forEach((s,i) => {
+          const completed = count >= (i+1)*2;
+          const current = !completed && Math.floor(count/2) === i;
+          s.classList.toggle('is-done', completed);
+          s.classList.toggle('is-current', current);
+          s.querySelector('.journey-subject-state').textContent = completed ? '✓ Concluído' : current ? (count % 2 ? '1 de 2 aulas' : 'Próxima etapa') : 'A seguir';
+        });
+        get('.journey-feedback h3').textContent = titles[count];
+        get('.journey-feedback p').textContent = details[count];
+        scene.setAttribute('aria-label', count === 6 ? 'Avatar no topo da montanha. Módulo concluído com seis aulas e três assuntos.' : 'Avatar na trilha: ' + count + ' de seis aulas e ' + Math.floor(count/2) + ' de três assuntos concluídos.');
+        next.disabled = count === 6;
+        next.querySelector('span').textContent = count === 6 ? 'Módulo concluído' : 'Simular aula concluída';
+        next.lastElementChild.textContent = count === 6 ? '✓' : '↗';
+        next.setAttribute('aria-label', count === 6 ? 'Módulo concluído' : 'Simular aula concluída: aula ' + (count+1) + ', ' + lessonNames[count]);
+      }
+
+      function celebrate() {
+        if(count === 6) person.classList.add('is-at-top');
+        if(reduced() || !count || count % 2) return;
+        person.classList.add('is-happy');
+        const flag = get('[data-camp="' + count + '"]');
+        if(flag) flag.classList.add('is-celebrating');
+        if(count === 6) {
+          for(let i=0; i<25; i++) {
+            const bit = document.createElement('span');
+            bit.className = 'journey-confetti';
+            const sign = i % 2 ? 1 : -1;
+            bit.style.setProperty('--dx', sign * (18 + (i*37)%108) + 'px');
+            bit.style.setProperty('--dy', (25 + (i*23)%140) + 'px');
+            bit.style.setProperty('--spin', sign * (90 + i*31) + 'deg');
+            bit.style.animationDelay = (i%5)*40 + 'ms';
+            particles.appendChild(bit);
+          }
+        }
+        celebrationTimer = setTimeout(() => {
+          person.classList.remove('is-happy');
+          camps.forEach(c => c.classList.remove('is-celebrating'));
+          particles.replaceChildren();
+        }, 2400);
+      }
+
+      function move() {
+        const from = distance;
+        const to = lengths[count] || 0;
+        movementTarget = count;
+        if(reduced()) { position(to); celebrate(); return; }
+        person.classList.add('is-walking');
+        const started = performance.now();
+        const duration = 680;
+        const tick = (now) => {
+          const t = Math.min(1, (now-started)/duration);
+          const ease = t < .5 ? 2*t*t : 1-Math.pow(-2*t+2,2)/2;
+          position(from+(to-from)*ease);
+          if(t < 1) frame = requestAnimationFrame(tick);
+          else { frame = 0; person.classList.remove('is-walking'); if(movementTarget===count) celebrate(); }
+        };
+        frame = requestAnimationFrame(tick);
+      }
+
+      next.addEventListener('click', () => {
+        if(count>=6) return;
+        stopEffects();
+        count++;
+        update();
+        move();
+      });
+      reset.addEventListener('click', () => {
+        stopEffects(); count=0; movementTarget=0; update(); position(0);
+      });
+      function motionChanged() {
+        root.dataset.reduced = String(reduced());
+        if(reduced()) { stopEffects(); position(lengths[count]); if(count===6) person.classList.add('is-at-top'); }
+      }
+      motion.addEventListener('change', () => { userReduced=motion.checked; motionChanged(); });
+      systemMotion.addEventListener('change', () => {
+        motion.checked=systemMotion.matches || userReduced;
+        motion.disabled=systemMotion.matches;
+        get('[data-motion-label]').textContent=systemMotion.matches ? 'Movimento reduzido pelo sistema' : 'Reduzir movimento';
+        motionChanged();
+      });
+      new ResizeObserver(draw).observe(scene);
+      draw(); update();
+    })();
+  </script>
+</div>
+
+</main></body></html>
