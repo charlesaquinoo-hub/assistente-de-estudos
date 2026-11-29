@@ -3329,9 +3329,9 @@ document.addEventListener('change',e=>{
 const driveScope='https://www.googleapis.com/auth/drive.appdata';
 const driveAPI='https://www.googleapis.com/drive/v3/files';
 const driveName='estudos-revisao-v1';
-let driveToken='',driveBusy=false,driveClock,driveMessage='',driveSDK;
+let driveToken='',driveBusy=false,driveClock,driveMessage='',driveSDK,driveEdit=0;
 const driveCache=new Map();
-const equalStudy=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+const equalStudy=(a,b)=>a===b||JSON.stringify(a)===JSON.stringify(b);
 function driveMerge(base,left,right,path='estudos'){
  // Active is a UI cursor, not a study record. Resolve it after plans have been merged.
  if(path==='estudos'&&left?.plans&&right?.plans){
@@ -3355,12 +3355,21 @@ function driveMerge(base,left,right,path='estudos'){
   const stable=a=>a.length>=base.length&&base.every((v,i)=>identity(v)===identity(a[i]));
   if(stable(left)&&stable(right)){
    const result=base.map((v,i)=>driveMerge(v,left[i],right[i],path+'['+i+']'));
-   const extra=left.slice(base.length);
-   for(const item of right.slice(base.length)){
-    if(extra.some(v=>equalStudy(v,item)))continue;
-    if(path.endsWith('.cards')&&item?.ankiKey&&extra.some(v=>v.ankiKey===item.ankiKey))throw Error('Importações simultâneas do mesmo cartão. Sincronize os lotes em um aparelho por vez.');
-    if(item&&typeof item==='object'&&item.id&&extra.some(v=>v?.id===item.id)&&!/\.(cards|logs|focusHistory)$/.test(path))throw Error('Conflito em '+path);
+   const extra=left.slice(base.length),incoming=right.slice(base.length);
+   if(!incoming.length)return result.concat(extra);
+   const exact=new Set(extra.map(item=>JSON.stringify(item)));
+   const cards=path.endsWith('.cards'),uniqueIds=!/\.(cards|logs|focusHistory)$/.test(path);
+   const ankiKeys=new Set(cards?extra.map(item=>item?.ankiKey):[]);
+   const ids=new Set(uniqueIds?extra.map(item=>item?.id):[]);
+   for(const item of incoming){
+    const key=JSON.stringify(item);
+    if(exact.has(key))continue;
+    if(cards&&item?.ankiKey&&ankiKeys.has(item.ankiKey))throw Error('Importações simultâneas do mesmo cartão. Sincronize os lotes em um aparelho por vez.');
+    if(uniqueIds&&item?.id&&ids.has(item.id))throw Error('Conflito em '+path);
     extra.push(item);
+    exact.add(key);
+    if(cards&&item?.ankiKey)ankiKeys.add(item.ankiKey);
+    if(uniqueIds&&item?.id)ids.add(item.id);
    }
    return result.concat(extra);
   }
@@ -3375,6 +3384,44 @@ function driveMerge(base,left,right,path='estudos'){
   return obj;
  }
  throw Error('Alterações incompatíveis em '+path+'. As duas versões foram preservadas.');
+}
+function driveWorkerMain(){
+ let localSnapshot;
+ function merge(base,left,right){
+  const merged=driveMerge(base,left,right);
+  return {merged,sameLocal:equalStudy(merged,left),sameRemote:equalStudy(merged,right)};
+ }
+ self.onmessage=async ({data:{operation,args}})=>{
+  try{
+   let value;
+   if(operation==='decode'){
+    value=await new Response(args[0].stream().pipeThrough(new DecompressionStream('gzip'))).json();
+   }else if(operation==='encode'){
+    value=await new Response(new Blob([JSON.stringify(args[0])]).stream().pipeThrough(new CompressionStream('gzip'))).blob();
+   }else if(operation==='reconcile'){
+    value=merge(localSnapshot,...args);
+   }else{
+    if(operation==='mergeLocal')localSnapshot=args[1];
+    value=merge(...args);
+   }
+   self.postMessage({value});
+  }catch(e){self.postMessage({error:e.message||'Falha ao processar o histórico.'})}
+ };
+}
+function openDriveWorker(){
+ const source='const equalStudy='+equalStudy.toString()+';\n'+driveMerge.toString()+'\n('+driveWorkerMain.toString()+')();';
+ const url=URL.createObjectURL(new Blob([source],{type:'text/javascript'}));
+ let worker;
+ try{worker=new Worker(url)}catch(e){URL.revokeObjectURL(url);throw e}
+ return {
+  run(operation,...args){return new Promise((resolve,reject)=>{
+   const fail=()=>reject(Error('Falha ao processar o histórico. Os dados locais foram mantidos.'));
+   worker.onerror=worker.onmessageerror=fail;
+   worker.onmessage=({data})=>data.error?reject(Error(data.error)):resolve(data.value);
+   worker.postMessage({operation,args});
+  })},
+  close(){worker.terminate();URL.revokeObjectURL(url)}
+ };
 }
 function driveStatus(s){driveMessage=s;const label=document.querySelector('#driveStatus');if(label)label.textContent=s}
 function drivePanel(){
@@ -3410,54 +3457,86 @@ async function driveFiles(){
 }
 function parents(file){return [file.appProperties?.p,file.appProperties?.q].filter(Boolean)}
 function heads(files){const used=new Set(files.flatMap(parents));return files.filter(f=>!used.has(f.id)).map(f=>f.id).sort()}
-async function readRevision(id){
- if(!id)return initial();
- if(!driveCache.has(id)){
- const data=await(await driveRequest(driveAPI+'/'+encodeURIComponent(id)+'?alt=media')).blob();
- const payload=await new Response(data.stream().pipeThrough(new DecompressionStream('gzip'))).json();
- driveCache.set(id,validate(payload));if(driveCache.size>5)driveCache.delete(driveCache.keys().next().value);
- }
- return structuredClone(driveCache.get(id));
+function cacheDriveRevision(id,data){
+ driveCache.delete(id);
+ driveCache.set(id,data);
+ if(driveCache.size>2)driveCache.delete(driveCache.keys().next().value);
 }
-async function writeRevision(data,previous){
+async function readRevision(id,processor){
+ if(!id)return initial();
+ const data=driveCache.get(id)??await(await driveRequest(driveAPI+'/'+encodeURIComponent(id)+'?alt=media')).blob();
+ const history=validate(await processor.run('decode',data));
+ cacheDriveRevision(id,data);
+ return history;
+}
+async function writeRevision(data,previous,processor){
  const metadata={name:driveName,parents:['appDataFolder'],appProperties:{}};
  previous.forEach((id,i)=>metadata.appProperties[i?'q':'p']=id);
  const boundary='estudos_'+crypto.randomUUID();
- const zipped=await new Response(new Blob([JSON.stringify(data)]).stream().pipeThrough(new CompressionStream('gzip'))).blob();
+ const zipped=await processor.run('encode',data);
  const body=new Blob(['--'+boundary+'\r\nContent-Type: application/json\r\n\r\n',JSON.stringify(metadata),'\r\n--'+boundary+'\r\nContent-Type: application/gzip\r\n\r\n',zipped,'\r\n--'+boundary+'--\r\n']);
  const response=await driveRequest('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id',{method:'POST',headers:{'Content-Type':'multipart/related; boundary='+boundary},body});
- return (await response.json()).id;
+ const {id}=await response.json();
+ cacheDriveRevision(id,zipped);
+ return id;
 }
 function ancestors(id,files){
  const found=new Set(),stack=[id];while(stack.length){const v=stack.pop();if(!v||found.has(v))continue;found.add(v);if(files.has(v))stack.push(...parents(files.get(v)))}return found;
 }
 async function driveSync(){
  if(!driveToken||driveBusy||storageBlocked)return;
+ clearTimeout(driveClock);
  driveBusy=true;followReady='';driveStatus('Sincronizando…');
+ let processor;
  try{
- if(!window.CompressionStream)throw Error('Atualize o navegador para sincronizar.');
+ if(!window.CompressionStream||!window.Worker)throw Error('Atualize o navegador para sincronizar.');
  const files=await driveFiles(),map=new Map(files.map(f=>[f.id,f])),tips=heads(files);
  await studyQueue;if(storageBlocked)throw Error('Gravação local bloqueada');const baseId=driveBase;
  if(baseId&&!map.has(baseId))throw Error('O histórico vinculado não está nesta conta. Reconecte à conta Google original.');
- let head=tips.shift()||'',cloud=await readRevision(head);
+ processor=openDriveWorker();
+ let head=tips.shift()||'',cloud=await readRevision(head,processor);
  // Immutable revisions keep simultaneous writes on separate branches.
  for(const tip of tips){
  const right=ancestors(tip,map),shared=[...ancestors(head,map)].find(id=>right.has(id));
- cloud=validate(driveMerge(await readRevision(shared),cloud,await readRevision(tip)));
- const joined=await writeRevision(cloud,[head,tip]);map.set(joined,{id:joined,appProperties:{p:head,q:tip}});head=joined;
+  const base=await readRevision(shared,processor),revision=await readRevision(tip,processor);
+  cloud=validate((await processor.run('merge',base,cloud,revision)).merged);
+  const joined=await writeRevision(cloud,[head,tip],processor);map.set(joined,{id:joined,appProperties:{p:head,q:tip}});head=joined;
  }
- const base=await readRevision(baseId),before=JSON.stringify(state);
- const merged=validate(driveMerge(base,JSON.parse(before),cloud));
- if(!head||!equalStudy(merged,cloud))head=await writeRevision(merged,head?[head]:[]);
- // User may edit during an upload. Reconcile those edits before advancing the local cursor.
- const current=validate(driveMerge(JSON.parse(before),state,merged));
- state=current;await scheduleSave(current,head);driveCache.set(head,structuredClone(merged));
- if(before!==JSON.stringify(state)&&!document.querySelector('dialog[open]'))render();
- if(!equalStudy(current,merged)){queueDrive();return}
+ const base=baseId===head?cloud:await readRevision(baseId,processor);
+ const edit=driveEdit;
+ driveStatus('Conferindo os históricos…');
+ const result=await processor.run('mergeLocal',base,state,cloud);
+ const merged=validate(result.merged);
+ if(!head||!result.sameRemote){
+  driveStatus('Enviando histórico ao Drive…');
+  head=await writeRevision(merged,head?[head]:[],processor);
+ }
+ let current=merged,localChanged=!result.sameLocal,needsUpload=false;
+ // Keep edits made while the worker or Drive request was running.
+ if(edit!==driveEdit){
+  let version,reconciled;
+  do{
+   version=driveEdit;
+   reconciled=await processor.run('reconcile',state,merged);
+  }while(version!==driveEdit);
+  current=validate(reconciled.merged);
+  localChanged=!reconciled.sameLocal;
+  needsUpload=!reconciled.sameRemote;
+ }
+ if(storageBlocked)throw Error('Gravação local bloqueada');
+ const committedEdit=driveEdit;
+ if(localChanged)state=current;
+ if(localChanged||driveBase!==head)await scheduleSave(state,head);
+ if(localChanged&&!document.querySelector('dialog[open]'))render();
+ if(needsUpload||committedEdit!==driveEdit){queueDrive();return}
  const checked=heads(await driveFiles());if(checked.length!==1||checked[0]!==head){queueDrive();return}
+ if(committedEdit!==driveEdit){queueDrive();return}
  driveStatus('Sincronizado às '+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}));
  followReady=driveToken;if(followCan()){followLastSnapshot=followMetrics();void followAuto(followLastSnapshot);}
- }catch(e){driveStatus((navigator.onLine?'':'Sem internet. ')+e.message)}finally{driveBusy=false}
+ }catch(e){
+  const message=e.name==='TimeoutError'?'O Drive demorou para responder. Tente sincronizar novamente.':e.message||'Não foi possível sincronizar o histórico.';
+  driveStatus((navigator.onLine?'':'Sem internet. ')+message);
+ }finally{processor?.close();driveBusy=false}
 }
 function queueDrive(){if(!driveToken)return;driveStatus('Alterações pendentes');clearTimeout(driveClock);driveClock=setTimeout(driveSync,4000)}
 window.addEventListener('online',driveSync);
@@ -3506,7 +3585,8 @@ function validate(x){
  const mine=x.myQuestions??[], pairs=x.myPairs??[];
  if(!Array.isArray(mine)||!mine.every(q=>q&&text(q.id)&&ids.has(q.topic)&&text(q.q)&&text(q.why)&&Array.isArray(q.answers)&&q.answers.length>=2&&q.answers.length<=5&&q.answers.every(text))||new Set(mine.map(q=>q.id)).size!==mine.length)throw Error();
  if(!Array.isArray(pairs)||!pairs.every(q=>q&&ids.has(q.topic)&&['conceitos','formulas'].includes(q.mode)&&[q.left,q.right,q.why].every(text)))throw Error();
- for(const p of x.plans){if(p.quizHistory!==undefined&&(!Array.isArray(p.quizHistory)||!p.quizHistory.every(r=>r&&Array.isArray(r.ids)&&Array.isArray(r.missed)&&r.ids.every(i=>(Number.isInteger(i)&&challenges[i]||mine.some(q=>q.id===i)))&&r.missed.every(i=>r.ids.includes(i))&&[0,1].includes(r.form)&&r.total===r.ids.length&&r.ok===r.total-r.missed.length)))throw Error()}
+ const questionIds=new Set(mine.map(q=>q.id));
+ for(const p of x.plans){if(p.quizHistory!==undefined&&(!Array.isArray(p.quizHistory)||!p.quizHistory.every(r=>r&&Array.isArray(r.ids)&&Array.isArray(r.missed)&&r.ids.every(i=>(Number.isInteger(i)&&challenges[i]||questionIds.has(i)))&&r.missed.every(i=>r.ids.includes(i))&&[0,1].includes(r.form)&&r.total===r.ids.length&&r.ok===r.total-r.missed.length)))throw Error()}
  if(x.notes!==undefined&&(!Array.isArray(x.notes)||!x.notes.every(n=>n&&ids.has(n.topic)&&[n.id,n.file,n.hash,n.quote,n.body].every(str)&&Number.isInteger(n.page)&&n.page>0)))throw Error();
  for(const p of x.plans){
  if(p.priorityConfig){const c=p.priorityConfig;if(!['original','adaptive','intensive'].includes(c.mode)||typeof c.deadline!=='string'||c.deadline&&!/^\d{4}-\d{2}-\d{2}$/.test(c.deadline)||!num(c.coverage)||c.coverage<1||c.coverage>100||!num(c.unknownShare)||c.unknownShare>100)throw Error()}
@@ -3520,7 +3600,7 @@ function validate(x){
  }
  return installOfficialProgram(x)
 }
-function persist(){scheduleSave(state).then(()=>{if(!storageBlocked){if(storageMode==='IndexedDB')showStorage('');queueDrive()}}).catch(()=>{});render()}
+function persist(){driveEdit++;scheduleSave(state).then(()=>{if(!storageBlocked){if(storageMode==='IndexedDB')showStorage('');queueDrive()}}).catch(()=>{});render()}
 const plan=()=>state.plans[state.active],topics=()=>state.topics.filter(t=>plan().ids.includes(t.id)).map(t=>plan().edital?.bindings?.[t.id]?{...t,...plan().edital.bindings[t.id]}:plan().own&&!(plan().localIds||[]).includes(t.id)?{...t,inc:null,source:'Sem referência de incidência para este objetivo'}:t),fmt=n=>Number(n).toLocaleString('pt-BR'),pct=t=>effectiveInc(t)===null?'Incidência desconhecida':fmt(effectiveInc(t))+'% na amostra',btn=(label,act,id='',primary=false)=>'<button type="button" data-act="'+act+'" data-id="'+esc(id)+'" class="'+(primary?'primary':'')+'">'+esc(label)+'</button>';
 function sums(rows){return rows.reduce((a,l)=>({n:a.n+l.n,ok:a.ok+l.ok}),{n:0,ok:0})}
 function stats(id){return sums(state.logs.filter(l=>l.id===id&&l.fresh))}
