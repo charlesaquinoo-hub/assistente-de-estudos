@@ -109,46 +109,90 @@ main > nav button:focus-visible, #screen .focusHero button:focus-visible {
   outline-offset: 2px;
 }
 
-.dashKpis {
+.dashOverview {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  gap: 12px;
   margin: 14px 0;
-}
-.dashKpis > div {
-  --metric-accent: var(--soft);
-  min-width: 0;
-  padding: 12px;
-  border: 1px solid var(--edge);
-  border-inline-start: 3px solid var(--metric-accent);
-  border-radius: 12px;
-  background: var(--panel);
-}
-.dashKpis .metric-time, .dashKpis .metric-coverage {
-  --metric-accent: var(--study-blue);
-}
-.dashKpis .metric-accuracy { --metric-accent: var(--study-teal); }
-.dashKpis .metric-cards { --metric-accent: var(--study-violet); }
-.dashKpis .metric-rhythm { --metric-accent: var(--study-amber); }
-.dashKpis .metric-total { background: var(--study-blue-wash); }
-.dashKpis small { line-height: 1.35; }
-.dashKpis small:first-child { min-height: 2.7em; }
-.dashKpis strong {
-  display: block;
-  margin-block: 2px 4px;
-  color: var(--metric-accent);
-  font-size: clamp(1.125rem, 2.2vw, 1.625rem);
   font-variant-numeric: tabular-nums;
-  line-height: 1.15;
+}
+.dashTime, .dashScore {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  padding: clamp(18px, 3vw, 30px);
+  border: 1px solid var(--edge);
+  border-radius: 18px;
+  min-width: 0;
+}
+.dashTime {
+  background: linear-gradient(120deg, var(--study-blue-wash), var(--panel));
+}
+.dashTime::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 0 55%;
+  opacity: .1;
+  pointer-events: none;
+  background: repeating-radial-gradient(circle at 110% -15%, transparent 0 21px, var(--study-blue) 22px 23px, transparent 24px 42px);
+}
+.dashOverview h2 {
+  margin: 0 0 7px;
+  font-size: 1rem;
+  letter-spacing: normal;
+}
+.dashTime h2 { color: var(--study-blue); }
+.dashScore h2 { color: var(--study-teal); }
+.dashWeekValue, .dashScoreValue {
+  display: block;
+  font-size: clamp(2rem, 4vw, 3.15rem);
+  letter-spacing: -.045em;
+  line-height: 1.1;
   overflow-wrap: anywhere;
 }
-.dashKpis .metric-questions strong { color: var(--text); }
-.dashKpis progress { height: 8px; accent-color: var(--study-blue); }
-@media (min-width: 42rem) {
-  .dashKpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.dashTime progress { display: block; height: 8px; margin: 12px 0 4px; accent-color: var(--study-blue); }
+.dashTimeTotal {
+  display: flex;
+  gap: 5px 14px;
+  flex-wrap: wrap;
+  align-items: baseline;
+  margin-top: 15px;
+  padding-top: 10px;
+  border-top: 1px solid var(--edge);
 }
-@media (min-width: 66rem) {
-  .dashKpis { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.dashTimeTotal strong { font-size: 1.25rem; }
+.dashScore {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  background: linear-gradient(140deg, #183b40, var(--panel));
+}
+[data-theme=light] .dashScore { background: linear-gradient(140deg, #dcf2ef, var(--panel)); }
+.dashScoreValue { color: var(--study-teal); font-size: clamp(3rem, 5vw, 4.25rem); }
+.dashScore p { margin: 8px 0 0; }
+.dashStrip {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding: 14px 0;
+  border: 1px solid var(--edge);
+  border-radius: 14px;
+  background: var(--panel);
+}
+.dashStrip > div { min-width: 0; padding: 0 18px; }
+.dashStrip > div + div { border-inline-start: 1px solid var(--edge); }
+.dashStrip strong { display: block; margin-block: 2px; font-size: 1.4rem; line-height: 1.25; }
+.dashStrip small { line-height: 1.4; }
+.metric-coverage strong { color: var(--study-blue); }
+.metric-cards strong { color: var(--study-violet); }
+.metric-rhythm strong { color: var(--study-amber); }
+@media (max-width: 620px) {
+  .dashOverview { grid-template-columns: minmax(0, 1fr); }
+  .dashStrip { grid-template-columns: minmax(0, 1fr); padding: 0 14px; }
+  .dashStrip > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 0 10px; padding: 9px 0; }
+  .dashStrip > div + div { border-inline-start: 0; border-top: 1px solid var(--edge); }
+  .dashStrip small:last-child { grid-column: 1 / -1; }
 }
 
 .dashAccuracy h2, .dashCoverage h2 {
@@ -3415,8 +3459,21 @@ function dashboardOverview(){
  const supplemental=p.ids.filter(id=>!ids.has(id)&&practiced.has(id)).length;
  const cards=state.cards.filter(c=>p.ids.includes(c.id)&&!c.removed),reviewed=cards.filter(c=>c.lastReview||c.step>0).length;
  const rhythm=studyRhythm();
- const kpi=(style,label,value,detail,extra='',flame='')=>'<div class="'+style+'"><small>'+esc(label)+'</small><strong>'+(flame?'<span aria-hidden="true" style="font-size:.75em">'+flame+'</span> ':'')+esc(value)+'</strong><small>'+esc(detail)+'</small>'+extra+'</div>';
- const blocks='<div class="dashKpis">'+kpi('metric-time','Horas da semana',clock(weekMs),goal?'Meta '+Math.floor(goal/60)+'h '+goal%60+'min · '+ratio+'%':'Sem meta definida',goal?'<progress aria-label="Meta semanal" max="100" value="'+Math.min(100,ratio)+'"></progress>':'')+kpi('metric-time metric-total','Tempo total',clock(focusTimeBySubject(p,topics()).total),'Histórico do objetivo ativo')+kpi('metric-accuracy','Aproveitamento geral',all.n?Math.round(100*all.ok/all.n)+'%':'—','Questões inéditas')+kpi('metric-questions','Questões inéditas',fmt(all.n),fmt(all.ok)+' acertos')+kpi('metric-coverage','Conteúdo estudado',n?coveragePercent(percent):'—',seen+' de '+n+' assuntos · '+done+' concluídos')+kpi('metric-cards','Cartões já revisados',fmt(reviewed),fmt(cards.length)+' no acervo pessoal')+kpi('metric-rhythm','Sequência de estudos',String(rhythm)+' dias','Inclui hoje ou até ontem','',journeyFlames(rhythm))+'</div>';
+ const weekGoal=goal?'Meta '+Math.floor(goal/60)+'h '+goal%60+'min · '+ratio+'%':'Sem meta definida';
+ const goalBar=goal?'<progress aria-label="Meta semanal" max="100" value="'+Math.min(100,ratio)+'"></progress>':'';
+ const time='<section class="dashTime"><h2>Horas da semana</h2><strong class="dashWeekValue">'+clock(weekMs)+'</strong>'
+  +goalBar+'<small>'+esc(weekGoal)+'</small><div class="dashTimeTotal"><span>Tempo total</span><strong>'
+  +clock(focusTimeBySubject(p,topics()).total)+'</strong><small>Histórico do objetivo ativo</small></div></section>';
+ const score=all.n?Math.round(100*all.ok/all.n)+'%':'—';
+ const scoreDetail=fmt(all.ok)+(all.ok===1?' acerto em ':' acertos em ')+fmt(all.n)+(all.n===1?' questão inédita':' questões inéditas');
+ const accuracy='<section class="dashScore"><h2>Aproveitamento geral</h2><strong class="dashScoreValue">'+score+'</strong><p>'+esc(scoreDetail)+'</p></section>';
+ const metric=(style,label,value,detail,flame='')=>'<div class="'+style+'"><small>'+esc(label)+'</small><strong>'
+  +(flame?'<span aria-hidden="true">'+esc(flame)+'</span> ':'')+esc(value)+'</strong><small>'+esc(detail)+'</small></div>';
+ const strip='<div class="dashStrip">'
+  +metric('metric-coverage','Conteúdo estudado',n?coveragePercent(percent):'—',seen+' de '+n+' assuntos · '+done+' concluídos')
+  +metric('metric-cards','Cartões já revisados',fmt(reviewed),fmt(cards.length)+' no acervo pessoal')
+  +metric('metric-rhythm','Sequência de estudos',String(rhythm)+' dias','Inclui hoje ou até ontem',journeyFlames(rhythm))+'</div>';
+ const blocks='<div class="dashOverview">'+time+accuracy+strip+'</div>';
  const series=Array.from({length:6},(_,i)=>{const a=dayKey(dayPlus(monday,(i-5)*7)),b=dayKey(dayPlus(monday,(i-4)*7)),v=sums(logs.filter(l=>{const d=dayKey(new Date(l.time));return d>=a&&d<b}));return {label:a.slice(8)+'/'+a.slice(5,7),v:v.n?Math.round(100*v.ok/v.n):null,n:v.n}});
  const px=i=>44+i*66,py=v=>145-v*1.2;
  let path='',prev=false;series.forEach((a,i)=>{if(a.v===null){prev=false;return}path+=(prev?'L':'M')+px(i)+' '+py(a.v)+' ';prev=true});
