@@ -59,7 +59,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:330px;overflow:auto;f
   --study-done: #79d8a2;
   --study-pending: #8b9aad;
   --study-hero: #16283e;
-  --study-hero-glow: #244e6b;
+  --study-hero-glow: #20435e;
   --study-hero-edge: #466785;
   --study-action: #a7d1ff;
   --study-action-hover: #c0dfff;
@@ -188,6 +188,8 @@ main > nav button:focus-visible, #screen .focusHero button:focus-visible {
 #screen .deckHome strong { color: var(--study-violet); }
 
 @media (max-width: 620px) {
+  .dashPlot { overflow: visible; }
+  .dashPlot text { font-size: 16px; }
   main > nav { padding-block: 9px; }
   main > nav button { min-height: 44px; padding-inline: 8px; }
   #screen .focusHero { grid-template-columns: minmax(0, 1fr); gap: 12px; }
