@@ -376,3 +376,34 @@ test('tutor: cancelar ou trocar de plano descarta resposta tardia', async () => 
     if (action === 'cancel') assert.equal(h.calls.fetch[0][1].signal.aborted, true);
   }
 });
+
+test('painel: tempo total é a soma exata por matéria do objetivo ativo, inclusive complemento', () => {
+  const h=createHarness().load('focusTimeBySubject');
+  const p=h.context.state.plans[0];
+  p.focusHistory=[{id:'tax',ms:5793436,ended:10},{id:'extra',ms:2899,ended:11},{id:'other',ms:900000,ended:11}];
+  const items=[{id:'tax',subject:'Tributário'},{id:'extra',subject:'Previdenciário'},{id:'other',subject:'Outro'}];
+  h.context.testItems=items;
+  const result=h.run('focusTimeBySubject(plan(),testItems)');
+  assert.equal(result.total,5796000);
+  assert.equal([...result.rows.values()].reduce((a,b)=>a+b,0),result.total);
+  assert.equal(result.rows.get('Previdenciário'),3000);
+  assert.equal(result.rows.has('Outro'),false);
+  assert.equal(h.run('focusTimeBySubject(plan(),testItems,11).total'),2000);
+});
+test('Anki: totais distinguem pendentes, liberados e outros objetivos', () => {
+  const h=createHarness().load('ankiCounts');
+  h.context.state.cards=[{id:'tax',ankiKey:'1',ankiHeld:true},{id:'tax',ankiKey:'2'},{id:'other',ankiKey:'3'},{id:'tax',ankiKey:'4',removed:true}];
+  assert.deepEqual(json(h.run('ankiCounts(state.cards,plan().ids)')),{total:2,held:1,released:1,other:1});
+});
+test('objetivos: atualizar preserva sessões, cartões vinculados e parâmetros do plano antigo', () => {
+  const h=createHarness().load('contestSignature','existingContest','updateContestPlan');
+  const p=h.context.state.plans[0];p.focusHistory=[{id:'tax',ms:1200,ended:10}];
+  h.context.next={name:'Concurso A',ids:['other'],weights:{Inglês:1},own:true,edital:{bindings:{other:{name:'Outro concurso',subject:'Inglês',group:'Inglês'}}}};
+  const updated=json(h.run('updateContestPlan(plan(),next,state.topics,false)'));
+  assert.deepEqual(updated.ids,['other','tax','extra']);
+  assert.deepEqual(updated.practiceOnly,['tax','extra']);
+  assert.deepEqual(updated.focusHistory,p.focusHistory);
+  assert.deepEqual(updated.capacity,p.capacity);
+  assert.equal(h.run('existingContest(plan(),state.topics,state.plans)'),0);
+  assert.equal(h.run('existingContest({...plan(),name:"Outro"},state.topics,state.plans)'),-1);
+});

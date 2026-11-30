@@ -2058,7 +2058,7 @@ function editalScreen(){
  let html='<h1>Edital e IA</h1><section class="box"><small>Referência do plano ativo</small><h2>'+esc(p.name)+'</h2><p>'+esc(p.ref)+'</p>'+(p.edital?.examDay?'<h3>Dia da prova</h3><p style="white-space:pre-line">'+esc(p.edital.examDay)+'</p>':'')+'</section><section class="box"><h2>Importar edital</h2><p>Selecione o edital e, se necessário, os anexos com o conteúdo e os pesos.</p><label>Configuração portátil de concurso (.json)<input type="file" id="examPreset" accept=".json"></label><label>Edital em PDF ou TXT<input type="file" id="examFile" accept=".pdf,.txt"></label>';
  if(d.pages.length){html+='<label>Adicionar anexo<input type="file" id="examAnnex" accept=".pdf,.txt"></label><p>'+esc([...new Set(d.pages.map(x=>x.file))].join(' · '))+'</p><details><summary>Conferir texto extraído</summary>'+d.pages.map(x=>'<details><summary>'+esc(locationLabel(x))+'</summary><pre>'+esc(x.text)+'</pre></details>').join('')+'</details><label>Cargo ou área<input id="examRole" list="roles" value="'+esc(d.role)+'" placeholder="Nome do cargo no edital"></label><datalist id="roles">'+d.roles.map(x=>'<option value="'+esc(x)+'"></option>').join('')+'</datalist><div class="actions">'+examButton('ai','Analisar com IA')+'</div>'}
  html+='<p role="status" id="examMessage">'+esc(d.warning)+'</p></section>';
- if(d.groups.length){html+='<section class="box"><h2>Conferir antes de aplicar</h2>'+ (d.total?'<p>Quadro de referência · '+fmt(d.total)+' questões</p>':'') +'<p>Revise as disciplinas, os assuntos do cargo e os pontos totais de cada bloco. Deixe o peso vazio quando o documento não o informar.</p><label>Dia da prova · confira e edite<textarea id="examDay">'+esc(d.examDay||'')+'</textarea></label>'+(d.preset?.incidences?.length?'<details><summary>Incidências históricas da configuração · '+d.preset.incidences.length+' correspondências</summary><p>Referência histórica, não previsão da nova prova. O valor se refere à categoria da amostra, que pode cobrir apenas parte do item do edital.</p>'+d.preset.incidences.map(r=>'<div class="row"><strong>'+esc(r.group)+'</strong><p>'+esc(r.topic)+'</p><small>'+esc(r.value)+'% · '+esc(r.source)+'</small></div>').join('')+'</details>':'')+d.groups.map((g,i)=>'<details open><summary>'+esc(g.name||'Nova disciplina')+'</summary><label>Disciplina ou bloco<input data-i="'+i+'" data-field="name" value="'+esc(g.name)+'"></label><label>Pontos totais do bloco<input type="number" min="0" step="any" data-i="'+i+'" data-field="weight" value="'+esc(g.weight??'')+'"></label><label>Quantidade de questões<input type="number" min="1" step="1" data-i="'+i+'" data-field="questions" value="'+esc(g.questions??'')+'"></label><small>'+esc(g.note||'Confira o quadro da prova no documento.')+'</small><label>Assuntos · um por linha<textarea data-i="'+i+'" data-field="body">'+esc(g.body)+'</textarea></label>'+examButton('remove-'+i,'Retirar disciplina')+'</details>').join('')+examButton('add','Adicionar disciplina')+'<label><input type="checkbox" id="keepInc"> Reutilizar incidências do plano atual para assuntos idênticos da mesma disciplina e banca</label><label><input type="checkbox" id="keepPractice" checked> Vincular acervo do plano atual das disciplinas em comum (prática complementar, fora da cobertura do edital)</label><div class="actions">'+examButton('apply','Aplicar e abrir Hoje')+'</div></section>'}
+ if(d.groups.length){html+='<section class="box"><h2>Conferir antes de aplicar</h2>'+ (d.total?'<p>Quadro de referência · '+fmt(d.total)+' questões</p>':'') +'<p>Revise as disciplinas, os assuntos do cargo e os pontos totais de cada bloco. Deixe o peso vazio quando o documento não o informar.</p><label>Dia da prova · confira e edite<textarea id="examDay">'+esc(d.examDay||'')+'</textarea></label>'+(d.preset?.incidences?.length?'<details><summary>Incidências históricas da configuração · '+d.preset.incidences.length+' correspondências</summary><p>Referência histórica, não previsão da nova prova. O valor se refere à categoria da amostra, que pode cobrir apenas parte do item do edital.</p>'+d.preset.incidences.map(r=>'<div class="row"><strong>'+esc(r.group)+'</strong><p>'+esc(r.topic)+'</p><small>'+esc(r.value)+'% · '+esc(r.source)+'</small></div>').join('')+'</details>':'')+d.groups.map((g,i)=>'<details open><summary>'+esc(g.name||'Nova disciplina')+'</summary><label>Disciplina ou bloco<input data-i="'+i+'" data-field="name" value="'+esc(g.name)+'"></label><label>Pontos totais do bloco<input type="number" min="0" step="any" data-i="'+i+'" data-field="weight" value="'+esc(g.weight??'')+'"></label><label>Quantidade de questões<input type="number" min="1" step="1" data-i="'+i+'" data-field="questions" value="'+esc(g.questions??'')+'"></label><small>'+esc(g.note||'Confira o quadro da prova no documento.')+'</small><label>Assuntos · um por linha<textarea data-i="'+i+'" data-field="body">'+esc(g.body)+'</textarea></label>'+examButton('remove-'+i,'Retirar disciplina')+'</details>').join('')+examButton('add','Adicionar disciplina')+'<label><input type="checkbox" id="keepInc"> Reutilizar incidências do plano atual para assuntos idênticos da mesma disciplina e banca</label><label><input type="checkbox" id="keepPractice" checked> Vincular acervo do plano atual das disciplinas em comum (prática complementar, fora da cobertura do edital)</label><div class="actions">'+examButton('apply','Criar objetivo')+(!pristineDefault()?' '+examButton('update','Atualizar objetivo atual'):'')+'</div></section>'}
  return html+'<section class="box"><h2>Chave da IA · Gemini</h2><p>A chave pode ser salva neste navegador. Não é sincronizada com o Drive nem incluída no backup. Evite salvar em aparelhos compartilhados. O texto do edital é enviado ao Google somente ao analisar com Gemini.</p><label>Chave da API<input type="password" id="aiKey" autocomplete="off" placeholder="'+(geminiSaved?'Chave salva neste aparelho':geminiKey?'Chave em uso nesta sessão':'Cole sua chave aqui')+'"></label><label>Modelo Gemini<input id="aiModel" value="'+esc(modelName)+'"></label><div class="actions">'+examButton('saveKey','Salvar neste aparelho')+examButton('test','Testar conexão')+examButton('forget','Esquecer chave')+'</div><p role="status" id="aiStatus">'+esc(aiStatus)+'</p></section>'
 }
 function locationLabel(p){return p.file+(p.page?' · p. '+p.page:' · texto')}
@@ -2509,7 +2509,26 @@ document.addEventListener('click',async e=>{const button=e.target.closest('[data
    catch{aiStatus='Chave em uso nesta sessão. O navegador não permitiu salvar.'}
   }else{await gemini('');aiStatus='Conexão confirmada. Modelo acessível.'+(geminiSaved?' Chave salva.':' Use Salvar neste aparelho para manter a chave.')}
  }
- }else if(action==='apply'){if(!d.groups.length)return;const imported=makePlan(d,$('#keepInc').checked);if(d.preset)applyPreset(imported,d.preset);if($('#keepPractice').checked)attachPractice(imported.plan,plan());state.topics.push(...imported.created);state.plans.push(imported.plan);state.active=state.plans.length-1;Object.assign(d,{pages:[],role:'',roles:[],groups:[],warning:'',preset:null,rules:null,total:null});tab='Hoje';persist();return
+ }else if(action==='apply'||action==='update'){
+  if(!d.groups.length)return;
+  const fresh=pristineDefault(),updating=action==='update'&&!fresh,keepInc=$('#keepInc').checked,imported=makePlan(d,keepInc);
+  if(d.preset)applyPreset(imported,d.preset);
+  const allTopics=[...state.topics,...imported.created],same=existingContest(imported.plan,allTopics,state.plans);
+  if(updating){
+   if(state.plans.some((p,i)=>i!==state.active&&normal(p.name)===normal(imported.plan.name)))throw Error('Outro objetivo já usa este nome. Selecione o objetivo correto antes de atualizar.');
+   if(!confirm('Atualizar somente o objetivo ativo '+plan().name+'? O histórico e o acervo serão preservados; assuntos retirados do edital ficarão em prática complementar.'))return;
+   const next=updateContestPlan(plan(),imported.plan,topics(),keepInc);
+   state.topics.push(...imported.created);state.plans[state.active]=next;
+  }else if(!fresh&&same>=0){
+   d.warning='Este objetivo já existe. Use Atualizar objetivo atual para alterar sua configuração.';
+   if(!confirm('Este objetivo já existe. Abrir o plano existente sem criar outra cópia?'))return;
+   state.active=same;
+  }else{
+   if(!fresh&&state.plans.some(p=>normal(p.name)===normal(imported.plan.name)))throw Error('Já existe um objetivo com este nome. Selecione-o e use Atualizar objetivo atual ou use outro nome para o novo concurso.');
+   if(!fresh&&$('#keepPractice').checked)attachPractice(imported.plan,plan());
+   startContest(imported.plan,imported.created,fresh);
+  }
+  Object.assign(d,{pages:[],role:'',roles:[],groups:[],warning:'',preset:null,rules:null,total:null});tab='Hoje';persist();return
  }else if(action==='add'){d.groups.push({name:'',body:'',weight:null})}else if(action.startsWith('remove-')){d.groups.splice(Number(action.slice(7)),1)}
  else{d.role=d.role.trim();
  if(action!=='ai')return;
@@ -2929,7 +2948,8 @@ function deckView(){
  const due=reviewQueue(),starters=starterQueue(),{card,starter}=fsrsSelect(deckMode,due,starters);
  if(shownCard!==card){shownCard=card;faceUp=false}
  const controls='<div class="actions">'+btn('Minha revisão ('+due.length+')','deckPersonal')+' '+btn('Iniciais ('+starters.length+')','deckStarter')+' '+btn('Criar cartão','card')+' '+btn('Importar Anki','ankiImport')+' '+btn('Liberar cartões','releaseAnki')+' '+btn('Gerenciar cartões','myCards')+'</div>'+(ankiNotice?'<p role="status">'+esc(ankiNotice)+'</p>':'');
- let html='<h1>Flashcards</h1>'+controls+errorGames();
+ const anki=ankiCounts(state.cards,plan().ids);
+ let html='<h1>Flashcards</h1>'+controls+'<p class="sub">Anki neste objetivo: '+fmt(anki.total)+' importados · '+fmt(anki.released)+' liberados · '+fmt(anki.held)+' aguardando liberação'+(anki.other?' · '+fmt(anki.other)+' cartões de outros objetivos':'')+'</p>'+errorGames();
  if(!card)return html+'<section class="box"><h2>'+ (deckMode==='starter'?'Baralho inicial concluído':'Revisão em dia')+'</h2><p>'+ (deckMode==='starter'?'Os cartões avaliados seguem na revisão pessoal.':'Erros em quizzes e associações aparecem aqui. Você também pode incluir dúvidas e conteúdos importantes.')+'</p></section>';
  const topic=topics().find(t=>t.id===card.id);
  return html+'<section class="deck"><div class="between"><strong>'+esc(topic.subject)+'</strong><small>'+ (starter?'Baralho inicial':card.reason==='erro'?'Revisão de erro':'Revisão pessoal')+'</small></div><div class="turnCard'+(faceUp?' turned':'')+'" id="turnCard"><div class="face front" '+(faceUp?'hidden':'')+'><small>'+esc(topic.name)+'</small><div class="faceBody" tabindex="0" role="region" aria-label="Pergunta do cartão">'+ankiCardFace(card,'q')+'</div><button type="button" class="faceFlip" data-act="flip">Virar cartão ↻</button></div><div class="face back" '+(!faceUp?'hidden':'')+'><small>Resposta</small><div class="faceBody" tabindex="0" role="region" aria-label="Resposta do cartão">'+ankiCardFace(card,'a')+(card.why?'<p class="why"><b>Por quê?</b> '+esc(cardText(card,'why'))+'</p>':'')+(card.source?'<small class="faceSource">'+esc(card.source)+'</small>':'')+'</div><button type="button" class="faceFlip" data-act="flip">Voltar à pergunta ↻</button></div></div><div id="deckChoices" '+(!faceUp?'hidden':'')+'>'+fsrsButtons()+'</div><div class="actions">'+btn('Criar quiz com este cartão','cardToQuiz')+' '+(!starter?btn('Editar cartão','editFlash'):'')+' '+tutorButton('card','Ajuda com este cartão')+'</div>'+'</section>'
@@ -3210,6 +3230,21 @@ function studyRhythm(){
  const p=plan(),days=new Set([...(p.focusHistory||[]).filter(f=>f.ms>0).map(f=>dayKey(new Date(f.ended))),...state.logs.filter(l=>p.ids.includes(l.id)&&l.n>0).map(l=>dayKey(new Date(l.time))),...state.cards.filter(c=>p.ids.includes(c.id)&&c.lastReview).map(c=>dayKey(new Date(c.lastReview))),...(state.reviewDays||[]).filter(r=>p.ids.includes(r.id)).map(r=>r.day)]);
  let d=new Date(),n=0;if(!days.has(dayKey(d)))d=dayPlus(d,-1);while(days.has(dayKey(d))){n++;d=dayPlus(d,-1)}return n
 }
+function focusTimeBySubject(p,items,cutoff=0){
+ const ids=new Set(p.ids),byId=new Map(items.filter(t=>ids.has(t.id)).map(t=>[t.id,t.subject])),raw=new Map();
+ for(const f of p.focusHistory||[]){const subject=byId.get(f.id);if(subject!==undefined&&f.ended>=cutoff&&Number.isFinite(f.ms)&&f.ms>0)raw.set(subject,(raw.get(subject)||0)+f.ms)}
+ const rows=[...raw].map(([subject,ms])=>({subject,seconds:Math.floor(ms/1000),remainder:ms%1000}));
+ const total=Math.floor([...raw.values()].reduce((a,b)=>a+b,0)/1000);
+ let extra=total-rows.reduce((sum,r)=>sum+r.seconds,0);
+ rows.sort((a,b)=>b.remainder-a.remainder||a.subject.localeCompare(b.subject,'pt'));
+ for(const row of rows){if(extra>0){row.seconds++;extra--}}
+ return {total:total*1000,rows:new Map(rows.map(r=>[r.subject,r.seconds*1000]))};
+}
+function ankiCounts(cards,ids){
+ const active=new Set(ids),result={total:0,held:0,released:0,other:0};
+ for(const c of cards){if(!c.ankiKey||c.removed)continue;if(!active.has(c.id)){result.other++;continue}result.total++;if(c.ankiHeld)result.held++;else result.released++}
+ return result;
+}
 function dashboardOverview(){
  const p=plan(),now=new Date(),monday=dayPlus(now,-((now.getDay()+6)%7)),start=dayKey(monday),end=dayKey(dayPlus(monday,7)),items=syllabusTopics(),ids=new Set(items.map(t=>t.id));
  const logs=state.logs.filter(l=>ids.has(l.id)&&l.fresh),all=sums(logs),sessions=(p.focusHistory||[]).filter(f=>f.ms>0&&ids.has(f.id)),weekMs=sessions.filter(f=>{const d=dayKey(new Date(f.ended));return d>=start&&d<end}).reduce((v,f)=>v+f.ms,0),goal=scheduleConfig().minutes.reduce((a,b)=>a+b,0),ratio=goal?Math.round(weekMs/60000/goal*100):0;
@@ -3218,7 +3253,7 @@ function dashboardOverview(){
  const cards=state.cards.filter(c=>p.ids.includes(c.id)&&!c.removed),reviewed=cards.filter(c=>c.lastReview||c.step>0).length;
  const rhythm=studyRhythm();
  const kpi=(label,value,detail,extra='',flame='')=>'<div><small>'+esc(label)+'</small><strong>'+(flame?'<span aria-hidden="true" style="font-size:.75em">'+flame+'</span> ':'')+esc(value)+'</strong><small>'+esc(detail)+'</small>'+extra+'</div>';
- const blocks='<div class="dashKpis">'+kpi('Horas da semana',clock(weekMs),goal?'Meta '+Math.floor(goal/60)+'h '+goal%60+'min · '+ratio+'%':'Sem meta definida',goal?'<progress aria-label="Meta semanal" max="100" value="'+Math.min(100,ratio)+'"></progress>':'')+kpi('Aproveitamento geral',all.n?Math.round(100*all.ok/all.n)+'%':'—','Questões inéditas')+kpi('Questões inéditas',fmt(all.n),fmt(all.ok)+' acertos')+kpi('Conteúdo estudado',n?coveragePercent(percent):'—',seen+' de '+n+' assuntos · '+done+' concluídos')+kpi('Cartões já revisados',fmt(reviewed),fmt(cards.length)+' no acervo pessoal')+kpi('Sequência de estudos',String(rhythm)+' dias','Inclui hoje ou até ontem','',journeyFlames(rhythm))+'</div>';
+ const blocks='<div class="dashKpis">'+kpi('Horas da semana',clock(weekMs),goal?'Meta '+Math.floor(goal/60)+'h '+goal%60+'min · '+ratio+'%':'Sem meta definida',goal?'<progress aria-label="Meta semanal" max="100" value="'+Math.min(100,ratio)+'"></progress>':'')+kpi('Tempo total',clock(focusTimeBySubject(p,topics()).total),'Histórico do objetivo ativo')+kpi('Aproveitamento geral',all.n?Math.round(100*all.ok/all.n)+'%':'—','Questões inéditas')+kpi('Questões inéditas',fmt(all.n),fmt(all.ok)+' acertos')+kpi('Conteúdo estudado',n?coveragePercent(percent):'—',seen+' de '+n+' assuntos · '+done+' concluídos')+kpi('Cartões já revisados',fmt(reviewed),fmt(cards.length)+' no acervo pessoal')+kpi('Sequência de estudos',String(rhythm)+' dias','Inclui hoje ou até ontem','',journeyFlames(rhythm))+'</div>';
  const series=Array.from({length:6},(_,i)=>{const a=dayKey(dayPlus(monday,(i-5)*7)),b=dayKey(dayPlus(monday,(i-4)*7)),v=sums(logs.filter(l=>{const d=dayKey(new Date(l.time));return d>=a&&d<b}));return {label:a.slice(8)+'/'+a.slice(5,7),v:v.n?Math.round(100*v.ok/v.n):null,n:v.n}});
  const px=i=>44+i*66,py=v=>145-v*1.2;
  let path='',prev=false;series.forEach((a,i)=>{if(a.v===null){prev=false;return}path+=(prev?'L':'M')+px(i)+' '+py(a.v)+' ';prev=true});
@@ -3232,13 +3267,15 @@ function dashboardOverview(){
 function quickPractice(){return '<section class="box"><div class="between"><div><small>Ritmo de estudos · <span aria-hidden="true" style="font-size:.75em">🔥</span> '+studyRhythm()+' dias seguidos</small><h3>Prática rápida</h3></div>'+btn('Desafio de revisão','quickQuiz')+' '+btn('Revisar cartões','deckOpen')+'</div><small>Opcional · não altera sua meta semanal.</small></section>'}
 
 function dashboard(){
- const p=plan(),rows=new Map(),sessions=p.focusHistory||[],cutoff=new Date();cutoff.setHours(0,0,0,0);cutoff.setDate(cutoff.getDate()-6);
+ const p=plan(),rows=new Map(),cutoff=new Date();cutoff.setHours(0,0,0,0);cutoff.setDate(cutoff.getDate()-6);
  if(period==='all')cutoff.setTime(0);
  for(const t of studyItems().filter(t=>!p.officialATRFB||officialIds.has(t.id))){
  const row=rows.get(t.subject)||{n:0,ok:0,ms:0};
  const s=sums(state.logs.filter(l=>l.id===t.id&&l.fresh&&l.time>=+cutoff));row.n+=s.n;row.ok+=s.ok;
- row.ms+=sessions.filter(f=>f.id===t.id&&f.ended>=+cutoff).reduce((sum,f)=>sum+f.ms,0);rows.set(t.subject,row)
+ rows.set(t.subject,row)
  }
+ const times=focusTimeBySubject(p,topics(),+cutoff);
+ for(const [subject,ms] of times.rows){const row=rows.get(subject)||{n:0,ok:0,ms:0};row.ms=ms;rows.set(subject,row)}
  const total=[...rows.values()].reduce((a,r)=>({ms:a.ms+r.ms,n:a.n+r.n,ok:a.ok+r.ok}),{ms:0,n:0,ok:0});
  const subjects=[...rows].sort((a,b)=>Number(!a[1].n)-Number(!b[1].n)||(a[1].ok/(a[1].n||1)-b[1].ok/(b[1].n||1))||a[0].localeCompare(b[0],'pt'));
  const chart=subjects.map(([name,r])=>{const pct=r.n?Math.round(100*r.ok/r.n):0;return '<div class="chartRow"><div><strong>'+esc(name)+'</strong><span>'+(r.n?pct+'% · '+r.ok+'/'+r.n:'Sem dados')+'</span></div><div class="chartTrack"><i style="width:'+pct+'%"></i></div><small>Tempo registrado · '+clock(r.ms)+'</small></div>'}).join('');
@@ -3503,6 +3540,7 @@ function driveMerge(base,left,right,path='estudos'){
     if(exact.has(key))continue;
     if(cards&&item?.ankiKey&&ankiKeys.has(item.ankiKey))throw Error('Importações simultâneas do mesmo cartão. Sincronize os lotes em um aparelho por vez.');
     if(uniqueIds&&item?.id&&ids.has(item.id))throw Error('Conflito em '+path);
+     if(path.endsWith('.plans')&&typeof item?.name==='string'&&[...result,...extra].some(p=>String(p.name).trim().toLocaleLowerCase('pt-BR')===item.name.trim().toLocaleLowerCase('pt-BR')))throw Error('Objetivos de mesmo nome criados em aparelhos diferentes. As duas versões foram preservadas; confira os objetivos antes de sincronizar.');
     extra.push(item);
     exact.add(key);
     if(cards&&item?.ankiKey)ankiKeys.add(item.ankiKey);
@@ -3752,11 +3790,43 @@ function ranked(){
  const items=studyItems(),ctx=planningContext(items);
  return adaptiveRank(items,ctx.load,ctx.counts,scheduleConfig().block,ctx);
 }
-function render(){journeyCancel();const ts=topics(),rs=ranked(),first=rs[0],p=plan();$('#objective').textContent=p.name;
+function pristineDefault(snapshot=state){
+ return snapshot.plans.length===1&&snapshot.plans[0].name==='Receita · Analista'&&equalStudy(snapshot,initial());
+}
+function contestSignature(p,allTopics){
+ const byId=new Map(allTopics.map(t=>[t.id,t])),extra=new Set(p.practiceOnly||[]);
+ return JSON.stringify(p.ids.filter(id=>!extra.has(id)).map(id=>p.edital?.bindings?.[id]||byId.get(id)).filter(Boolean).map(t=>JSON.stringify([normal(t.group),normal(t.subject),normal(t.name)])).sort());
+}
+function existingContest(p,allTopics,plans){
+ const signature=contestSignature(p,allTopics);
+ return plans.findIndex(old=>normal(old.name)===normal(p.name)&&contestSignature(old,allTopics)===signature);
+}
+function updateContestPlan(old,next,previousTopics,keepInc){
+ const p={...old,...next,ids:[...new Set([...next.ids,...old.ids])]};
+ delete p.officialATRFB;
+ if(!next.examRules)delete p.examRules;
+ const ids=new Set(next.ids),extras=old.ids.filter(id=>!ids.has(id));
+ p.practiceOnly=[...new Set([...(next.practiceOnly||[]),...extras])];
+ const oldById=new Map(previousTopics.map(t=>[t.id,t]));
+ p.edital={...next.edital,bindings:{...next.edital.bindings}};
+ for(const id of extras){const t=oldById.get(id);if(t)p.edital.bindings[id]={name:t.name,subject:t.subject,group:t.group,inc:null,source:t.source,incSource:null}}
+ p.incidence={...(keepInc?old.incidence||{}:{}),...(next.incidence||{})};
+ return p;
+}
+function startContest(p,created,replaceDefault){
+ state.topics.push(...created);
+ if(replaceDefault){state.plans=[p];state.active=0}
+ else{state.plans.push(p);state.active=state.plans.length-1}
+}
+function welcomeScreen(){
+ return '<h1>Assistente de Estudos</h1><section class="box"><h2>Qual é seu objetivo?</h2><p>Comece com as matérias ou importe um edital. Se já usa o aplicativo, conecte ao Drive para recuperar seus estudos.</p><div class="actions">'+btn('Informar matérias','newPlan','',true)+' '+btn('Importar edital ou JSON','nav','Edital e IA')+' '+btn('Recuperar do Drive','nav','Objetivos')+' '+btn('Usar modelo Receita Federal','chooseDefault')+'</div></section>'+drivePanel();
+}
+function render(){journeyCancel();const ts=topics(),rs=ranked(),first=rs[0],p=plan(),welcome=pristineDefault();$('#objective').textContent=welcome?'Configure seu objetivo':p.name;
  $('nav').innerHTML=['Painel','Hoje','Semana','PDF e resumo','Flashcards','Assuntos','Praticar','Edital e IA','Objetivos','Acompanhamento'].map(v=>'<button data-act="nav" data-id="'+v+'" '+(tab===v?'aria-current="page"':'')+'>'+v+'</button>').join('');
  $('#status').textContent=storageError;
  let html='';
- if(tab==='Hoje'){
+ if(welcome&&!['Objetivos','Edital e IA'].includes(tab)){html=welcomeScreen()}
+ else if(tab==='Hoje'){
  const syllabus=syllabusTopics(),syllabusIds=new Set(syllabus.map(t=>t.id)),all=sums(state.logs.filter(l=>syllabusIds.has(l.id)&&l.fresh)),practiced=questionActivity(syllabus),covered=syllabus.filter(t=>practiced.has(t.id)).length;
  html=homeLead()+quickPractice()+'<div class="actions">'+btn('Ver meu desempenho','nav','Painel')+' '+tutorButton('topic','Pedir tutoria',first?.id||'')+'</div>'+deckHome()+quizLobby()+'<div class="grid"><section class="box"><h3>Desempenho em inéditas</h3><div class="value">'+(all.n?fmt(Math.round(100*all.ok/all.n))+'%':'Sem registros')+'</div><small>'+all.ok+' acertos em '+all.n+' questões</small></section><section class="box"><h3>Assuntos praticados</h3><div class="value">'+covered+' / '+syllabus.length+'</div><progress aria-label="Cobertura dos assuntos cadastrados" value="'+covered+'" max="'+(syllabus.length||1)+'"></progress></section></div><section class="box"><h2>Na sequência</h2>'+rs.slice(1,4).map(topicRow).join('')+'</section>'
  }else if(tab==='Assuntos'){
@@ -3822,9 +3892,9 @@ function newPlan(){
    created.push({id,name:subject,subject,group:subject,inc:null,source:'Matéria pré-edital'});
    groups.add(subject);
   }
-  state.topics.push(...created);
-  state.plans.push({name,ids:[...ids,...created.map(t=>t.id)],weights:Object.fromEntries([...groups].map(g=>[g,1])),unknown:[...groups],ref:'Pré-edital',own:true,localIds:created.map(t=>t.id)});
-  state.active=state.plans.length-1;
+  const fresh=pristineDefault(),next={name,ids:[...ids,...created.map(t=>t.id)],weights:Object.fromEntries([...groups].map(g=>[g,1])),unknown:[...groups],ref:'Pré-edital',own:true,localIds:created.map(t=>t.id)};
+  if(!fresh&&state.plans.some(p=>normal(p.name)===normal(name))){alert('Já existe um objetivo com este nome. Selecione o existente em Objetivos ou use um nome distinto.');return false}
+  startContest(next,created,fresh);tab='Hoje';
  });
 }
 function weights(){
@@ -3866,7 +3936,7 @@ document.onclick=e=>{const b=e.target.closest('[data-act]');if(!b)return;const i
  case 'journeyClose':journeyCloseSubject(id);return;
  case 'studiedTopics':tab='Assuntos';topicScope='studied';break;
  case 'topicScope':topicScope=id;break;
- case 'practiceTab':practiceTab=id;break;case 'assetEdit':manageAsset(id,false);return;case 'assetDelete':manageAsset(id,true);return;case 'catalogPair':createPair();$('#form [name="mode"]').value=collectionKind;return;case 'period':period=id;break;case 'nav':tab=id;break;case 'study':study(id);return;case 'add':addTopic();return;case 'newPlan':newPlan();return;case 'weights':weights();return;case 'priorityEdit':priorityEditor();return;case 'contestExport':exportContest();return;case 'incidenceEdit':incidenceEditor(id);return;
+ case 'practiceTab':practiceTab=id;break;case 'assetEdit':manageAsset(id,false);return;case 'assetDelete':manageAsset(id,true);return;case 'catalogPair':createPair();$('#form [name="mode"]').value=collectionKind;return;case 'period':period=id;break;case 'nav':tab=id;break;case 'study':study(id);return;case 'add':addTopic();return;case 'newPlan':newPlan();return;case 'chooseDefault':state.onboarded=true;tab='Painel';persist();return;case 'weights':weights();return;case 'priorityEdit':priorityEditor();return;case 'contestExport':exportContest();return;case 'incidenceEdit':incidenceEditor(id);return;
  case 'driveSync':driveSync();return;case 'driveConnect':driveConnect();return;case 'driveOff':if(!driveBusy&&!followBusy){followReady='';followGranted=false;followView=null;driveToken='';driveCache.clear();clearTimeout(driveClock);driveStatus('Desconectado');render()}return;case 'backup':backup();return;case 'restore':$('#file').click();return;
  case 'quickQuiz':tab='Praticar';playQuiz('');render();return;case 'play':playQuiz(id);return;
  case 'revenge':playQuiz('',true);return;
@@ -5320,7 +5390,7 @@ function releaseAnki(){
  const counts=new Map(),active=new Set(plan().ids),syllabus=deckSyllabusIds();
  for(const c of state.cards)if(active.has(c.id)&&c.ankiHeld&&!c.removed)counts.set(c.id,(counts.get(c.id)||0)+1);
  const options=topics().filter(t=>counts.has(t.id)).sort((a,b)=>a.subject.localeCompare(b.subject,'pt')||a.name.localeCompare(b.name,'pt'));
- if(!options.length){ankiNotice='Todos os cartões importados já estão liberados.';render();return}
+ if(!options.length){const c=ankiCounts(state.cards,plan().ids);ankiNotice=c.total?'Todos os cartões Anki deste objetivo já estão liberados.':'Não há cartões Anki vinculados ao objetivo ativo.';if(c.other)ankiNotice+=' Há '+fmt(c.other)+' cartões vinculados a outros objetivos.';render();return}
  const groups=new Map();
  for(const t of options){const key=deckSubjectKey(t.subject);if(!groups.has(key))groups.set(key,{name:t.subject,topics:[]});groups.get(key).topics.push(t)}
  const rows=[...groups.values()];
