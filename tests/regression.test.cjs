@@ -231,6 +231,10 @@ test('ritmo: objetivo e prática complementar preservam seu escopo; consulta nã
 
 test('ritmo: encerrar cronômetro mantém o proprietário ao trocar o objetivo ativo', () => {
   const h = reviewHarness().load('timerAction', 'watch', 'elapsed');
+  h.run('let latestReceipt=0;');
+  h.context.persist = () => Promise.resolve();
+  h.context.storageBlocked = false;
+  h.context.document = {querySelector: () => null};
   h.context.state.plans[1].timer = { id: 'other', date: '2026-11-29', ms: 60000, since: 0 };
   const logs = h.state().logs;
   h.run("timerAction('timerFinish')");
@@ -407,3 +411,36 @@ test('objetivos: atualizar preserva sessões, cartões vinculados e parâmetros 
   assert.equal(h.run('existingContest(plan(),state.topics,state.plans)'),0);
   assert.equal(h.run('existingContest({...plan(),name:"Outro"},state.topics,state.plans)'),-1);
 });
+
+for (const scenario of [
+  {name:'sessão parcial', minutes:12, expected:'18 min abaixo', done:false},
+  {name:'bloco completo', minutes:30, expected:'Bloco feito', done:true},
+  {name:'falha de gravação', minutes:30, fail:true},
+  {name:'objetivo trocado durante a gravação', minutes:30, switchPlan:true},
+]) {
+  test('comprovante de estudo: '+scenario.name, async () => {
+    const h=reviewHarness().load('watch','elapsed','timerAction','clock');
+    const notice={hidden:true,innerHTML:''};
+    let finish,fail;
+    const saving=new Promise((resolve,reject)=>{finish=resolve;fail=reject});
+    Object.assign(h.context,{
+      storageBlocked:false,persist:()=>saving,updateReceiptDrive(){},
+      document:{querySelector:()=>notice},esc:String,btn:()=>''
+    });
+    h.run('let latestReceipt=0');
+    const owner=h.context.state.plans[0],id=owner.ids[0],date='2026-11-29';
+    const slot={id,min:30,done:false};
+    owner.week={days:[{date,slots:[slot]}]};
+    owner.timer={id,date,since:0,ms:scenario.minutes*60000};
+    h.run("timerAction('timerFinish')");
+    assert.equal(notice.hidden,true);
+    if(scenario.switchPlan)h.context.state.active=1;
+    if(scenario.fail)fail(Error('Armazenamento cheio'));else finish();
+    await new Promise(resolve=>setImmediate(resolve));
+    if(scenario.fail||scenario.switchPlan){assert.equal(notice.hidden,true);return}
+    assert.equal(notice.hidden,false);
+    assert.ok(notice.innerHTML.includes(scenario.expected));
+    assert.equal(slot.done,scenario.done);
+    assert.equal(owner.focusHistory.at(-1).ms,scenario.minutes*60000);
+  });
+}

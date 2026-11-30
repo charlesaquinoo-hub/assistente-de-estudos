@@ -1,5 +1,5 @@
 // Cache only the local app shell. Never cache Drive, Gemini, authentication or personal records.
-const VERSION='assistente-estudos-shell-20261130-composicao-painel-v1';
+const VERSION='assistente-estudos-shell-20261130-sessao-estudo-v1';
 const scope=new URL(self.registration.scope), shell=new URL('index.html',scope).href;
 const assets=['manifest.webmanifest','icon-192.png','icon-512.png'].map(p=>new URL(p,scope).href);
 self.addEventListener('install',event=>event.waitUntil((async()=>{

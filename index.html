@@ -264,7 +264,9 @@ main > nav button:focus-visible, #screen .focusHero button:focus-visible {
 .journeyCelebration svg{width:88px;flex:none;display:block}.journeyCelebration strong{display:block}.journeyCelebration small{overflow-wrap:anywhere}.journeyFinal{display:block;text-align:center}.journeyFinal svg{width:100%;max-height:160px;margin:0 auto 8px}.journeySubject .journeyWalker{animation:journeyHop .6s ease-in-out 2}.journeyFinal .journeyWalker{animation:journeyClimb 2.6s ease-in-out both}
 @keyframes journeyHop{0%,100%{transform:translateY(0)}45%{transform:translateY(-9px)}}@keyframes journeyClimb{0%{transform:translate(0,0)}33%{transform:translate(44px,-28px)}66%{transform:translate(81px,-52px)}100%{transform:translate(132px,-87px)}}
 @media(prefers-reduced-motion:reduce){.journeyCelebration .journeyWalker{animation:none!important}.journeyFinal .journeyWalker{transform:translate(132px,-87px)}}
-</style></head><body><header><div class="wrap topline"><strong><i aria-hidden="true">▥</i> Assistente de Estudos</strong><span id="objective"></span><label class="themeSwitch"><input type="checkbox" role="switch" id="themeSwitch">Modo claro</label></div></header><main class="wrap"><nav aria-label="Seções"></nav><div id="screen"></div><p id="status" role="status"></p></main><dialog><form id="form"><h2 id="dialogTitle"></h2><div id="fields"></div><div class="actions"><button type="button" id="cancel">Cancelar</button><button class="primary">Salvar</button></div></form></dialog><script>const seed=[{"id": "p6r1", "name": "Planejamento estratégico, tático e operacional · BSC", "subject": "Administração Geral", "group": "Administração geral e pública", "inc": 39.64, "source": "Ranking AFRFB · p. 6 · 116 questões"}, {"id": "p6r2", "name": "Direção e liderança", "subject": "Administração Geral", "group": "Administração geral e pública", "inc": 9.49, "source": "Ranking AFRFB · p. 6 · 116 questões"}, {"id": "p6r3", "name": "Gestão de processos", "subject": "Administração Geral", "group": "Administração geral e pública", "inc": 9.48, "source": "Ranking AFRFB · p. 6 · 116 questões"}, {"id": "p7r1", "name": "Governança pública e accountability", "subject": "Administração Pública", "group": "Administração geral e pública", "inc": 24.59, "source": "Ranking AFRFB · p. 7 · 183 questões"}, {"id": "p7r2", "name": "Reformas administrativas", "subject": "Administração Pública", "group": "Administração geral e pública", "inc": 14.21, "source": "Ranking AFRFB · p. 7 · 183 questões"}, {"id": "p7r3", "name": "Ciclo de políticas públicas", "subject": "Administração Pública", "group": "Administração geral e pública", "inc": 13.11, "source": "Ranking AFRFB · p. 7 · 183 questões"}, {"id": "p10r1", "name": "Imobilizado e depreciação", "subject": "Contabilidade Geral", "group": "Contabilidade geral", "inc": 10.24, "source": "Ranking AFRFB · p. 10 · 254 questões"}, {"id": "p10r2", "name": "Demonstração dos fluxos de caixa", "subject": "Contabilidade Geral", "group": "Contabilidade geral", "inc": 7.48, "source": "Ranking AFRFB · p. 10 · 254 questões"}, {"id": "p10r4", "name": "Estoques", "subject": "Contabilidade Geral", "group": "Contabilidade geral", "inc": 6.69, "source": "Ranking AFRFB · p. 10 · 254 questões"}, {"id": "p10r6", "name": "Balanço patrimonial", "subject": "Contabilidade Geral", "group": "Contabilidade geral", "inc": 6.3, "source": "Ranking AFRFB · p. 10 · 254 questões"}, {"id": "p11r1", "name": "Licitações públicas", "subject": "Direito Administrativo", "group": "Direito administrativo", "inc": 19.53, "source": "Ranking AFRFB · p. 11 · 297 questões"}, {"id": "p11r3", "name": "Controle da Administração", "subject": "Direito Administrativo", "group": "Direito administrativo", "inc": 7.74, "source": "Ranking AFRFB · p. 11 · 297 questões"}, {"id": "p11r4", "name": "Atos administrativos", "subject": "Direito Administrativo", "group": "Direito administrativo", "inc": 7.07, "source": "Ranking AFRFB · p. 11 · 297 questões"}, {"id": "p12r1", "name": "Inteligência artificial e aprendizado de máquina", "subject": "Fluência em Dados", "group": "Fluência em dados", "inc": 23.86, "source": "Ranking AFRFB · p. 12 · 373 questões"}, {"id": "p12r2", "name": "Ciência de dados e Big Data", "subject": "Fluência em Dados", "group": "Fluência em dados", "inc": 11.8, "source": "Ranking AFRFB · p. 12 · 373 questões"}, {"id": "p12r7", "name": "Modelo relacional", "subject": "Fluência em Dados", "group": "Fluência em dados", "inc": 6.17, "source": "Ranking AFRFB · p. 12 · 373 questões"}, {"id": "p13r1", "name": "Organização político-administrativa do Estado", "subject": "Direito Constitucional", "group": "Direito constitucional", "inc": 11.17, "source": "Ranking AFRFB · p. 13 · 376 questões"}, {"id": "p13r2", "name": "Direitos e deveres individuais e coletivos", "subject": "Direito Constitucional", "group": "Direito constitucional", "inc": 10.64, "source": "Ranking AFRFB · p. 13 · 376 questões"}, {"id": "p13r7", "name": "Processo legislativo", "subject": "Direito Constitucional", "group": "Direito constitucional", "inc": 7.45, "source": "Ranking AFRFB · p. 13 · 376 questões"}, {"id": "p15r1", "name": "Probabilidade", "subject": "Estatística", "group": "Raciocínio lógico e estatística", "inc": 18.55, "source": "Ranking AFRFB · p. 15 · 194 questões"}, {"id": "p15r2", "name": "Análise combinatória", "subject": "Estatística", "group": "Raciocínio lógico e estatística", "inc": 10.31, "source": "Ranking AFRFB · p. 15 · 194 questões"}, {"id": "p15r6", "name": "Medidas de dispersão", "subject": "Estatística", "group": "Raciocínio lógico e estatística", "inc": 9.28, "source": "Ranking AFRFB · p. 15 · 194 questões"}, {"id": "p16r1", "name": "Interpretação de textos e cognatos", "subject": "Língua Inglesa", "group": "Inglês", "inc": 80.97, "source": "Ranking AFRFB · p. 16 · 268 questões"}, {"id": "p16r2", "name": "Verbos, conjunções e tempos verbais", "subject": "Língua Inglesa", "group": "Inglês", "inc": 10.45, "source": "Ranking AFRFB · p. 16 · 268 questões"}, {"id": "p16r3", "name": "Adjetivos e advérbios", "subject": "Língua Inglesa", "group": "Inglês", "inc": 4.48, "source": "Ranking AFRFB · p. 16 · 268 questões"}, {"id": "p17r1", "name": "Gêneros e interpretação de textos", "subject": "Língua Portuguesa", "group": "Português", "inc": 45.06, "source": "Ranking AFRFB · p. 17 · 142 questões"}, {"id": "p17r2", "name": "Coesão textual", "subject": "Língua Portuguesa", "group": "Português", "inc": 13.38, "source": "Ranking AFRFB · p. 17 · 142 questões"}, {"id": "p17r3", "name": "Semântica", "subject": "Língua Portuguesa", "group": "Português", "inc": 7.74, "source": "Ranking AFRFB · p. 17 · 142 questões"}, {"id": "p17r7", "name": "Pontuação", "subject": "Língua Portuguesa", "group": "Português", "inc": 3.53, "source": "Ranking AFRFB · p. 17 · 142 questões"}, {"id": "p18r1", "name": "Conjuntos numéricos", "subject": "Raciocínio Lógico-Matemático", "group": "Raciocínio lógico e estatística", "inc": 11.76, "source": "Ranking AFRFB · p. 18 · 204 questões"}, {"id": "p18r4", "name": "Porcentagem", "subject": "Raciocínio Lógico-Matemático", "group": "Raciocínio lógico e estatística", "inc": 7.84, "source": "Ranking AFRFB · p. 18 · 204 questões"}, {"id": "p18r5", "name": "Lógica de argumentação", "subject": "Raciocínio Lógico-Matemático", "group": "Raciocínio lógico e estatística", "inc": 6.86, "source": "Ranking AFRFB · p. 18 · 204 questões"}, {"id": "p19r1", "name": "Conceito e classificação dos tributos", "subject": "Direito Tributário", "group": "Direito tributário e previdenciário", "inc": 8.87, "source": "Ranking AFRFB · p. 19 · 248 questões"}, {"id": "p19r4", "name": "Limitações ao poder de tributar", "subject": "Direito Tributário", "group": "Direito tributário e previdenciário", "inc": 6.86, "source": "Ranking AFRFB · p. 19 · 248 questões"}, {"id": "p19r11", "name": "Constituição e lançamento do crédito", "subject": "Direito Tributário", "group": "Direito tributário e previdenciário", "inc": 4.84, "source": "Ranking AFRFB · p. 19 · 248 questões"}, {"id": "p19r13", "name": "Extinção do crédito tributário", "subject": "Direito Tributário", "group": "Direito tributário e previdenciário", "inc": 4.43, "source": "Ranking AFRFB · p. 19 · 248 questões"}, {"id": "p19r17", "name": "Suspensão da exigibilidade", "subject": "Direito Tributário", "group": "Direito tributário e previdenciário", "inc": 2.42, "source": "Ranking AFRFB · p. 19 · 248 questões"}, {"id": "p19r21", "name": "Exclusão do crédito tributário", "subject": "Direito Tributário", "group": "Direito tributário e previdenciário", "inc": 0.81, "source": "Ranking AFRFB · p. 19 · 248 questões"}, {"id": "p20r1", "name": "Seguridade social", "subject": "Direito Previdenciário", "group": "Direito tributário e previdenciário", "inc": 33.09, "source": "Ranking AFRFB · p. 20 · 139 questões"}, {"id": "p20r2", "name": "RGPS e segurados", "subject": "Direito Previdenciário", "group": "Direito tributário e previdenciário", "inc": 30.21, "source": "Ranking AFRFB · p. 20 · 139 questões"}, {"id": "p20r3", "name": "Salário de contribuição", "subject": "Direito Previdenciário", "group": "Direito tributário e previdenciário", "inc": 10.07, "source": "Ranking AFRFB · p. 20 · 139 questões"}, {"id": "p22r1", "name": "Tributação sobre o comércio exterior", "subject": "Legislação Aduaneira", "group": "Legislação aduaneira", "inc": 20.83, "source": "Ranking AFRFB · p. 22 · 48 questões"}, {"id": "p22r2", "name": "Regimes aduaneiros especiais", "subject": "Legislação Aduaneira", "group": "Legislação aduaneira", "inc": 18.75, "source": "Ranking AFRFB · p. 22 · 48 questões"}, {"id": "p22r4", "name": "Controle aduaneiro", "subject": "Legislação Aduaneira", "group": "Legislação aduaneira", "inc": 14.58, "source": "Ranking AFRFB · p. 22 · 48 questões"}, {"id": "p23r1", "name": "IPI · princípios e regras constitucionais", "subject": "Legislação Tributária", "group": "Legislação tributária", "inc": null, "source": "Ranking AFRFB · p. 23 · sem estatística"}, {"id": "p23r2", "name": "IPI · contribuintes", "subject": "Legislação Tributária", "group": "Legislação tributária", "inc": null, "source": "Ranking AFRFB · p. 23 · sem estatística"}, {"id": "p23r3", "name": "IPI · fato gerador e base de cálculo", "subject": "Legislação Tributária", "group": "Legislação tributária", "inc": null, "source": "Ranking AFRFB · p. 23 · sem estatística"}];
+.sessionLead{display:block}.sessionLead details{margin-top:.8rem}.sessionLead h2{overflow-wrap:anywhere}.dayProgress{color:var(--soft)}#sessionReceipt[hidden]{display:none}main > nav .navGroup{display:flex;gap:4px;flex-wrap:wrap}main > nav .navSettings{border-inline-start:1px solid var(--edge);padding-inline-start:6px}
+@media(max-width:620px){.sessionLead .actions button,nav button{min-height:44px}.sessionLead .timerBox{flex-wrap:wrap}}
+</style></head><body><header><div class="wrap topline"><strong><i aria-hidden="true">▥</i> Assistente de Estudos</strong><span id="objective"></span><label class="themeSwitch"><input type="checkbox" role="switch" id="themeSwitch">Modo claro</label></div></header><main class="wrap"><nav aria-label="Seções"></nav><section id="sessionReceipt" class="box" role="status" hidden></section><div id="screen"></div><p id="status" role="status"></p></main><dialog><form id="form"><h2 id="dialogTitle"></h2><div id="fields"></div><div class="actions"><button type="button" id="cancel">Cancelar</button><button class="primary">Salvar</button></div></form></dialog><script>const seed=[{"id": "p6r1", "name": "Planejamento estratégico, tático e operacional · BSC", "subject": "Administração Geral", "group": "Administração geral e pública", "inc": 39.64, "source": "Ranking AFRFB · p. 6 · 116 questões"}, {"id": "p6r2", "name": "Direção e liderança", "subject": "Administração Geral", "group": "Administração geral e pública", "inc": 9.49, "source": "Ranking AFRFB · p. 6 · 116 questões"}, {"id": "p6r3", "name": "Gestão de processos", "subject": "Administração Geral", "group": "Administração geral e pública", "inc": 9.48, "source": "Ranking AFRFB · p. 6 · 116 questões"}, {"id": "p7r1", "name": "Governança pública e accountability", "subject": "Administração Pública", "group": "Administração geral e pública", "inc": 24.59, "source": "Ranking AFRFB · p. 7 · 183 questões"}, {"id": "p7r2", "name": "Reformas administrativas", "subject": "Administração Pública", "group": "Administração geral e pública", "inc": 14.21, "source": "Ranking AFRFB · p. 7 · 183 questões"}, {"id": "p7r3", "name": "Ciclo de políticas públicas", "subject": "Administração Pública", "group": "Administração geral e pública", "inc": 13.11, "source": "Ranking AFRFB · p. 7 · 183 questões"}, {"id": "p10r1", "name": "Imobilizado e depreciação", "subject": "Contabilidade Geral", "group": "Contabilidade geral", "inc": 10.24, "source": "Ranking AFRFB · p. 10 · 254 questões"}, {"id": "p10r2", "name": "Demonstração dos fluxos de caixa", "subject": "Contabilidade Geral", "group": "Contabilidade geral", "inc": 7.48, "source": "Ranking AFRFB · p. 10 · 254 questões"}, {"id": "p10r4", "name": "Estoques", "subject": "Contabilidade Geral", "group": "Contabilidade geral", "inc": 6.69, "source": "Ranking AFRFB · p. 10 · 254 questões"}, {"id": "p10r6", "name": "Balanço patrimonial", "subject": "Contabilidade Geral", "group": "Contabilidade geral", "inc": 6.3, "source": "Ranking AFRFB · p. 10 · 254 questões"}, {"id": "p11r1", "name": "Licitações públicas", "subject": "Direito Administrativo", "group": "Direito administrativo", "inc": 19.53, "source": "Ranking AFRFB · p. 11 · 297 questões"}, {"id": "p11r3", "name": "Controle da Administração", "subject": "Direito Administrativo", "group": "Direito administrativo", "inc": 7.74, "source": "Ranking AFRFB · p. 11 · 297 questões"}, {"id": "p11r4", "name": "Atos administrativos", "subject": "Direito Administrativo", "group": "Direito administrativo", "inc": 7.07, "source": "Ranking AFRFB · p. 11 · 297 questões"}, {"id": "p12r1", "name": "Inteligência artificial e aprendizado de máquina", "subject": "Fluência em Dados", "group": "Fluência em dados", "inc": 23.86, "source": "Ranking AFRFB · p. 12 · 373 questões"}, {"id": "p12r2", "name": "Ciência de dados e Big Data", "subject": "Fluência em Dados", "group": "Fluência em dados", "inc": 11.8, "source": "Ranking AFRFB · p. 12 · 373 questões"}, {"id": "p12r7", "name": "Modelo relacional", "subject": "Fluência em Dados", "group": "Fluência em dados", "inc": 6.17, "source": "Ranking AFRFB · p. 12 · 373 questões"}, {"id": "p13r1", "name": "Organização político-administrativa do Estado", "subject": "Direito Constitucional", "group": "Direito constitucional", "inc": 11.17, "source": "Ranking AFRFB · p. 13 · 376 questões"}, {"id": "p13r2", "name": "Direitos e deveres individuais e coletivos", "subject": "Direito Constitucional", "group": "Direito constitucional", "inc": 10.64, "source": "Ranking AFRFB · p. 13 · 376 questões"}, {"id": "p13r7", "name": "Processo legislativo", "subject": "Direito Constitucional", "group": "Direito constitucional", "inc": 7.45, "source": "Ranking AFRFB · p. 13 · 376 questões"}, {"id": "p15r1", "name": "Probabilidade", "subject": "Estatística", "group": "Raciocínio lógico e estatística", "inc": 18.55, "source": "Ranking AFRFB · p. 15 · 194 questões"}, {"id": "p15r2", "name": "Análise combinatória", "subject": "Estatística", "group": "Raciocínio lógico e estatística", "inc": 10.31, "source": "Ranking AFRFB · p. 15 · 194 questões"}, {"id": "p15r6", "name": "Medidas de dispersão", "subject": "Estatística", "group": "Raciocínio lógico e estatística", "inc": 9.28, "source": "Ranking AFRFB · p. 15 · 194 questões"}, {"id": "p16r1", "name": "Interpretação de textos e cognatos", "subject": "Língua Inglesa", "group": "Inglês", "inc": 80.97, "source": "Ranking AFRFB · p. 16 · 268 questões"}, {"id": "p16r2", "name": "Verbos, conjunções e tempos verbais", "subject": "Língua Inglesa", "group": "Inglês", "inc": 10.45, "source": "Ranking AFRFB · p. 16 · 268 questões"}, {"id": "p16r3", "name": "Adjetivos e advérbios", "subject": "Língua Inglesa", "group": "Inglês", "inc": 4.48, "source": "Ranking AFRFB · p. 16 · 268 questões"}, {"id": "p17r1", "name": "Gêneros e interpretação de textos", "subject": "Língua Portuguesa", "group": "Português", "inc": 45.06, "source": "Ranking AFRFB · p. 17 · 142 questões"}, {"id": "p17r2", "name": "Coesão textual", "subject": "Língua Portuguesa", "group": "Português", "inc": 13.38, "source": "Ranking AFRFB · p. 17 · 142 questões"}, {"id": "p17r3", "name": "Semântica", "subject": "Língua Portuguesa", "group": "Português", "inc": 7.74, "source": "Ranking AFRFB · p. 17 · 142 questões"}, {"id": "p17r7", "name": "Pontuação", "subject": "Língua Portuguesa", "group": "Português", "inc": 3.53, "source": "Ranking AFRFB · p. 17 · 142 questões"}, {"id": "p18r1", "name": "Conjuntos numéricos", "subject": "Raciocínio Lógico-Matemático", "group": "Raciocínio lógico e estatística", "inc": 11.76, "source": "Ranking AFRFB · p. 18 · 204 questões"}, {"id": "p18r4", "name": "Porcentagem", "subject": "Raciocínio Lógico-Matemático", "group": "Raciocínio lógico e estatística", "inc": 7.84, "source": "Ranking AFRFB · p. 18 · 204 questões"}, {"id": "p18r5", "name": "Lógica de argumentação", "subject": "Raciocínio Lógico-Matemático", "group": "Raciocínio lógico e estatística", "inc": 6.86, "source": "Ranking AFRFB · p. 18 · 204 questões"}, {"id": "p19r1", "name": "Conceito e classificação dos tributos", "subject": "Direito Tributário", "group": "Direito tributário e previdenciário", "inc": 8.87, "source": "Ranking AFRFB · p. 19 · 248 questões"}, {"id": "p19r4", "name": "Limitações ao poder de tributar", "subject": "Direito Tributário", "group": "Direito tributário e previdenciário", "inc": 6.86, "source": "Ranking AFRFB · p. 19 · 248 questões"}, {"id": "p19r11", "name": "Constituição e lançamento do crédito", "subject": "Direito Tributário", "group": "Direito tributário e previdenciário", "inc": 4.84, "source": "Ranking AFRFB · p. 19 · 248 questões"}, {"id": "p19r13", "name": "Extinção do crédito tributário", "subject": "Direito Tributário", "group": "Direito tributário e previdenciário", "inc": 4.43, "source": "Ranking AFRFB · p. 19 · 248 questões"}, {"id": "p19r17", "name": "Suspensão da exigibilidade", "subject": "Direito Tributário", "group": "Direito tributário e previdenciário", "inc": 2.42, "source": "Ranking AFRFB · p. 19 · 248 questões"}, {"id": "p19r21", "name": "Exclusão do crédito tributário", "subject": "Direito Tributário", "group": "Direito tributário e previdenciário", "inc": 0.81, "source": "Ranking AFRFB · p. 19 · 248 questões"}, {"id": "p20r1", "name": "Seguridade social", "subject": "Direito Previdenciário", "group": "Direito tributário e previdenciário", "inc": 33.09, "source": "Ranking AFRFB · p. 20 · 139 questões"}, {"id": "p20r2", "name": "RGPS e segurados", "subject": "Direito Previdenciário", "group": "Direito tributário e previdenciário", "inc": 30.21, "source": "Ranking AFRFB · p. 20 · 139 questões"}, {"id": "p20r3", "name": "Salário de contribuição", "subject": "Direito Previdenciário", "group": "Direito tributário e previdenciário", "inc": 10.07, "source": "Ranking AFRFB · p. 20 · 139 questões"}, {"id": "p22r1", "name": "Tributação sobre o comércio exterior", "subject": "Legislação Aduaneira", "group": "Legislação aduaneira", "inc": 20.83, "source": "Ranking AFRFB · p. 22 · 48 questões"}, {"id": "p22r2", "name": "Regimes aduaneiros especiais", "subject": "Legislação Aduaneira", "group": "Legislação aduaneira", "inc": 18.75, "source": "Ranking AFRFB · p. 22 · 48 questões"}, {"id": "p22r4", "name": "Controle aduaneiro", "subject": "Legislação Aduaneira", "group": "Legislação aduaneira", "inc": 14.58, "source": "Ranking AFRFB · p. 22 · 48 questões"}, {"id": "p23r1", "name": "IPI · princípios e regras constitucionais", "subject": "Legislação Tributária", "group": "Legislação tributária", "inc": null, "source": "Ranking AFRFB · p. 23 · sem estatística"}, {"id": "p23r2", "name": "IPI · contribuintes", "subject": "Legislação Tributária", "group": "Legislação tributária", "inc": null, "source": "Ranking AFRFB · p. 23 · sem estatística"}, {"id": "p23r3", "name": "IPI · fato gerador e base de cálculo", "subject": "Legislação Tributária", "group": "Legislação tributária", "inc": null, "source": "Ranking AFRFB · p. 23 · sem estatística"}];
 const historical={"Administração geral e pública": 10, "Contabilidade geral": 10, "Direito administrativo": 12, "Fluência em dados": 15, "Direito constitucional": 14, "Raciocínio lógico e estatística": 10, "Inglês": 10, "Português": 15, "Direito tributário e previdenciário": 16, "Legislação aduaneira": 14, "Legislação tributária": 14};
 const programaATRFB = [
  {
@@ -3391,7 +3393,7 @@ function weekEditor(){
 }
 function weekView(){
  const days=weekly(),ts=topics(),p=plan(),ctx=planningContext(studyItems());
- return '<div class="between"><div><p class="tag">Coach · '+esc(p.name)+'</p><h1>Minha semana</h1></div>'+btn('Ajustar disponibilidade','weekEdit')+' '+btn('Estratégia','priorityEdit')+'</div><p class="sub">Próximos sete dias · '+esc(p.ref)+'</p>'+days.map((d,i)=>'<section class="weekDay"><div class="dateTile"><b>'+localDay(d.date).getDate()+'</b><small>'+dayNames[localDay(d.date).getDay()]+'</small></div><div><h3>'+(i===0?'Hoje':dayNames[localDay(d.date).getDay()])+'</h3>'+(d.slots.length?d.slots.map((s,j)=>{const t=ts.find(t=>t.id===s.id);return '<div class="weekSlot"><div><small>'+(s.discursive?'Discursiva · ':'')+esc(t?.subject||'Assunto')+' · '+s.min+' min</small><strong>'+esc(t?.name||'')+'</strong>'+(t?'<small>'+esc(priorityReason(t,ctx))+'</small>':'')+'</div>'+(state.plans.some(p=>p.timer)?'':btn('▶ Iniciar','focus',s.id))+' '+btn(s.done?'✓ Concluído':'Marcar feito','weekDone',i+','+j)+'</div>'}).join(''):'<small>Dia livre</small>')+'</div></section>').join('')
+ return '<div class="between"><div><p class="tag">Coach · '+esc(p.name)+'</p><h1>Minha semana</h1></div>'+btn('Ajustar disponibilidade','weekEdit')+' '+btn('Estratégia','priorityEdit')+'</div><p class="sub">Próximos sete dias · '+esc(p.ref)+'</p>'+days.map((d,i)=>'<section class="weekDay"><div class="dateTile"><b>'+localDay(d.date).getDate()+'</b><small>'+dayNames[localDay(d.date).getDay()]+'</small></div><div><h3>'+(i===0?'Hoje':dayNames[localDay(d.date).getDay()])+'</h3>'+(d.slots.length?d.slots.map((s,j)=>{const t=ts.find(t=>t.id===s.id);return '<div class="weekSlot"><div><small>'+(s.discursive?'Discursiva · ':'')+esc(t?.subject||'Assunto')+' · '+s.min+' min</small><strong>'+esc(t?.name||'')+'</strong>'+(t?'<small>'+esc(priorityReason(t,ctx))+'</small>':'')+'</div>'+(state.plans.some(p=>p.timer)?'':btn('▶ Iniciar','focus',s.id))+' '+btn(s.done?'✓ Bloco feito':'Marcar bloco feito','weekDone',i+','+j)+'</div>'}).join(''):'<small>Dia livre</small>')+'</div></section>').join('')
 }
 function watch(p=plan()){
  const t=p.timer;if(!t)return null;
@@ -3410,13 +3412,32 @@ function timerView(){
 function startFocus(id){
  if(state.plans.some(p=>p.timer))return;
  const subject=topics().find(t=>t.id===id);if(!subject)return;
+ latestReceipt++;
+ document.querySelector('#sessionReceipt').hidden=true;
  plan().timer={id,date:dayKey(new Date()),ms:0,since:Date.now()};persist()
 }
+let latestReceipt=0;
 function timerAction(action){
  const owner=state.plans.find(p=>p.timer);if(!owner)return;const t=watch(owner),now=Date.now(),ms=elapsed(t,now);
- if(action==='timerToggle'){const running=!!t.since;t.ms=ms;t.since=running?0:now}
- else{(owner.focusHistory??=[]).push({id:t.id,ms,date:t.date,ended:now});const slot=owner.week?.days.find(d=>d.date===t.date)?.slots.find(s=>s.id===t.id&&!s.done&&s.min*60000<=ms);if(slot)slot.done=true;delete owner.timer}
- persist()
+ if(action==='timerToggle'){const running=!!t.since;t.ms=ms;t.since=running?0:now;persist();return}
+ const pending=owner.week?.days.find(d=>d.date===t.date)?.slots.filter(s=>s.id===t.id&&!s.done)||[];
+ const slot=pending.find(s=>s.min*60000<=ms);
+ (owner.focusHistory??=[]).push({id:t.id,ms,date:t.date,ended:now});
+ if(slot)slot.done=true;
+ delete owner.timer;
+ const viewPlan=plan(),viewTab=tab,receiptId=++latestReceipt;
+ const saved=persist();
+ const message=slot?'Bloco feito':pending.length?'Sessão parcial · '+Math.ceil((pending[0].min*60000-ms)/60000)+' min abaixo da duração do bloco':'Sessão registrada';
+ saved.then(()=>{
+  if(storageBlocked||receiptId!==latestReceipt||viewPlan!==plan()||viewTab!==tab||state.plans.some(p=>p.timer)||!state.plans.includes(owner))return;
+  const notice=document.querySelector('#sessionReceipt');
+  if(!notice)return;
+  notice.innerHTML='<strong>'+esc(owner.name)+' · '+clock(ms)+' registrados</strong><p>'+esc(message)+'</p><small>Salvo neste aparelho<span id="sessionDrive"></span></small>';
+  if(owner===plan())notice.innerHTML+='<div class="actions">'+btn('Registrar questões','study',t.id)+'</div>';
+  notice.hidden=false;
+  updateReceiptDrive();
+ }).catch(()=>{});
+
 }
 
 // Immutable presence by topic/local day; lastReview remains the scheduler's latest timestamp.
@@ -3452,12 +3473,16 @@ function ankiCounts(cards,ids){
  for(const c of cards){if(!c.ankiKey||c.removed)continue;if(!active.has(c.id)){result.other++;continue}result.total++;if(c.ankiHeld)result.held++;else result.released++}
  return result;
 }
+function subjectsOnly(p,items){
+ return !p.officialATRFB&&!p.edital&&items.length>0&&items.every(t=>normal(t.name)===normal(t.subject));
+}
 function dashboardOverview(){
  const p=plan(),now=new Date(),monday=dayPlus(now,-((now.getDay()+6)%7)),start=dayKey(monday),end=dayKey(dayPlus(monday,7)),items=syllabusTopics(),ids=new Set(items.map(t=>t.id));
  const logs=state.logs.filter(l=>ids.has(l.id)&&l.fresh),all=sums(logs),sessions=(p.focusHistory||[]).filter(f=>f.ms>0&&ids.has(f.id)),weekMs=sessions.filter(f=>{const d=dayKey(new Date(f.ended));return d>=start&&d<end}).reduce((v,f)=>v+f.ms,0),goal=scheduleConfig().minutes.reduce((a,b)=>a+b,0),ratio=goal?Math.round(weekMs/60000/goal*100):0;
  const practiced=questionActivity(items),{n,done,going,seen,percent}=syllabusProgress(items,practiced),rest=n-seen;
  const supplemental=p.ids.filter(id=>!ids.has(id)&&practiced.has(id)).length;
  const cards=state.cards.filter(c=>p.ids.includes(c.id)&&!c.removed),reviewed=cards.filter(c=>c.lastReview||c.step>0).length;
+ const onlySubjects=subjectsOnly(p,items),closed=onlySubjects?journeyGroups(p,items).filter(g=>g.complete).length:done;
  const rhythm=studyRhythm();
  const weekGoal=goal?'Meta '+Math.floor(goal/60)+'h '+goal%60+'min · '+ratio+'%':'Sem meta definida';
  const goalBar=goal?'<progress aria-label="Meta semanal" max="100" value="'+Math.min(100,ratio)+'"></progress>':'';
@@ -3466,11 +3491,11 @@ function dashboardOverview(){
   +clock(focusTimeBySubject(p,topics()).total)+'</strong><small>Histórico do objetivo ativo</small></div></section>';
  const score=all.n?Math.round(100*all.ok/all.n)+'%':'—';
  const scoreDetail=fmt(all.ok)+(all.ok===1?' acerto em ':' acertos em ')+fmt(all.n)+(all.n===1?' questão inédita':' questões inéditas');
- const accuracy='<section class="dashScore"><h2>Aproveitamento geral</h2><strong class="dashScoreValue">'+score+'</strong><p>'+esc(scoreDetail)+'</p></section>';
+ const accuracy='<section class="dashScore"><h2>Aproveitamento geral</h2><strong class="dashScoreValue">'+score+'</strong><p>'+esc(scoreDetail)+'</p><small>Todo o histórico · questões inéditas do programa</small></section>';
  const metric=(style,label,value,detail,flame='')=>'<div class="'+style+'"><small>'+esc(label)+'</small><strong>'
   +(flame?'<span aria-hidden="true">'+esc(flame)+'</span> ':'')+esc(value)+'</strong><small>'+esc(detail)+'</small></div>';
  const strip='<div class="dashStrip">'
-  +metric('metric-coverage','Conteúdo estudado',n?coveragePercent(percent):'—',seen+' de '+n+' assuntos · '+done+' concluídos')
+  +metric('metric-coverage',onlySubjects?'Matérias iniciadas':'Assuntos iniciados',n?coveragePercent(percent):'—',onlySubjects?seen+' de '+n+' iniciadas · '+closed+' encerradas':seen+' de '+n+' iniciados · '+done+' de '+n+' concluídos')
   +metric('metric-cards','Cartões já revisados',fmt(reviewed),fmt(cards.length)+' no acervo pessoal')
   +metric('metric-rhythm','Sequência de estudos',String(rhythm)+' dias','Inclui hoje ou até ontem',journeyFlames(rhythm))+'</div>';
  const blocks='<div class="dashOverview">'+time+accuracy+strip+'</div>';
@@ -3478,14 +3503,12 @@ function dashboardOverview(){
  const px=i=>44+i*66,py=v=>145-v*1.2;
  let path='',prev=false;series.forEach((a,i)=>{if(a.v===null){prev=false;return}path+=(prev?'L':'M')+px(i)+' '+py(a.v)+' ';prev=true});
  const grid=[0,25,50,75,100].map(v=>'<line x1="44" y1="'+py(v)+'" x2="374" y2="'+py(v)+'" stroke="currentColor" opacity=".16"/><text x="36" y="'+(py(v)+4)+'" text-anchor="end" font-size="10" fill="currentColor">'+v+'%</text>').join('');
- const dots=series.map((a,i)=>'<text x="'+px(i)+'" y="165" text-anchor="middle" fill="currentColor" font-size="10">'+a.label+'</text>'+(a.v===null?'':'<circle cx="'+px(i)+'" cy="'+py(a.v)+'" r="4"><title>'+a.v+'% · '+a.n+' questões</title></circle><text x="'+px(i)+'" y="'+(py(a.v)-8)+'" text-anchor="middle" fill="currentColor" font-size="10">'+a.v+'%</text>')).join('');
- const evolution='<section class="box dashAccuracy"><h2>Evolução dos acertos</h2><small>Últimas seis semanas · somente inéditas · semana atual parcial</small>'+(series.some(a=>a.v!==null)?'<svg class="dashPlot" viewBox="0 0 410 180" role="img" aria-label="Aproveitamento semanal">'+grid+'<path d="'+path+'" stroke-width="2.5" fill="none"/>'+dots+'</svg>':'<p class="dashEmpty">Registre questões inéditas para acompanhar a evolução.</p>')+'</section>';
+ const dots=series.map((a,i)=>'<text x="'+px(i)+'" y="165" text-anchor="middle" fill="currentColor" font-size="10">'+a.label+'</text>'+(a.v===null?'':'<circle data-act="weekSample" data-id="'+i+'" cx="'+px(i)+'" cy="'+py(a.v)+'" r="14" fill="transparent" style="fill:transparent;cursor:pointer"/><circle data-act="weekSample" data-id="'+i+'" cx="'+px(i)+'" cy="'+py(a.v)+'" r="4"><title>'+a.v+'% · '+a.n+' questões</title></circle><text x="'+px(i)+'" y="'+(py(a.v)-8)+'" text-anchor="middle" fill="currentColor" font-size="10">'+a.v+'%</text>')).join('');
+ const evolution='<section class="box dashAccuracy"><h2>Evolução dos acertos</h2><small>Últimas seis semanas · somente inéditas · semana atual parcial</small>'+(series.some(a=>a.v!==null)?'<svg class="dashPlot" viewBox="0 0 410 180" role="img" aria-label="Aproveitamento semanal">'+grid+'<path d="'+path+'" stroke-width="2.5" fill="none"/>'+dots+'</svg><details id="weekSamples"><summary>Questões por semana</summary>'+series.map(a=>'<p>Semana de '+a.label+' · '+(a.n?a.v+'% em '+a.n+' questões inéditas':'Sem questões inéditas')+'</p>').join('')+'</details>':'<p class="dashEmpty">Registre questões inéditas para acompanhar a evolução.</p>')+'</section>';
  const colors=['var(--study-done)','var(--study-blue)','var(--study-pending)'],counts=[done,going,rest],labels=['Concluído','Em estudo','Pendente'];
- const coverage='<section class="box dashCoverage"><div class="between"><h2>Conteúdo programático</h2>'+btn('Ver assuntos estudados','studiedTopics')+'</div>'+(n?'<div class="dashSegments" role="img" aria-label="Distribuição do progresso">'+counts.map((v,i)=>'<i style="width:'+100*v/n+'%;background:'+colors[i]+'"></i>').join('')+'</div><div class="dashLegend">'+counts.map((v,i)=>'<span style="--dot:'+colors[i]+'">'+labels[i]+' '+esc(coveragePercent(100*v/n))+' ('+v+')</span>').join('')+'</div>':'<p>Cadastre assuntos para visualizar seu progresso.</p>')+(supplemental?'<small>Prática complementar · '+supplemental+' '+(supplemental===1?'assunto praticado':'assuntos praticados')+'</small>':'')+'</section>';
+ const coverage=onlySubjects?'<section class="box"><h2>Matérias cadastradas</h2><p>'+n+' cadastradas · '+closed+' encerradas manualmente</p>'+btn('Ver matérias','nav','Assuntos')+'</section>':'<section class="box dashCoverage"><div class="between"><h2>'+((p.officialATRFB||p.edital)?'Conteúdo programático':'Progresso do plano cadastrado')+'</h2>'+btn('Ver assuntos estudados','studiedTopics')+'</div>'+(n?'<div class="dashSegments" role="img" aria-label="Distribuição do progresso">'+counts.map((v,i)=>'<i style="width:'+100*v/n+'%;background:'+colors[i]+'"></i>').join('')+'</div><div class="dashLegend">'+counts.map((v,i)=>'<span style="--dot:'+colors[i]+'">'+labels[i]+' '+esc(coveragePercent(100*v/n))+' ('+v+')</span>').join('')+'</div>':'<p>Cadastre assuntos para visualizar seu progresso.</p>')+(supplemental?'<small>Prática complementar · '+supplemental+' '+(supplemental===1?'assunto praticado':'assuntos praticados')+'</small>':'')+'</section>';
  return blocks+evolution+coverage
 }
-function quickPractice(){return '<section class="box"><div class="between"><div><small>Ritmo de estudos · <span aria-hidden="true" style="font-size:.75em">🔥</span> '+studyRhythm()+' dias seguidos</small><h3>Prática rápida</h3></div>'+btn('Desafio de revisão','quickQuiz')+' '+btn('Revisar cartões','deckOpen')+'</div><small>Opcional · não altera sua meta semanal.</small></section>'}
-
 function dashboard(){
  const p=plan(),rows=new Map(),cutoff=new Date();cutoff.setHours(0,0,0,0);cutoff.setDate(cutoff.getDate()-6);
  if(period==='all')cutoff.setTime(0);
@@ -3503,10 +3526,23 @@ function dashboard(){
 
 }
 function homeLead(){
- const d=weekly()[0],slot=d.slots.find(s=>!s.done),topic=topics().find(t=>t.id===slot?.id)||ranked()[0];
- const mins=d.slots.reduce((v,s)=>v+s.min,0),done=d.slots.filter(s=>s.done).length;
- const reason=topic?priorityReason(topic,planningContext(studyItems())):'';
- return '<div class="between"><div><p class="tag todayDate">'+esc(new Date().toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long'}))+'</p><h1>Seu estudo de hoje</h1></div>'+btn('Minha semana','nav','Semana')+'</div><section class="focusHero"><div class="focusRing"><strong>'+mins+'</strong><small>min no plano</small></div><div><p class="tag">'+(slot?(slot.discursive?'Treino de discursiva · ':'Próximo bloco · ')+esc(topic.subject):mins?'Blocos do dia concluídos':'Hoje é dia livre')+'</p><h2>'+esc(topic?(slot?topic.name:'Estudo opcional · '+topic.name):'Configure seu objetivo')+'</h2>'+(topic?'<p class="focusMeta">'+esc(pct(topic))+' · '+done+'/'+d.slots.length+' blocos concluídos</p>'+(reason?'<small class="focusReason">'+esc(reason)+'</small>':'')+'<div class="actions">'+(state.plans.some(p=>p.timer)?'':btn('▶ Iniciar','focus',topic.id,true))+btn('Registrar questões','study',topic.id)+'</div>':'')+'</div></section>'+timerView()
+ const day=weekly()[0],slots=day.slots,pending=slots.filter(s=>!s.done);
+ const owner=state.plans.find(p=>p.timer),timer=owner&&watch(owner);
+ const slot=timer?(owner===plan()?slots.find(s=>!s.done&&s.id===timer.id):null):pending[0];
+ const topic=timer?state.topics.find(t=>t.id===timer.id):topics().find(t=>t.id===slot?.id)||ranked()[0];
+ const total=slots.reduce((sum,s)=>sum+s.min,0),local=!owner||owner===plan();
+ const rhythm=studyRhythm();
+ const next=pending.find(s=>s!==slot);
+ const reason=topic&&local?priorityReason(topic,planningContext(studyItems())):'';
+ const label=owner?(local?'Sessão atual':'Sessão de '+owner.name):slot?(slot.discursive?'Treino de discursiva':'Próximo bloco'):slots.length?'Blocos do dia feitos · estudo opcional':'Dia livre · estudo opcional';
+ const actions=topic&&local?'<div class="actions">'+(!timer?btn('▶ Iniciar','focus',topic.id,true):'')+btn('Registrar questões','study',topic.id)+tutorButton('topic','Pedir tutoria',topic.id)+'</div>':'';
+ return '<h1>Seu estudo de hoje</h1><section class="focusHero sessionLead"><div><p class="tag">'+esc(label)+'</p><h2>'+esc(topic?.name||'Configure seu objetivo')+'</h2>'
+  +(topic?'<p>'+esc(topic.subject)+(slot?' · Bloco planejado: <strong>'+slot.min+' min</strong>':'')+'</p>':'')
+  +(topic&&local?'<small>'+esc(pct(topic))+'</small>':'')+(timer?timerView():'')+actions+(reason?'<details><summary>Como este assunto foi escolhido</summary><p>'+esc(reason)+'</p></details>':'')+'</div></section>'
+  +'<p class="dayProgress">'+(slots.length?(slots.length-pending.length)+' de '+slots.length+' blocos feitos · '+pending.length+' restantes · '+total+' min no plano de hoje':'Nenhum bloco planejado para hoje')+'</p>'
+  +deckHome()+'<section class="box"><h2>Próximos passos</h2><small>'+journeyFlames(rhythm)+' '+rhythm+' dias seguidos de estudo</small>'
+  +(next?'<p>Na sequência: '+esc(topics().find(t=>t.id===next.id)?.name||'Bloco planejado')+'</p>':'')
+  +'<div class="actions">'+btn('Praticar questões','nav','Praticar')+btn('Desafio de revisão','quickQuiz')+btn('Escolher outro assunto','nav','Assuntos')+'</div></section>'
 }
 setInterval(()=>{const node=document.querySelector('#focusClock');if(node){const owner=state.plans.find(p=>p.timer);if(owner)node.textContent=clock(elapsed(watch(owner)))}},500);
 
@@ -3574,7 +3610,7 @@ function journeyGroupControls(groups,block){
   if(g.complete)return '<p class="sub">Matéria encerrada: '+esc(g.subject)+'</p>';
   const placeholder=g.members.length===1&&normal(g.members[0].name)===normal(g.subject);
   if(!g.allDone&&!placeholder)return '<p class="sub">Conclua os assuntos cadastrados para encerrar '+esc(g.subject)+' manualmente.</p>';
-  return '<div class="actions">'+btn('Concluir matéria: '+g.subject,'journeyClose',g.key)+'</div><small>Confirmação manual; não pressupõe quantidade de aulas.</small>';
+  return '<div class="actions">'+btn('Concluir matéria: '+g.subject,'journeyClose',g.key)+'</div><small>Encerre a matéria quando terminar o conteúdo que planejou estudar.</small>';
  }).join('');
 }
 function journeySaveStages(id,value){
@@ -3602,10 +3638,10 @@ function journeyPersist(p,event){
  const open=[...document.querySelectorAll('#screen details')].map(d=>d.open);
  const saved=persist();
  document.querySelectorAll('#screen details').forEach((d,i)=>d.open=!!open[i]);
- if(!event)return;
+ if(!event||!celebrationsEnabled())return;
  const token=journeyEpoch;
  saved.then(()=>{
-  if(token!==journeyEpoch||storageBlocked||p!==plan()||tab!=='Assuntos'||document.hidden||document.querySelector('dialog[open]')||state.plans.some(p=>p.timer))return;
+  if(!celebrationsEnabled()||token!==journeyEpoch||storageBlocked||p!==plan()||tab!=='Assuntos'||document.hidden||document.querySelector('dialog[open]')||state.plans.some(p=>p.timer))return;
   const now=journeySnapshot(p,syllabusTopics());
   if(event.kind==='final'?!now.final:!now.completed.includes(event.key))return;
   journeyShow(event);
@@ -3615,6 +3651,16 @@ let journeyEpoch=0,journeyTimer=0;
 function journeyCancel(){
  journeyEpoch++;clearTimeout(journeyTimer);journeyTimer=0;document.getElementById('studyCelebration')?.remove();
 }
+function celebrationsEnabled(){return smallGet('estudos-comemoracoes')!=='off'}
+function displayPreferences(){
+ return '<details class="box"><summary>Preferências de exibição</summary><label><input type="checkbox" id="showCelebrations" '+(celebrationsEnabled()?'checked':'')+'> Mostrar comemorações</label><small>O personagem aparece por alguns segundos ao concluir uma matéria ou todo o objetivo. A escolha vale neste navegador.</small></details>'
+}
+document.addEventListener('change',e=>{
+ if(e.target.id==='showCelebrations'){
+  smallSet('estudos-comemoracoes',e.target.checked?'on':'off');
+  if(!e.target.checked)journeyCancel();
+ }
+});
 function journeyShow(event){
  journeyCancel();
  const final=event.kind==='final',node=document.createElement('aside');
@@ -3637,9 +3683,13 @@ function syllabusProgress(items,practiced){
  return {n,done,going,seen,percent:n?100*seen/n:0};
 }
 function progressSummary(practiced=questionActivity()){
- const {n,done,going,seen,percent}=syllabusProgress(syllabusTopics(),practiced);
+ const items=syllabusTopics(),{n,done,going,seen,percent}=syllabusProgress(items,practiced);
+ if(subjectsOnly(plan(),items)){
+  const closed=journeyGroups(plan(),items).filter(g=>g.complete).length;
+  return '<section class="coverage"><div><h2>'+n+' matérias cadastradas</h2><p>'+seen+' iniciadas · '+closed+' encerradas manualmente</p></div></section>';
+ }
  const title=plan().officialATRFB?'Programa de Analista-Tributário · edital de 2022':plan().edital?'Progresso do edital importado':plan().own?'Progresso do plano':'Progresso do plano inicial';
- return '<section class="coverage"><div class="donut" style="--pct:'+percent+'%"><strong>'+esc(coveragePercent(percent))+'</strong></div><div><small>'+esc(title)+'</small><h2>'+seen+' de '+n+' assuntos estudados</h2><p>'+done+' concluídos · '+going+' em estudo · '+(n-seen)+' pendentes</p>'+(plan().officialATRFB?'<small>Itens do Anexo I. <a href="https://www.gov.br/receitafederal/pt-br/acesso-a-informacao/servidores/concurso-publico-2022/20221209-edital-receita-federal-consolidado.pdf" target="_blank" rel="noopener">Consultar edital</a></small>':'')+'</div></section>'
+ return '<section class="coverage"><div class="donut" style="--pct:'+percent+'%"><strong>'+esc(coveragePercent(percent))+'</strong></div><div><small>'+esc(title)+'</small><h2>'+seen+' de '+n+' assuntos iniciados</h2><p>'+done+' concluídos · '+going+' em estudo · '+(n-seen)+' pendentes</p>'+(plan().officialATRFB?'<small>Itens do Anexo I. <a href="https://www.gov.br/receitafederal/pt-br/acesso-a-informacao/servidores/concurso-publico-2022/20221209-edital-receita-federal-consolidado.pdf" target="_blank" rel="noopener">Consultar edital</a></small>':'')+'</div></section>'
 }
 function stagePicker(t,practiced){return '<label class="stageLabel">Situação de '+esc(t.name)+'<select data-stage="'+esc(t.id)+'">'+stageLabels.map((v,i)=>'<option value="'+i+'" '+(stage(t.id,practiced)===i?'selected':'')+'>'+v+'</option>').join('')+'</select></label>'}
 function builtinItems(items,prefix){
@@ -3818,7 +3868,11 @@ function openDriveWorker(){
   close(){worker.terminate();URL.revokeObjectURL(url)}
  };
 }
-function driveStatus(s){driveMessage=s;const label=document.querySelector('#driveStatus');if(label)label.textContent=s}
+function updateReceiptDrive(){
+ const el=document.querySelector('#sessionDrive');
+ if(el)el.textContent=driveToken&&driveMessage?' · Drive: '+driveMessage:'';
+}
+function driveStatus(s){driveMessage=s;updateReceiptDrive();const label=document.querySelector('#driveStatus');if(label)label.textContent=s}
 function drivePanel(){
  return '<section class="box"><h2>Google Drive · Estudos</h2><p id="driveStatus" role="status">'+esc(driveMessage||'Desconectado')+'</p><details '+(!smallGet('estudos-oauth')?'open':'')+'><summary>Configuração da conta</summary><label>ID público OAuth do Estudos<input id="driveClient" value="'+esc(smallGet('estudos-oauth')||'')+'" placeholder="….apps.googleusercontent.com"></label></details><div class="actions">'+(driveToken?btn('Sincronizar agora','driveSync')+btn('Desconectar','driveOff'):btn('Conectar ao Drive','driveConnect'))+'</div></section>';
 }
@@ -4041,13 +4095,13 @@ function startContest(p,created,replaceDefault){
 function welcomeScreen(){
  return '<h1>Assistente de Estudos</h1><section class="box"><h2>Qual é seu objetivo?</h2><p>Comece com as matérias ou importe um edital. Se já usa o aplicativo, conecte ao Drive para recuperar seus estudos.</p><div class="actions">'+btn('Informar matérias','newPlan','',true)+' '+btn('Importar edital ou JSON','nav','Edital e IA')+' '+btn('Recuperar do Drive','nav','Objetivos')+' '+btn('Usar modelo Receita Federal','chooseDefault')+'</div></section>'+drivePanel();
 }
-function render(){journeyCancel();const ts=topics(),rs=ranked(),first=rs[0],p=plan(),welcome=pristineDefault();$('#objective').textContent=welcome?'Configure seu objetivo':p.name;
+function render(){journeyCancel();const ts=topics(),p=plan(),welcome=pristineDefault();$('#objective').textContent=welcome?'Configure seu objetivo':p.name;
  const nav=$('nav');
  if(!nav.firstElementChild){
-  nav.innerHTML=['Painel','Hoje','Semana','PDF e resumo','Flashcards','Assuntos','Praticar','Edital e IA','Objetivos','Acompanhamento']
-   .map(v=>'<button type="button" data-act="nav" data-id="'+v+'">'+v+'</button>').join('');
+  const group=(label,names,style)=>'<div class="navGroup '+style+'" role="group" aria-label="'+label+'">'+names.map(v=>'<button type="button" data-act="nav" data-id="'+v+'">'+v+'</button>').join('')+'</div>';
+  nav.innerHTML=group('Estudo',['Painel','Hoje','Semana','PDF e resumo','Flashcards','Assuntos','Praticar'],'')+group('Configuração e acompanhamento',['Edital e IA','Objetivos','Acompanhamento'],'navSettings');
  }
- for(const button of nav.children){
+ for(const button of nav.querySelectorAll('button')){
   if(button.dataset.id===tab)button.setAttribute('aria-current','page');
   else button.removeAttribute('aria-current');
  }
@@ -4055,8 +4109,7 @@ function render(){journeyCancel();const ts=topics(),rs=ranked(),first=rs[0],p=pl
  let html='';
  if(welcome&&!['Objetivos','Edital e IA'].includes(tab)){html=welcomeScreen()}
  else if(tab==='Hoje'){
- const syllabus=syllabusTopics(),syllabusIds=new Set(syllabus.map(t=>t.id)),all=sums(state.logs.filter(l=>syllabusIds.has(l.id)&&l.fresh)),practiced=questionActivity(syllabus),covered=syllabus.filter(t=>practiced.has(t.id)).length;
- html=homeLead()+quickPractice()+'<div class="actions">'+btn('Ver meu desempenho','nav','Painel')+' '+tutorButton('topic','Pedir tutoria',first?.id||'')+'</div>'+deckHome()+quizLobby()+'<div class="grid"><section class="box"><h3>Desempenho em inéditas</h3><div class="value">'+(all.n?fmt(Math.round(100*all.ok/all.n))+'%':'Sem registros')+'</div><small>'+all.ok+' acertos em '+all.n+' questões</small></section><section class="box"><h3>Assuntos praticados</h3><div class="value">'+covered+' / '+syllabus.length+'</div><progress aria-label="Cobertura dos assuntos cadastrados" value="'+covered+'" max="'+(syllabus.length||1)+'"></progress></section></div><section class="box"><h2>Na sequência</h2>'+rs.slice(1,4).map(topicRow).join('')+'</section>'
+ html=homeLead();
  }else if(tab==='Assuntos'){
  const items=syllabusTopics(),practiced=questionActivity(items),studied=topicScope==='studied',journey=journeyGroups(p,items);
  const visible=t=>!studied||practiced.has(t.id)||stage(t.id,practiced)>0;
@@ -4088,12 +4141,14 @@ function render(){journeyCancel();const ts=topics(),rs=ranked(),first=rs[0],p=pl
  else if(tab==='Flashcards'){html=deckView()}
  else if(tab==='Edital e IA'){html=progressSummary()+editalScreen()}
  else if(tab==='Acompanhamento'){html=followScreen()}
- else{html='<h1>Objetivos de estudo</h1>'+drivePanel()+'<section class="box"><label>Plano atual<select id="plans">'+state.plans.map((p,i)=>'<option value="'+i+'" '+(state.active===i?'selected':'')+'>'+esc(p.name)+'</option>').join('')+'</select></label>'+btn('Novo objetivo','newPlan')+'</section><section class="box"><h2>Pesos do plano</h2><p>'+esc(p.ref)+'</p>'+btn('Revisar pesos','weights')+'</section>'+priorityPanel()+'<section class="box"><h2>Histórico portátil</h2><p>Aplicativo offline neste aparelho.</p><p>Armazenamento: '+esc(storageMode)+'. Exporte uma cópia para restaurar em outro aparelho.</p>'+btn('Exportar cópia','backup')+' '+btn('Restaurar cópia','restore')+'<input hidden type="file" accept=".json" id="file"></section>'}
+ else{html='<h1>Objetivos de estudo</h1>'+drivePanel()+'<section class="box"><label>Plano atual<select id="plans">'+state.plans.map((p,i)=>'<option value="'+i+'" '+(state.active===i?'selected':'')+'>'+esc(p.name)+'</option>').join('')+'</select></label>'+btn('Novo objetivo','newPlan')+'</section><section class="box"><h2>Pesos do plano</h2><p>'+esc(p.ref)+'</p>'+btn('Revisar pesos','weights')+'</section>'+priorityPanel()+displayPreferences()+'<section class="box"><h2>Histórico portátil</h2><p>Aplicativo offline neste aparelho.</p><p>Armazenamento: '+esc(storageMode)+'. Exporte uma cópia para restaurar em outro aparelho.</p>'+btn('Exportar cópia','backup')+' '+btn('Restaurar cópia','restore')+'<input hidden type="file" accept=".json" id="file"></section>'}
  if(tab==='Hoje'&&state.logs.some(l=>p.ids.includes(l.id))){
  const recent=state.logs.filter(l=>p.ids.includes(l.id)).slice(-5).reverse();
  html+='<details><summary>Últimas sessões</summary>'+recent.map(l=>'<div class="row">'+esc(state.topics.find(t=>t.id===l.id).name)+'<small>'+new Date(l.time).toLocaleDateString('pt-BR')+' · '+l.ok+'/'+l.n+' · '+(l.fresh?'Inéditas':'Revisão')+'</small></div>').join('')+btn('Ver assuntos estudados','studiedTopics')+'</details>'
  }
  if(tab!=='Hoje'&&state.plans.some(p=>p.timer))html=timerView()+html;
+ const receipt=document.querySelector('#sessionReceipt');
+ if(receipt&&!receipt.hidden){receipt.hidden=true;receipt.replaceChildren()}
  $('#screen').innerHTML=html;
  if(tab==='PDF e resumo')void renderStudyPdf();
 }
@@ -4161,6 +4216,11 @@ function weights(){
 }
 function backup(){const url=URL.createObjectURL(new Blob([JSON.stringify(state)],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download='meus-estudos.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),5000)}
 document.onclick=e=>{const b=e.target.closest('[data-act]');if(!b)return;const id=b.dataset.id;if(b.dataset.act.startsWith('follow')){void followAction(b.dataset.act,id);return}switch(b.dataset.act){
+ case 'weekSample':{
+  const samples=document.querySelector('#weekSamples');
+  if(samples){samples.open=true;const row=samples.querySelectorAll('p')[Number(id)];if(row){row.tabIndex=-1;row.focus()}}
+  return;
+ }
  case 'journeyClose':journeyCloseSubject(id);return;
  case 'studiedTopics':tab='Assuntos';topicScope='studied';break;
  case 'topicScope':topicScope=id;break;
