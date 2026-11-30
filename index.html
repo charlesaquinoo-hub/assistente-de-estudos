@@ -2754,10 +2754,10 @@ function topicField(){return '<label>Assunto<select name="topic">'+opts(topics()
 function needTopic(){if(topics().length)return true;alert('Adicione um assunto ao plano antes de criar material.');return false}
 function createQuestion(card=null){
  if(!needTopic())return;
- modal(card?'Criar quiz com este flashcard':'Criar pergunta',topicField()+'<label>Pergunta ou afirmação<textarea required name="prompt"></textarea></label>'+'<label>Formato<select name="format" id="quizFormat"><option value="multi">Múltipla escolha</option><option value="tf">Verdadeiro ou falso</option></select></label><div id="multiFields">'+'<label>Resposta correta<textarea required name="correct"></textarea></label>'+'<label>Alternativa incorreta<textarea required name="wrong"></textarea></label>'+['extra','extra2','extra3'].map((k,i)=>'<label>Alternativa incorreta '+(i+2)+' (opcional)<textarea name="'+k+'"></textarea></label>').join('')+'</div><label id="truthField" hidden>Gabarito<select name="truth"><option>Verdadeiro</option><option>Falso</option></select></label>'+input('why','Por que essa resposta está correta?'),f=>{
- const read=k=>String(f.get(k)||'').trim(),q=read('prompt'),why=read('why'),correct=read('truth');
- const answers=read('format')==='tf'?[correct,correct==='Verdadeiro'?'Falso':'Verdadeiro']:[read('correct'),read('wrong'),read('extra'),read('extra2'),read('extra3')].filter(Boolean);
- if(!q||!why||answers.length<2||new Set(answers.map(v=>v.toLocaleLowerCase())).size!==answers.length){alert('Preencha a pergunta, a explicação e respostas distintas.');return false}
+ modal(card?'Criar quiz com este flashcard':'Criar pergunta',topicField()+'<label>Pergunta ou afirmação<textarea required name="prompt"></textarea></label>'+'<label>Formato<select name="format" id="quizFormat"><option value="multi">Múltipla escolha</option><option value="tf">Verdadeiro ou falso</option></select></label><div id="multiFields">'+'<label>Resposta correta<textarea required name="correct"></textarea></label>'+'<label>Alternativa incorreta (opcional)<textarea name="wrong"></textarea></label>'+['extra','extra2','extra3'].map((k,i)=>'<label>Alternativa incorreta '+(i+2)+' (opcional)<textarea name="'+k+'"></textarea></label>').join('')+'</div><label id="truthField" hidden>Gabarito<select name="truth"><option>Verdadeiro</option><option>Falso</option></select></label>'+input('why','Por que essa resposta está correta?'),f=>{
+ const read=k=>String(f.get(k)||'').trim(),q=read('prompt'),why=read('why'),tf=read('format')==='tf',correct=read(tf?'truth':'correct');
+ const answers=tf?[correct,correct==='Verdadeiro'?'Falso':'Verdadeiro']:[correct,...['wrong','extra','extra2','extra3'].map(read).filter(Boolean)];
+ if(!q||!why||!correct||new Set(answers.map(v=>v.toLocaleLowerCase())).size!==answers.length){alert('Preencha a pergunta, a resposta correta e a explicação. Se incluir incorretas, use alternativas distintas.');return false}
  (state.myQuestions??=[]).push({id:crypto.randomUUID(),topic:read('topic'),q,answers,why});
  });
  if(card){const fields=$('#form').elements;fields.topic.value=card.id;fields.prompt.value=card.q;fields.correct.value=card.a;fields.why.value=card.why||''}
@@ -3430,7 +3430,7 @@ function manageAsset(key,remove){
  let fields='';
  if(row.type==='quiz'){
  const forms=row.base?item.forms:[{q:item.q,options:item.answers}];
- forms.forEach((f,i)=>{fields+=field('q'+i,i?'Pergunta de revanche':'Pergunta',f.q)+field('a'+i,'Resposta correta',f.options[0])+field('w'+i,'Alternativas incorretas · uma por linha',f.options.slice(1).join('\n'))})
+ forms.forEach((f,i)=>{fields+=field('q'+i,i?'Pergunta de revanche':'Pergunta',f.q)+field('a'+i,'Resposta correta',f.options[0])+field('w'+i,row.base?'Alternativas incorretas · uma por linha':'Alternativas incorretas · opcionais, uma por linha',f.options.slice(1).join('\n'),row.base||f.options.length===2&&f.options.every(v=>['Verdadeiro','Falso'].includes(v)))})
  }else if(row.type==='flash'){fields=field('q','Pergunta',item.q)+field('a','Resposta',item.a)}
  else fields=field('l','Termo ou grandeza',item.left)+field('r','Correspondência',item.right);
  fields+=field('why','Explicação',item.why,row.type!=='flash');
@@ -3441,7 +3441,7 @@ function manageAsset(key,remove){
  const q=get('q'+i),answers=[get('a'+i),...get('w'+i).split('\n').map(v=>v.trim()).filter(Boolean)];
  const original=row.base?item.forms[i].options:item.answers;const tf=original.length===2&&original.every(v=>['Verdadeiro','Falso'].includes(v));
  if(tf&&(answers.length!==2||!answers.every(v=>['Verdadeiro','Falso'].includes(v)))){alert('Verdadeiro ou falso deve ter exatamente essas duas respostas.');return false}
- if(!q||answers.some(a=>!a)||answers.length<2||answers.length>5||new Set(answers.map(a=>a.toLowerCase())).size!==answers.length){alert('Informe uma resposta correta e de uma a quatro alternativas diferentes.');return false}
+ if(!q||answers.some(a=>!a)||(row.base&&answers.length<2)||answers.length>5||new Set(answers.map(a=>a.toLowerCase())).size!==answers.length){alert(row.base?'Informe uma resposta correta e de uma a quatro alternativas diferentes.':'Informe a resposta correta e até quatro alternativas incorretas distintas.');return false}
  forms.push({q,options:answers})}
  if(row.base)updated.forms=forms;else Object.assign(updated,{q:forms[0].q,answers:forms[0].options})
  }else if(row.type==='flash')Object.assign(updated,{q:get('q'),a:get('a')});
@@ -3726,7 +3726,7 @@ function validate(x){
  }
  const text=v=>typeof v==='string'&&v.trim().length>0;
  const mine=x.myQuestions??[], pairs=x.myPairs??[];
- if(!Array.isArray(mine)||!mine.every(q=>q&&text(q.id)&&ids.has(q.topic)&&text(q.q)&&text(q.why)&&Array.isArray(q.answers)&&q.answers.length>=2&&q.answers.length<=5&&q.answers.every(text))||new Set(mine.map(q=>q.id)).size!==mine.length)throw Error();
+ if(!Array.isArray(mine)||!mine.every(q=>q&&text(q.id)&&ids.has(q.topic)&&text(q.q)&&text(q.why)&&Array.isArray(q.answers)&&q.answers.length>=1&&q.answers.length<=5&&q.answers.every(text))||new Set(mine.map(q=>q.id)).size!==mine.length)throw Error();
  if(!Array.isArray(pairs)||!pairs.every(q=>q&&ids.has(q.topic)&&['conceitos','formulas'].includes(q.mode)&&[q.left,q.right,q.why].every(text)))throw Error();
  const questionIds=new Set(mine.map(q=>q.id));
  for(const p of x.plans){if(p.quizHistory!==undefined&&(!Array.isArray(p.quizHistory)||!p.quizHistory.every(r=>r&&Array.isArray(r.ids)&&Array.isArray(r.missed)&&r.ids.every(i=>(Number.isInteger(i)&&challenges[i]||questionIds.has(i)))&&r.missed.every(i=>r.ids.includes(i))&&[0,1].includes(r.form)&&r.total===r.ids.length&&r.ok===r.total-r.missed.length)))throw Error()}
