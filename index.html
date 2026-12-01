@@ -281,6 +281,7 @@ main > nav button:focus-visible, #screen .focusHero button:focus-visible {
 .welcomeModel,.advancedSettings,#screen .studyReason{background:transparent;border:0;border-top:1px solid var(--edge);border-radius:0;padding:14px 0 0;margin:20px 0 0}
 .advancedSettings summary,.welcomeModel summary,#screen .studyReason summary{font-size:.9375rem;color:var(--soft);min-height:32px}.advancedSettings p,.welcomeModel p,#screen .studyReason p{margin-top:10px}
 .settingsPlan label{margin-top:0}.driveSettings>p{max-width:48em}.driveSettings .actions,.storageSummary .actions{gap:10px}.driveSettings input{overflow-wrap:anywhere}
+.driveSettings button:disabled,.storageSummary button:disabled{opacity:.5;cursor:not-allowed}
 .studySequence{margin-bottom:14px}.studySequence strong{font-size:1rem;font-weight:650}.studySequence small{margin-top:3px}
 @media(max-width:620px){.welcomeStart .actions>button{flex:1 1 100%;min-height:44px}.welcomeReturn>button,.driveSettings button,.storageSummary button{min-height:44px}.dashWelcome{gap:10px}.dashWelcome button{width:100%;min-height:44px}.dashStrip>.metric-rhythm{display:block}.dashStrip>.metric-rhythm strong{display:block;margin:3px 0}.advancedSettings summary,.welcomeModel summary{min-height:44px}}
 </style><style id="study-navigation-style">
@@ -3855,7 +3856,9 @@ document.addEventListener('change',e=>{
 const driveScope='https://www.googleapis.com/auth/drive.appdata';
 const driveAPI='https://www.googleapis.com/drive/v3/files';
 const driveName='estudos-revisao-v1';
+const drivePauseKey='estudos-drive-sync-paused-v1';
 let driveToken='',driveBusy=false,driveClock,driveMessage='',driveSDK,driveEdit=0;
+let driveSyncPaused=false,driveConflict=false;
 const driveCache=new Map();
 const equalStudy=(a,b)=>a===b||JSON.stringify(a)===JSON.stringify(b);
 function driveMerge(base,left,right,path='estudos'){
@@ -3961,7 +3964,64 @@ function updateReceiptDrive(){
  const el=document.querySelector('#sessionDrive');
  if(el)el.textContent=driveToken&&driveMessage?' · Drive: '+driveMessage:'';
 }
-function driveStatus(s){driveMessage=s;updateReceiptDrive();const label=document.querySelector('#driveStatus');if(label)label.textContent=s;updateDeckDrive()}
+function driveStatus(s){driveMessage=s;updateReceiptDrive();const label=document.querySelector('#driveStatus');if(label)label.textContent=s;updateDeckDrive();updateDriveRecovery()}
+function driveRecoveryBlocked(){
+ // A missing/unreadable pause must never silently authorize an upload.
+ try{if(localStorage.getItem(drivePauseKey)!==null)driveSyncPaused=true}catch{driveSyncPaused=true}
+ return driveSyncPaused||driveConflict;
+}
+function drivePauseSync(value){
+ clearTimeout(driveClock);
+ try{
+  if(value){localStorage.setItem(drivePauseKey,'1');if(localStorage.getItem(drivePauseKey)!=='1')throw Error()}
+  else{localStorage.removeItem(drivePauseKey);if(localStorage.getItem(drivePauseKey)!==null)throw Error()}
+  driveSyncPaused=!!value;
+ }catch{
+  driveSyncPaused=true;
+  try{localStorage.setItem(drivePauseKey,'1')}catch{}
+  throw Error(value?'Não foi possível guardar a pausa da sincronização neste navegador. Nenhum histórico foi substituído.':'Não foi possível confirmar a liberação da sincronização. Ela continua pausada; confira novamente.');
+ }
+}
+function driveConflictMessage(error){
+ const message=typeof error==='string'?error:String(error?.message||'');
+ if(!/^(Alterações incompatíveis em estudos(?:\.|$)|Conflito em estudos(?:\.|$)|Objetivos de mesmo nome criados em aparelhos diferentes\.|Importações simultâneas do mesmo cartão\.)/.test(message))return '';
+ return /\.plans(?:\[|\.|\b)|^Objetivos de mesmo nome/.test(message)?'Os objetivos deste aparelho e do Drive têm diferenças que precisam de conferência. As versões existentes foram mantidas.':'Há alterações de estudo que não puderam ser combinadas automaticamente. As versões existentes foram mantidas.';
+}
+function updateDriveRecovery(){
+ const paused=driveRecoveryBlocked(),timer=state.plans.some(p=>p.timer);
+ const panel=document.querySelector('#driveRecovery'),help=document.querySelector('#driveRecoveryHelp'),button=document.querySelector('[data-act="driveRecover"]');
+ if(panel)panel.hidden=!paused;
+ if(help)help.textContent=storageBlocked?'A gravação local precisa ser resolvida antes de conferir o Drive. Exporte a cópia deste aparelho.':timer?'Pare e salve a sessão em andamento antes de conferir os históricos.':!driveToken?'A sincronização está pausada. Conecte à mesma conta do Drive para conferir os históricos; a conexão não envia esta cópia automaticamente.':'A sincronização está pausada. Você pode continuar estudando neste aparelho. Confira os históricos antes de usar esta cópia como referência no Drive.';
+ if(button)button.disabled=!driveToken||driveBusy||followBusy||storageBlocked||timer;
+ const sync=document.querySelector('[data-act="driveSync"]'),off=document.querySelector('[data-act="driveOff"]'),connect=document.querySelector('[data-act="driveConnect"]'),restore=document.querySelector('[data-act="restore"]');
+ if(sync)sync.disabled=paused||driveBusy||storageBlocked;
+ if(off)off.disabled=driveBusy||followBusy;
+ if(connect)connect.disabled=driveBusy||storageBlocked;
+ if(restore)restore.disabled=driveBusy||storageBlocked||timer;
+}
+async function restoreStudyBackup(imported){
+ const next=validate(imported);
+ if(storageBlocked)throw Error('A gravação local está bloqueada. Exporte a cópia atual antes de restaurar.');
+ if(driveBusy||followBusy)throw Error('Aguarde a operação do Drive terminar antes de restaurar.');
+ if(state.plans.some(p=>p.timer))throw Error('Pare e salve a sessão em andamento antes de restaurar uma cópia.');
+ const edit=driveEdit,previous=state;
+ drivePauseSync(true);
+ driveBusy=true;followReady='';driveConflict=false;
+ driveStatus('Restaurando a cópia neste aparelho. A sincronização está pausada…');
+ try{
+  await studyQueue;
+  if(storageBlocked)throw Error('A gravação local está bloqueada. O histórico atual foi mantido.');
+  if(edit!==driveEdit||previous!==state||state.plans.some(p=>p.timer))throw Error('Seu estudo mudou enquanto a gravação terminava. O histórico atual foi mantido; confira a cópia antes de restaurar novamente.');
+  state=next;
+  await persist();
+  driveStatus('Cópia restaurada neste aparelho. A sincronização continuará pausada até você conferir os históricos.');
+  return true;
+ }finally{driveBusy=false;updateDriveRecovery()}
+}
+function driveRecoverySummary(snapshot){
+ const plans=Array.isArray(snapshot?.plans)?snapshot.plans:[];
+ return {plans:plans.length,cards:snapshot?.cards?.length||0,logs:snapshot?.logs?.length||0,focus:plans.reduce((n,p)=>n+(p.focusHistory?.length||0),0),quizzes:plans.reduce((n,p)=>n+(p.quizHistory?.length||0),0),reviewDays:snapshot?.reviewDays?.length||0};
+}
 // Keep an open form/menu intact, then show any history received meanwhile.
 let driveViewPending=false;
 function refreshDriveView(){driveViewPending=!!document.querySelector('dialog[open]');if(!driveViewPending)render()}
@@ -3969,7 +4029,7 @@ function flushDriveView(event){if(driveViewPending&&event.target?.tagName==='DIA
 document.addEventListener('close',flushDriveView,true);
 
 function drivePanel(){
- return '<section class="box driveSettings" id="drivePanel"><h2>Seus estudos em outros aparelhos</h2><p>Conecte ao Google Drive para sincronizar seu histórico e seu acervo. Use a mesma conta e configuração nos seus aparelhos.</p><p id="driveStatus" role="status">'+esc(driveMessage||'Desconectado')+'</p><div class="actions">'+(driveToken?btn('Sincronizar agora','driveSync','',true)+btn('Desconectar','driveOff'):btn('Conectar ao Drive','driveConnect','',true))+'</div><details class="advancedSettings"><summary>Configuração avançada da conexão</summary><p class="sub">Necessária na primeira conexão deste navegador. Se já usa o aplicativo em outro aparelho, utilize o mesmo ID público da configuração de lá.</p><label>ID público OAuth do Estudos<input id="driveClient" value="'+esc(smallGet('estudos-oauth')||'')+'" placeholder="….apps.googleusercontent.com" autocomplete="off" spellcheck="false"></label></details></section>';
+ return '<section class="box driveSettings" id="drivePanel"><h2>Seus estudos em outros aparelhos</h2><p>Conecte ao Google Drive para sincronizar seu histórico e seu acervo. Use a mesma conta e configuração nos seus aparelhos.</p><p id="driveStatus" role="status">'+esc(driveMessage||(driveRecoveryBlocked()?'Sincronização pausada para conferir os históricos.':'Desconectado'))+'</p><div class="actions">'+(driveToken?btn('Sincronizar agora','driveSync','',true)+btn('Desconectar','driveOff'):btn('Conectar ao Drive','driveConnect','',true))+'</div><div id="driveRecovery" hidden><p class="sub" id="driveRecoveryHelp"></p><div class="actions">'+btn('Conferir e usar este aparelho','driveRecover','',true)+'</div></div><details class="advancedSettings"><summary>Configuração avançada da conexão</summary><p class="sub">Necessária na primeira conexão deste navegador. Se já usa o aplicativo em outro aparelho, utilize o mesmo ID público da configuração de lá.</p><label>ID público OAuth do Estudos<input id="driveClient" value="'+esc(smallGet('estudos-oauth')||'')+'" placeholder="….apps.googleusercontent.com" autocomplete="off" spellcheck="false"></label></details></section>';
 }
 function loadDriveSDK(){
  if(window.google?.accounts?.oauth2)return Promise.resolve();
@@ -3977,6 +4037,7 @@ function loadDriveSDK(){
  return driveSDK;
 }
 async function driveConnect(){
+ if(driveBusy||storageBlocked)return;
  try{
  const field=document.querySelector('#driveClient');
  if(!field){openDriveSettings();return}
@@ -4018,22 +4079,84 @@ async function readRevision(id,processor){
  cacheDriveRevision(id,data);
  return history;
 }
-async function writeRevision(data,previous,processor){
+async function writeRevision(data,previous,processor,allowPaused=false){
+ const connection=driveToken;
  const metadata={name:driveName,parents:['appDataFolder'],appProperties:{}};
  previous.forEach((id,i)=>metadata.appProperties[i?'q':'p']=id);
  const boundary='estudos_'+crypto.randomUUID();
  const zipped=await processor.run('encode',data);
+ if(connection!==driveToken)throw Error('A conexão mudou antes do envio. Nenhuma nova revisão foi enviada; confira novamente.');
+ if(storageBlocked)throw Error('Gravação local bloqueada. Nenhuma nova revisão foi enviada.');
+ if(!allowPaused&&driveRecoveryBlocked())throw Error('A sincronização está pausada. Confira os históricos antes de enviar alterações.');
  const body=new Blob(['--'+boundary+'\r\nContent-Type: application/json\r\n\r\n',JSON.stringify(metadata),'\r\n--'+boundary+'\r\nContent-Type: application/gzip\r\n\r\n',zipped,'\r\n--'+boundary+'--\r\n']);
  const response=await driveRequest('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id',{method:'POST',headers:{'Content-Type':'multipart/related; boundary='+boundary},body});
  const {id}=await response.json();
+ if(typeof id!=='string'||!id)throw Error('O Drive não confirmou a gravação da nova revisão. Confira novamente antes de continuar.');
  cacheDriveRevision(id,zipped);
  return id;
 }
 function ancestors(id,files){
  const found=new Set(),stack=[id];while(stack.length){const v=stack.pop();if(!v||found.has(v))continue;found.add(v);if(files.has(v))stack.push(...parents(files.get(v)))}return found;
 }
+async function driveRecoverLocal(){
+ if(driveBusy||followBusy||storageBlocked)return false;
+ if(!driveToken){driveStatus('Conecte à mesma conta do Drive para conferir os históricos.');return false}
+ if(state.plans.some(p=>p.timer)){driveStatus('Pare e salve a sessão em andamento antes de conferir os históricos.');return false}
+ if(!driveRecoveryBlocked())return false;
+ let processor,sendPending=false;
+ const connection=driveToken;
+ try{
+  drivePauseSync(true);
+  driveBusy=true;followReady='';driveStatus('Conferindo os históricos deste aparelho e do Drive…');
+  if(!window.CompressionStream||!window.Worker)throw Error('Atualize o navegador para conferir o histórico do Drive.');
+  await studyQueue;
+  if(storageBlocked)throw Error('Gravação local bloqueada. Exporte a cópia deste aparelho.');
+  const files=await driveFiles(),before=heads(files);
+  if(driveBase&&!files.some(f=>f.id===driveBase))throw Error('O histórico vinculado não está nesta conta. Reconecte à conta Google original.');
+  if(files.length&&!before.length)throw Error('Não foi possível identificar a versão atual do Drive. As versões existentes foram mantidas.');
+  processor=openDriveWorker();
+  const describe=s=>s.plans+' objetivos · '+s.cards+' cartões\nRegistros de estudo: '+s.logs+' de questões · '+s.focus+' de tempo · '+s.quizzes+' de quizzes.';
+  const remote=[];
+  for(let i=0;i<before.length;i++)remote.push('Drive'+(before.length>1?' · versão '+(i+1):'')+':\n'+describe(driveRecoverySummary(await readRevision(before[i],processor))));
+  await studyQueue;
+  if(storageBlocked||connection!==driveToken)throw Error('A gravação ou a conexão mudou. Confira os históricos novamente.');
+  if(state.plans.some(p=>p.timer))throw Error('Pare e salve a sessão em andamento antes de conferir os históricos.');
+  const edit=driveEdit,snapshot=structuredClone(state);
+  const message='Neste aparelho:\n'+describe(driveRecoverySummary(snapshot))+'\n\n'+(remote.length?remote.join('\n\n'):'Drive: ainda não há histórico salvo nesta configuração.')+'\n\nUsar o histórico deste aparelho como referência no Drive?\nAs versões anteriores do Drive continuarão preservadas. Os dados que existam somente nelas não serão incorporados automaticamente. Outros aparelhos poderão receber este histórico ao sincronizar.\n\nConfirme apenas se esta é a cópia que deseja usar.';
+  if(!confirm(message)){driveStatus('Conferência cancelada. A sincronização continua pausada e nenhum histórico foi enviado.');return false}
+  await studyQueue;
+  const checked=heads(await driveFiles());
+  if(storageBlocked||connection!==driveToken||edit!==driveEdit||state.plans.some(p=>p.timer)||!equalStudy(checked,before))throw Error('O histórico mudou durante a conferência. Confira novamente; esta tentativa não enviou uma nova versão.');
+  driveStatus('Gravando uma nova revisão. As versões anteriores serão preservadas…');
+  // Each new revision has at most two parents; the chain retains every prior head.
+  let head=await writeRevision(snapshot,before.slice(0,2),processor,true);
+  for(const tip of before.slice(2)){
+   if(connection!==driveToken)throw Error('A conexão mudou durante o envio. Confira os históricos novamente.');
+   head=await writeRevision(snapshot,[head,tip],processor,true);
+  }
+  if(connection!==driveToken)throw Error('A conexão mudou durante o envio. Confira os históricos novamente.');
+  const uploaded=heads(await driveFiles());
+  if(uploaded.length!==1||uploaded[0]!==head)throw Error('Outro aparelho enviou alterações durante o envio. As versões foram preservadas; confira novamente.');
+  // Save the current state, including any study recorded while the approved snapshot uploaded.
+  await scheduleSave(state,head);
+  await studyQueue;
+  if(storageBlocked||connection!==driveToken||driveBase!==head)throw Error('Não foi possível confirmar a gravação local. A sincronização continua pausada.');
+  const finalHeads=heads(await driveFiles());
+  await studyQueue;
+  if(storageBlocked||connection!==driveToken||finalHeads.length!==1||finalHeads[0]!==head)throw Error('O histórico mudou durante a gravação. As versões foram preservadas; confira novamente.');
+  drivePauseSync(false);driveConflict=false;
+  sendPending=edit!==driveEdit;
+  driveStatus('Histórico deste aparelho confirmado no Drive. As versões anteriores foram preservadas.');
+  return true;
+ }catch(e){
+  try{drivePauseSync(true)}catch{}
+  driveStatus((navigator.onLine?'':'Sem internet. ')+(e.name==='TimeoutError'?'O Drive demorou para responder. Confira novamente.':e.message||'Não foi possível concluir a conferência.')+' A sincronização continua pausada.');
+  return false;
+ }finally{processor?.close();driveBusy=false;updateDriveRecovery();if(sendPending)queueDrive()}
+}
 async function driveSync(){
  if(!driveToken||driveBusy||storageBlocked)return;
+ if(driveRecoveryBlocked()){if(!driveMessage)driveStatus('Sincronização pausada. Confira os históricos antes de continuar.');else updateDriveRecovery();return}
  clearTimeout(driveClock);
  driveBusy=true;followReady='';driveStatus('Sincronizando…');
  let processor;
@@ -4073,6 +4196,7 @@ async function driveSync(){
   needsUpload=!reconciled.sameRemote;
  }
  if(storageBlocked)throw Error('Gravação local bloqueada');
+ if(driveRecoveryBlocked())throw Error('A sincronização está pausada. Confira os históricos antes de continuar.');
  const committedEdit=driveEdit;
  if(localChanged)state=current;
  if(localChanged||driveBase!==head)await scheduleSave(state,head);
@@ -4083,11 +4207,14 @@ async function driveSync(){
  driveStatus('Sincronizado às '+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}));
  followReady=driveToken;if(followCan()){followLastSnapshot=followMetrics();void followAuto(followLastSnapshot);}
  }catch(e){
-  const message=e.name==='TimeoutError'?'O Drive demorou para responder. Tente sincronizar novamente.':e.message||'Não foi possível sincronizar o histórico.';
+  const conflict=driveConflictMessage(e);
+  let message=e.name==='TimeoutError'?'O Drive demorou para responder. Tente sincronizar novamente.':e.message||'Não foi possível sincronizar o histórico.';
+  if(conflict){driveConflict=true;try{drivePauseSync(true)}catch{}message=conflict+' A sincronização está pausada. Use “Conferir e usar este aparelho” para revisar a cópia que deseja manter.'}
   driveStatus((navigator.onLine?'':'Sem internet. ')+message);
- }finally{processor?.close();driveBusy=false}
+ }finally{processor?.close();driveBusy=false;updateDriveRecovery()}
 }
-function queueDrive(){if(!driveToken)return;driveStatus('Alterações pendentes');clearTimeout(driveClock);driveClock=setTimeout(driveSync,4000)}
+function queueDrive(){clearTimeout(driveClock);if(!driveToken)return;if(driveRecoveryBlocked()){updateDriveRecovery();return}driveStatus('Alterações pendentes');driveClock=setTimeout(driveSync,4000)}
+window.addEventListener('storage',event=>{if(event.key===drivePauseKey&&event.newValue!==null){driveSyncPaused=true;clearTimeout(driveClock);followReady='';driveStatus('Sincronização pausada por outra aba. Confira o histórico deste aparelho antes de continuar.')}});
 window.addEventListener('online',driveSync);
 window.addEventListener('focus',()=>{if(!document.querySelector('dialog[open]'))driveSync()});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!document.querySelector('dialog[open]'))driveSync()});
@@ -4202,7 +4329,7 @@ function openDriveSettings(){
  panel?.querySelector('[data-act="driveConnect"],[data-act="driveSync"]')?.focus({preventScroll:true});
 }
 // Navigation state stays in memory and is independent of study records and synchronization.
-const studyNavPrimary=['Hoje','Flashcards','Praticar','Painel'];
+const studyNavPrimary=['Painel','Hoje','Flashcards','Praticar'];
 const studyNavSecondary=['Semana','Assuntos','PDF e resumo','Edital e IA','Objetivos','Acompanhamento'];
 const studyNavPositions=new WeakMap();
 function studyNavIcon(name){
@@ -4372,6 +4499,7 @@ function render(){
  const receipt=document.querySelector('#sessionReceipt');
  if(receipt&&!receipt.hidden){receipt.hidden=true;receipt.replaceChildren()}
  $('#screen').innerHTML=html;driveViewPending=false;
+ updateDriveRecovery();
  if(tab==='Assuntos')applyTopicSearch();
  if(tab==='PDF e resumo')void renderStudyPdf();
 }
@@ -4450,7 +4578,7 @@ document.onclick=e=>{const b=e.target.closest('[data-act]');if(!b)return;const i
  case 'topicSearchClear':{subjectView().query='';const field=$('#topicSearch');if(field)field.value='';applyTopicSearch();field?.focus({preventScroll:true});return}
  case 'practiceTab':practiceTab=id;break;case 'assetEdit':manageAsset(id,false);return;case 'assetDelete':manageAsset(id,true);return;case 'catalogPair':createPair();$('#form [name="mode"]').value=collectionKind;return;case 'period':period=id;break;case 'nav':navigateStudy(id);return;case 'navMore':openStudyMore();return;case 'navMoreClose':closeStudyMore();return;case 'study':study(id);return;case 'add':addTopic();return;case 'newPlan':newPlan();return;case 'chooseDefault':state.onboarded=true;tab='Painel';persist();return;case 'weights':weights();return;case 'priorityEdit':priorityEditor();return;case 'contestExport':exportContest();return;case 'incidenceEdit':incidenceEditor(id);return;
  case 'driveSetup':openDriveSettings();return;
- case 'driveSync':driveSync();return;case 'driveConnect':driveConnect();return;case 'driveOff':if(!driveBusy&&!followBusy){followReady='';followGranted=false;followView=null;driveToken='';driveCache.clear();clearTimeout(driveClock);driveStatus('Desconectado');render()}return;case 'backup':backup();return;case 'restore':$('#file').click();return;
+ case 'driveSync':driveSync();return;case 'driveRecover':void driveRecoverLocal();return;case 'driveConnect':driveConnect();return;case 'driveOff':if(!driveBusy&&!followBusy){followReady='';followGranted=false;followView=null;driveToken='';driveCache.clear();clearTimeout(driveClock);driveStatus('Desconectado');render()}return;case 'backup':backup();return;case 'restore':$('#file').click();return;
  case 'quickQuiz':tab='Praticar';playQuiz('');render();return;case 'play':playQuiz(id);return;
  case 'revenge':playQuiz('',true);return;
  case 'quizPick':quizPick(id);return;
@@ -4473,7 +4601,15 @@ document.onclick=e=>{const b=e.target.closest('[data-act]');if(!b)return;const i
  case 'flip':toggleFace();return;
  case 'deckKeep':case 'deckSkip':case 'deckAgain':case 'deckDoubt':case 'deckGood':case 'deckEasy':gradeCard(b.dataset.act);return;
  }render()};
-document.onchange=async e=>{if(e.target.id==='plans'){state.active=+e.target.value;persist()}if(e.target.id==='file'&&e.target.files[0]){try{const imported=validate(JSON.parse(await e.target.files[0].text()));if(confirm('Substituir o histórico deste navegador pela cópia selecionada?')){state=imported;persist()}}catch{alert('Cópia inválida. O histórico foi preservado.')}}};
+document.onchange=async e=>{
+ if(e.target.id==='plans'){state.active=+e.target.value;persist()}
+ if(e.target.id==='file'&&e.target.files[0]){
+  let imported;
+  try{imported=validate(JSON.parse(await e.target.files[0].text()))}catch{alert('Cópia inválida. O histórico foi preservado.');return}
+  if(!confirm('Substituir o histórico deste navegador pela cópia selecionada? A sincronização ficará pausada até você conferir os históricos.'))return;
+  try{await restoreStudyBackup(imported)}catch(error){alert(error.message||'Não foi possível concluir a restauração. Exporte a cópia em memória antes de continuar.')}
+ }
+};
 // Acompanhamento v1: only aggregate indicators in a separate, private Drive file.
 const followScope='https://www.googleapis.com/auth/drive.file',followMarker='estudos-acompanhamento-v1';
 let followGranted=false,followReady='',followBusy=false,followInfo='',followView=null,followLastSnapshot=null;
