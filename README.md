@@ -74,3 +74,16 @@ Referência de recuperação anterior aos ajustes de interface de 30/11/2026: co
 Referência anterior à proteção de restauração e recuperação do Drive: commit `f633d947c27430ac054f41aaf02c87435f47443c`, preservado na branch `backup/sincronizacao-20261130-f633d94`.
 
 Antes de publicar uma atualização, mantenha um backup dos estudos. Para retornar o código, reverta o commit da atualização e publique novamente, usando uma nova versão de cache. O campo adicional de presenças não altera o banco local nem as estruturas de agendamento existentes. Restaurar um backup substitui os dados conforme o fluxo já existente e deve ser uma decisão separada do retorno do código.
+
+## Versão de testes de 01/12/2026
+
+A branch `ajustes/entrega-completa-20261201` reúne proteção de importação de concursos, reaproveitamento de estudos, leitura local/por IA de editais, incidências com vínculo explícito e cópias automáticas com retenção. Ela não substitui a publicação.
+
+Consulte [a entrega e seus limites de validação](docs/ENTREGA-20261201.md), [o mapa de impacto](docs/MAPA-IMPACTO-20261201.md), [o formato JSON e seu validador](docs/FORMATO-CONCURSO.md) e [a política de cópias automáticas](docs/COPIAS-AUTOMATICAS.md).
+
+```sh
+node --test tests/*.test.cjs
+node scripts/validar-concurso.cjs examples/concurso-modelo.json
+```
+
+O exemplo de concurso e os acervos usados nos testes são fictícios. Nenhum arquivo de estudos pessoais faz parte desta entrega.
