@@ -6,7 +6,7 @@ Este repositório é destinado apenas aos arquivos públicos do aplicativo. Dado
 
 Aplicativo publicado: https://charlesaquinoo-hub.github.io/assistente-de-estudos/
 
-A entrega de continuidade de 01/12/2026 foi publicada pelo [PR #6](https://github.com/charlesaquinoo-hub/assistente-de-estudos/pull/6), incorporado à `main` no commit [`4be6fd4`](https://github.com/charlesaquinoo-hub/assistente-de-estudos/commit/4be6fd416e3d5e93f0f15ccea564331004de8b16). A estabilização após a auditoria está na branch de revisão `ajustes/estabilizacao-auditoria-20261201`; seus ajustes e verificações não devem ser confundidos com essa publicação anterior.
+A entrega de continuidade de 01/12/2026 foi publicada pelo [PR #6](https://github.com/charlesaquinoo-hub/assistente-de-estudos/pull/6), incorporado à `main` no commit [`4be6fd4`](https://github.com/charlesaquinoo-hub/assistente-de-estudos/commit/4be6fd416e3d5e93f0f15ccea564331004de8b16). A estabilização posterior à auditoria está registrada no [PR #7](https://github.com/charlesaquinoo-hub/assistente-de-estudos/pull/7), desenvolvido na branch `ajustes/estabilizacao-auditoria-20261201`. O PR reúne as alterações, os resultados dos testes e o estado da integração.
 
 ## Constância nos estudos
 
@@ -67,7 +67,7 @@ node --test tests/*.test.cjs
 
 A suíte verifica conservação e validação de dias, migração de backups, agendamento FSRS, escopo dos objetivos, propriedade do cronômetro, conciliação no worker do Drive, isolamento da tutoria, contagens do acervo e busca de assuntos. Inclui o recebimento de alterações do Drive com uma janela aberta e a atualização após seu fechamento. A estabilização acrescenta contratos de conexão, gravação, exportação, evidências da IA, planejamento e acompanhamento. As operações externas são simuladas; os testes não usam contas nem dados pessoais.
 
-O workflow `.github/workflows/regressao.yml` da branch de estabilização reúne verificação da fonte, testes de contrato e um job de navegador com Playwright/Chromium e dados fictícios. A existência do workflow ou do script `scripts/browser-smoke.cjs` não atesta sua aprovação: confira o resultado do commit em revisão. Autenticação Google, conta Drive, cota Gemini e sincronização entre aparelhos reais exigem validação própria.
+O workflow `.github/workflows/regressao.yml` reúne verificação da fonte, testes de contrato e um job de navegador com Playwright/Chromium e dados fictícios. Confira as execuções associadas ao commit nos checks do PR #7 ou na página Actions do repositório. Autenticação Google, conta Drive, cota Gemini e sincronização entre aparelhos reais exigem validação própria.
 
 ## Atualização e retorno de versão
 
@@ -83,7 +83,7 @@ Antes de publicar uma atualização, mantenha um backup dos estudos. Para retorn
 
 A branch `ajustes/entrega-completa-20261201` originou a entrega publicada pelo PR #6. Ela reuniu proteção de importação de concursos, reaproveitamento de estudos, leitura local/por IA de editais, incidências com vínculo explícito e cópias automáticas com retenção. O registro dessa entrega permanece em [ENTREGA-20261201.md](docs/ENTREGA-20261201.md).
 
-A revisão atual parte da publicação `4be6fd4`. Seu mapa A01–A12 está em [ESTABILIZACAO-20261201.md](docs/ESTABILIZACAO-20261201.md), com as funções afetadas, decisões e limites de validação. Entre os ajustes estão a confirmação durável de substituições do histórico, a atualização da semana ao concluir assuntos e o uso do mesmo escopo de tempo no Painel e no acompanhamento.
+A estabilização parte da publicação `4be6fd4`, conservada na branch `backup/antes-estabilizacao-20261201-4be6fd4`. Seu mapa A01–A12 está em [ESTABILIZACAO-20261201.md](docs/ESTABILIZACAO-20261201.md), com as funções afetadas, decisões e limites de validação. Entre os ajustes estão a confirmação durável de substituições do histórico, a atualização da semana ao concluir assuntos e o uso do mesmo escopo de tempo no Painel e no acompanhamento.
 
 Na estabilização, **Horas da semana** considera todo o tempo válido do objetivo, incluindo prática complementar. A cobertura do edital continua separada. O PDF de acompanhamento identifica o objetivo do snapshot, e pausar atualizações conserva o link e permite gerenciar os acessos existentes pela conexão já autorizada ou pelo Drive. Reativar exige uma nova sincronização.
 

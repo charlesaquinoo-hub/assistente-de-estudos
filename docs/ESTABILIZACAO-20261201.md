@@ -4,7 +4,7 @@
 
 A entrega anterior foi publicada pelo [PR #6](https://github.com/charlesaquinoo-hub/assistente-de-estudos/pull/6) e incorporada à `main` no commit [`4be6fd416e3d5e93f0f15ccea564331004de8b16`](https://github.com/charlesaquinoo-hub/assistente-de-estudos/commit/4be6fd416e3d5e93f0f15ccea564331004de8b16), árvore `3af501535f13a9dff53765a4c88c2081c098d05e`.
 
-A estabilização parte dessa publicação e está registrada no [PR #7](https://github.com/charlesaquinoo-hub/assistente-de-estudos/pull/7), a partir da branch `ajustes/estabilizacao-auditoria-20261201`. Este documento descreve os contratos da rodada, as funções principais afetadas e o que a validação pode demonstrar. Não constitui confirmação de nova publicação nem de aprovação do job Chromium. O resultado final deve estar associado ao commit efetivamente submetido ao CI.
+A estabilização parte dessa publicação e está registrada no [PR #7](https://github.com/charlesaquinoo-hub/assistente-de-estudos/pull/7), a partir da branch `ajustes/estabilizacao-auditoria-20261201`. Este documento descreve os contratos da rodada, as funções principais afetadas e o que a validação pode demonstrar. O estado da integração e os resultados de CI estão nos checks do PR; cada execução identifica o commit testado.
 
 As alterações foram divididas entre dados/sincronização, importação/IA e estudo/interface. A integração confere os pontos de contato, principalmente a substituição durável do histórico na importação e na restauração. O [mapa de impacto da estabilização](MAPA-ESTABILIZACAO-20261201.md) registra essas dependências.
 
@@ -74,7 +74,13 @@ O botão da apostila foi renomeado para **Imprimir / salvar em PDF**, pois esse 
 | PDF de acompanhamento | Conteúdo e renderização de um PDF com indicadores sintéticos, objetivo curto e longo | Navegação visual completa do aplicativo ou atualização real do arquivo no Drive. |
 | Teste pessoal posterior | Conta, materiais e aparelhos escolhidos pelo usuário | Não foi realizado nem pode ser presumido a partir das fixtures. |
 
-As reproduções da auditoria viraram expectativas do comportamento correto, por exemplo a recomendação mudar depois de concluir um assunto e as horas complementares aparecerem nos indicadores. A contagem final dos testes e a aprovação do Chromium ficam a cargo do resultado do workflow do commit integrado. Esta nota não registra uma execução Chromium como aprovada.
+As reproduções da auditoria viraram expectativas do comportamento correto, por exemplo a recomendação mudar depois de concluir um assunto e as horas complementares aparecerem nos indicadores. A contagem dos testes e o resultado do Chromium devem ser conferidos no workflow associado ao commit integrado, disponível nos checks do PR #7.
+
+### Execução de referência
+
+A [execução 46651210976](https://github.com/charlesaquinoo-hub/assistente-de-estudos/actions/runs/46651210976), associada ao commit `e1a8ac974a73eb35728ac8e8b1ad5a271c820521`, aprovou **147 testes de contrato, sem falhas**, a análise da fonte e o JSON de exemplo. O Chromium `158.0.8127.18` aprovou **7 cenários**: inicialização/migração; busca, situação e revisão; importação com preservação do objetivo anterior; exportação/releitura; reabertura offline; conflito entre duas abas; navegação móvel sem transbordamento horizontal.
+
+Os acervos e as contas do protocolo de teste são fictícios. Nenhuma conta externa foi usada no navegador. Os resultados verificam esses fluxos e contratos; não atestam disponibilidade da API Gemini, permissões OAuth ou estado do acervo pessoal.
 
 Comandos da branch de revisão:
 
@@ -90,7 +96,7 @@ O job de navegador instala Playwright/Chromium separadamente para executar `scri
 
 Antes de promover a estabilização, conferir os pontos de contato no código integrado, especialmente `applyContestDraft` → `commitStudyReplacement`, executar o workflow no hash final e distinguir os resultados de contrato, navegador e serviços reais. O parser externo e o cache do service worker precisam permanecer versionados em conjunto com o HTML.
 
-A referência anterior é a publicação `4be6fd4`, não um backup do histórico pessoal. Retornar o código exige uma nova versão de cache para distribuir a reversão. Não exige apagar IndexedDB, excluir cartões ou restaurar estudos. Uma restauração de dados continua sendo uma operação separada, com seu próprio fluxo de proteção.
+A referência anterior é a publicação `4be6fd4`, preservada na branch `backup/antes-estabilizacao-20261201-4be6fd4`; ela guarda o código, sem incluir o histórico pessoal. Retornar o código exige uma nova versão de cache para distribuir a reversão. Não exige apagar IndexedDB, excluir cartões ou restaurar estudos. Uma restauração de dados continua sendo uma operação separada, com seu próprio fluxo de proteção.
 
 ## Referências
 
