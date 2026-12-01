@@ -1,0 +1,127 @@
+#!/usr/bin/env node
+'use strict';
+// Browser integration uses only disposable contexts and fictitious records.
+// Run with Playwright installed separately; no application dependency is added.
+const fs=require('node:fs'),path=require('node:path'),http=require('node:http');
+const assert=require('node:assert/strict');
+const {chromium}=require('playwright');
+const root=path.join(__dirname,'..');
+const allowed=new Set(['index.html','exam-programmatic-parser.js','sw.js','manifest.webmanifest','icon-192.png','icon-512.png']);
+const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.webmanifest':'application/manifest+json','.png':'image/png'};
+const server=http.createServer((req,res)=>{
+ const pathname=new URL(req.url,'http://localhost').pathname;
+ const name=pathname==='/'?'index.html':pathname.slice(1);
+ if(!allowed.has(name)){res.writeHead(404);res.end();return}
+ res.writeHead(200,{'Content-Type':types[path.extname(name)],'Cache-Control':'no-store'});
+ fs.createReadStream(path.join(root,name)).pipe(res);
+});
+const now=Date.now();
+const fixture={
+ topics:[
+  {id:'t1',name:'Interpretação de textos',subject:'Português',group:'Português',inc:30,source:'Amostra fictícia'},
+  {id:'t2',name:'Sintaxe',subject:'Português',group:'Português',inc:10,source:'Amostra fictícia'},
+  {id:'extra',name:'Prática complementar',subject:'Português',group:'Português',inc:null,source:'Material fictício'}
+ ],
+ plans:[{name:'Analista — objetivo fictício',own:true,ids:['t1','t2','extra'],localIds:['t1','t2'],weights:{Português:1},ref:'Dados fictícios de integração',practiceOnly:['extra'],capacity:{auto:false,minutes:[60,60,60,60,60,60,60],block:30}}],
+ active:0,onboarded:true,logs:[],notes:[],
+ cards:Array.from({length:4415},(_,i)=>({id:'t1',q:'Pergunta fictícia '+i,a:'Resposta fictícia '+i,due:i?now+20*86400000:0,step:0,...(i<4407?{ankiKey:JSON.stringify(['fixture-'+i,0]),ankiDeck:'Português',reason:'Anki'}:{reason:'pessoal'})}))
+};
+const checks=[];
+let browser;
+async function ready(page){await page.waitForFunction(()=>typeof state!=='undefined'&&storageMode==='IndexedDB'&&!storageBlocked&&!document.querySelector('main').inert)}
+async function saved(page){await page.evaluate(()=>studyQueue);await page.waitForFunction(()=>pendingWrites===0)}
+async function navigate(page,label,mobile=false){
+ if(mobile&&!['Painel','Hoje','Flashcards','Praticar'].includes(label)){
+  await page.locator('.studyMobileNav [data-act="navMore"]').click();
+  await page.locator('#studyMoreDialog [data-act="nav"]').filter({hasText:label}).click();
+ }else await page.locator((mobile?'.studyMobileNav':'main > nav')+' [data-act="nav"][data-id="'+label+'"]').click();
+}
+async function startContext(origin,viewport){
+ const context=await browser.newContext({viewport,acceptDownloads:true,timezoneId:'America/Sao_Paulo'});
+ await context.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
+ await context.addInitScript(seed=>{
+  if(!localStorage.getItem('study-qa-seeded')){
+   localStorage.setItem('assistente-estudos-v1',JSON.stringify(seed));
+   localStorage.setItem('study-qa-seeded','1');
+   localStorage.setItem('estudos-comemoracoes','0');
+  }
+ },fixture);
+ const errors=[];
+ const attach=page=>{page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept())};
+ context.on('page',attach);
+ const page=await context.newPage();await page.goto(origin);await ready(page);
+ return {context,page,errors};
+}
+async function run(){
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+ const origin='http://127.0.0.1:'+server.address().port;
+ browser=await chromium.launch({headless:true});
+ const desktop=await startContext(origin,{width:1365,height:900}),{page,context}=desktop;
+ assert.equal(await page.locator('h1').innerText(),'Painel de desempenho');
+ assert.equal(await page.evaluate(()=>state.cards.length),4415);
+ checks.push('boot real + migração de 4.415 cartões fictícios para IndexedDB');
+
+ await navigate(page,'Assuntos');await page.locator('#topicSearch').fill('interpretacao');
+ await page.locator('[data-stage="t1"]').selectOption('2');await saved(page);
+ assert.equal(await page.evaluate(()=>state.plans[0].stages.t1),2);
+ await navigate(page,'Flashcards');await page.locator('[data-act="flip"]').click();
+ await page.locator('[data-act="deckGood"]').click();await saved(page);
+ assert.ok(await page.evaluate(()=>state.cards[0].lastReview>0));
+ checks.push('busca sem acento, situação do assunto e revisão real de flashcard');
+ const beforeCards=await page.evaluate(()=>JSON.stringify(state.cards));
+
+ await navigate(page,'Edital e IA');
+ const preset={format:'assistente-concurso-v1',name:'Auditor — objetivo fictício',source:'Programa fictício de integração',groups:[{name:'Português',body:'Interpretação de textos\nSintaxe',weight:null}]};
+ await page.locator('#examPreset').setInputFiles({name:'auditor-ficticio.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(preset))});
+ await page.locator('[data-exam="apply"]').click();
+ await page.waitForFunction(()=>state.plans.length===2&&state.active===1&&!storageBlocked);await saved(page);
+ assert.equal(await page.evaluate(()=>state.plans[0].name),'Analista — objetivo fictício');
+ assert.equal(await page.evaluate(()=>JSON.stringify(state.cards)),beforeCards);
+ const copies=await page.evaluate(()=>listStudyCheckpoints());
+ assert.ok(copies.some(x=>x.reason==='antes-importacao'&&x.summary.cards===4415));
+ checks.push('importação pela interface preserva Analista, cartões/revisões e checkpoint');
+
+ await navigate(page,'Objetivos');
+ const pending=page.waitForEvent('download');await page.locator('[data-act="contestExport"]').click();
+ const download=await pending,stream=await download.createReadStream(),chunks=[];
+ for await(const chunk of stream)chunks.push(chunk);
+ const exported=JSON.parse(Buffer.concat(chunks).toString('utf8'));
+ assert.equal(exported.name,preset.name);
+ assert.equal(await page.evaluate(p=>validateContestPreset(p).format,exported),'assistente-concurso-v1');
+ await navigate(page,'Edital e IA');
+ await page.locator('#examPreset').setInputFiles({name:'ida-e-volta.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(exported))});
+ await page.waitForFunction(()=>editalDraft.groups.length===1&&!editalDraft.busy);
+ assert.equal(await page.evaluate(()=>state.plans.length),2);
+ checks.push('download e releitura do JSON exportado sem aplicar silenciosamente');
+
+ await page.evaluate(()=>navigator.serviceWorker.ready);
+ await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
+ await context.setOffline(true);await page.reload({waitUntil:'domcontentloaded'});await ready(page);
+ assert.equal(await page.evaluate(()=>state.cards.length),4415);
+ assert.equal(await page.evaluate(()=>state.plans.length),2);
+ assert.equal(await page.evaluate(()=>typeof parseProgrammaticSyllabus),'function');
+ await context.setOffline(false);
+ checks.push('reabertura offline com shell, parser versionado e histórico conservado');
+
+ const other=await context.newPage();await other.goto(origin);await ready(other);
+ for(const p of [page,other]){await navigate(p,'Assuntos');await p.locator('#topicSearch').fill('interpretacao')}
+ await page.locator('[data-stage="t1"]').selectOption('1');await saved(page);
+ await other.locator('[data-stage="t1"]').selectOption('0');
+ await other.waitForFunction(()=>storageBlocked);
+ const durable=await page.evaluate(()=>dbRead());
+ assert.equal(durable.state.plans[1].stages.t1,1);
+ checks.push('duas abas reais: revisão IndexedDB impede sobrescrita de estado antigo');
+ assert.deepEqual(desktop.errors,[]);
+ await context.close();
+
+ const mobile=await startContext(origin,{width:390,height:844});
+ const labels=await mobile.page.locator('.studyMobileNav button').evaluateAll(nodes=>nodes.map(n=>n.dataset.act==='navMore'?'Mais':n.dataset.id));
+ assert.deepEqual(labels,['Painel','Hoje','Flashcards','Praticar','Mais']);
+ await navigate(mobile.page,'Assuntos',true);await mobile.page.locator('#topicSearch').fill('sintaxe');
+ assert.ok(await mobile.page.locator('[data-stage="t2"]').isVisible());
+ assert.ok(await mobile.page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2));
+ assert.deepEqual(mobile.errors,[]);await mobile.context.close();
+ checks.push('viewport móvel: cinco destinos, menu Mais, busca e ausência de transbordamento horizontal');
+ console.log(JSON.stringify({passed:checks.length,checks,records:'sintéticos',externalAccounts:false,browser:browser.version()},null,2));
+}
+run().catch(error=>{console.error(error);process.exitCode=1}).finally(async()=>{await browser?.close();server.close()});

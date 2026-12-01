@@ -1,0 +1,55 @@
+name: Regressão do Assistente
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: regressao-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  contratos:
+    name: Fonte e contratos de dados
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Obter código
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Preparar Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Conferir JavaScript completo
+        run: node scripts/verificar-fonte.cjs
+      - name: Executar regressões sem contas externas
+        run: node --test tests/*.test.cjs
+      - name: Validar configuração de exemplo
+        run: node scripts/validar-concurso.cjs examples/concurso-modelo.json
+  navegador:
+    name: Navegador com dados fictícios
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Obter código
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Preparar Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Preparar navegador isolado para testes
+        run: |
+          npm install --prefix "$RUNNER_TEMP/study-browser" --no-save --package-lock=false --ignore-scripts playwright@1.65.0
+          "$RUNNER_TEMP/study-browser/node_modules/.bin/playwright" install --with-deps --only-shell chromium
+      - name: Verificar fluxos no Chromium
+        run: NODE_PATH="$RUNNER_TEMP/study-browser/node_modules" node scripts/browser-smoke.cjs
