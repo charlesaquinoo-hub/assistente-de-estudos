@@ -34,7 +34,7 @@ async function navigate(page,label,mobile=false){
  if(mobile&&!['Painel','Hoje','Flashcards','Praticar'].includes(label)){
   await page.locator('.studyMobileNav [data-act="navMore"]').click();
   await page.locator('#studyMoreDialog [data-act="nav"]').filter({hasText:label}).click();
- }else await page.locator((mobile?'.studyMobileNav':'main > nav')+' [data-act="nav"][data-id="'+label+'"]').click();
+ }else await page.locator((mobile?'.studyMobileNav':'.navGroup')+' [data-act="nav"][data-id="'+label+'"]').click();
 }
 async function startContext(origin,viewport){
  const context=await browser.newContext({viewport,acceptDownloads:true,timezoneId:'America/Sao_Paulo'});
@@ -43,7 +43,7 @@ async function startContext(origin,viewport){
   if(!localStorage.getItem('study-qa-seeded')){
    localStorage.setItem('assistente-estudos-v1',JSON.stringify(seed));
    localStorage.setItem('study-qa-seeded','1');
-   localStorage.setItem('estudos-comemoracoes','0');
+   localStorage.setItem('estudos-comemoracoes','off');
   }
  },fixture);
  const errors=[];
@@ -64,7 +64,7 @@ async function run(){
  await navigate(page,'Assuntos');await page.locator('#topicSearch').fill('interpretacao');
  await page.locator('[data-stage="t1"]').selectOption('2');await saved(page);
  assert.equal(await page.evaluate(()=>state.plans[0].stages.t1),2);
- await navigate(page,'Flashcards');await page.locator('[data-act="flip"]').click();
+ await navigate(page,'Flashcards');await page.locator('#turnCard .front [data-act="flip"]').click();
  await page.locator('[data-act="deckGood"]').click();await saved(page);
  assert.ok(await page.evaluate(()=>state.cards[0].lastReview>0));
  checks.push('busca sem acento, situação do assunto e revisão real de flashcard');

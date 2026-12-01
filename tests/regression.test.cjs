@@ -112,7 +112,7 @@ function createHarness(options = {}) {
     render() { calls.render++; },
     // Recovery controls have their own protocol harness; these fixtures are unpaused.
     updateDriveRecovery() {}, driveRecoveryBlocked: () => false, driveConflictMessage: () => '',
-    driveSyncPaused: false, driveConflict: false,
+    driveSyncPaused: false, driveConflict: false, driveLoginPending: false, studyReplacementBusy: false,
     alert(message) { calls.alerts.push(message); },
     confirm() { return true; },
     ...options.globals,
@@ -204,7 +204,7 @@ test('ritmo: JSON antigo migra apenas datas comprovadas, é idempotente e suport
   h.context.URL = { createObjectURL(value) { blob = value; return 'blob:fixture'; }, revokeObjectURL() {} };
   h.context.document = { createElement() { return { click() { clicked = true; } }; } };
   h.context.setTimeout = () => 0;
-  h.load('backup').run('backup()');
+  h.load('downloadStudyFile','downloadStudySnapshot','backup').run('backup()');
   assert.equal(clicked, true);
   h.context.imported = JSON.parse(await blob.text());
   assert.deepEqual(json(h.run('validate(imported)')), once);
@@ -407,7 +407,7 @@ test('tutor: cancelar ou trocar de plano descarta resposta tardia', async () => 
 });
 
 test('painel: tempo total é a soma exata por matéria do objetivo ativo, inclusive complemento', () => {
-  const h=createHarness().load('focusTimeBySubject');
+  const h=createHarness().load('focusTimeSummary','focusTimeBySubject');
   const p=h.context.state.plans[0];
   p.focusHistory=[{id:'tax',ms:5793436,ended:10},{id:'extra',ms:2899,ended:11},{id:'other',ms:900000,ended:11}];
   const items=[{id:'tax',subject:'Tributário'},{id:'extra',subject:'Previdenciário'},{id:'other',subject:'Outro'}];
@@ -511,7 +511,7 @@ test('Drive: histórico recebido com diálogo aberto aparece uma vez ao fechar o
       openDriveWorker:()=>({run:async()=>({merged:cloud,sameRemote:true,sameLocal:false}),close(){}}),
       scheduleSave:async()=>{},followCan:()=>false,updateReceiptDrive(){},queueDrive(){throw Error('Unexpected queued sync');},
     });
-    h.declare('driveViewPending').load('refreshDriveView','flushDriveView','updateDeckDrive','driveStatus','driveSync','render');
+    h.declare('driveViewPending').load('refreshDriveView','flushDriveView','updateDeckDrive','driveStatus','assertDriveConnection','driveSync','render');
     const registration=APP_SOURCE.match(/^document\.addEventListener\('close',flushDriveView,true\);$/m);
     assert.ok(registration,'O fechamento precisa ser observado em captura: close não borbulha.');
     h.run(registration[0]);assert.equal(closeCapture,true);
@@ -584,3 +584,149 @@ for (const scenario of [
     assert.equal(owner.focusHistory.at(-1).ms,scenario.minutes*60000);
   });
 }
+
+const PLANNING_FUNCTIONS = [
+  'priorityConfig','isPractice','studyItems','effectiveInc','priorityBands','isRevenueAnalyst',
+  'historicalQuestions','resolveExamWeights','examParts','matchExamPart','subjectCategory',
+  'cleanExamRules','examStudyRules','planningContext','topicPriority','adaptiveRank','stage',
+  'dayKey','dayPlus','localDay','scheduleConfig','makeWeek','weekly','syllabusTopics',
+  'journeyClosureKey','journeyGroups','journeySnapshot','journeyTransition','journeySaveStages',
+];
+const DASHBOARD_FUNCTIONS = [
+  'questionActivity','syllabusProgress','sums','focusTimeSummary','focusTimeBySubject','subjectsOnly',
+  'studyRhythm','studyRecordedToday','studyRhythmMessage','studyRhythmLabel','journeyFlames',
+  'clock','coveragePercent','followMetrics','dashboardOverview',
+];
+function studyPolishHarness() {
+  const h=createHarness({now:'2026-12-01T12:00:00Z',globals:{
+    journeyPersist(){},
+  }}).load(PLANNING_FUNCTIONS,DASHBOARD_FUNCTIONS);
+  h.context.state.logs=[];
+  h.context.state.topics.push({id:'tax2',name:'Extinção do crédito',subject:'Tributário',group:'Tributário',source:'Edital fictício',inc:10});
+  h.context.state.plans[0].ids.push('tax2');
+  return h;
+}
+
+test('semana: concluir um assunto recalcula a recomendação pendente no mesmo dia',()=>{
+  const h=studyPolishHarness();
+  assert.equal(h.run('weekly()[0].slots[0].id'),'tax');
+  h.run("journeySaveStages('tax',2)");
+  assert.equal(h.run('weekly()[0].slots[0].id'),'tax2');
+  assert.equal(h.context.state.plans[0].stages.tax,2);
+});
+
+test('semana: recalcular após conclusão preserva blocos feitos, cronômetro e acervo',()=>{
+  const h=studyPolishHarness(),p=h.context.state.plans[0];
+  h.context.state.cards=[{id:'tax',q:'Pergunta pessoal',a:'Resposta',due:1234,step:2,fsrs:{s:5,d:4}}];
+  const cards=json(h.context.state.cards),logs=json(h.context.state.logs);
+  const day=h.run('weekly()[0]'),done=day.slots[0],active=day.slots[1];
+  done.done=true;
+  const timer=p.timer={id:active.id,date:day.date,ms:60000,since:Date.parse('2026-12-01T11:59:00Z')};
+  h.run("journeySaveStages('tax',2)");
+  const updated=h.run('weekly()[0]');
+  assert.strictEqual(updated.slots[0],done);
+  assert.equal(updated.slots[0].done,true);
+  assert.strictEqual(updated.slots[1],active);
+  assert.strictEqual(p.timer,timer);
+  assert.ok(updated.slots.slice(2).every(s=>s.id==='tax2'));
+  assert.deepEqual(json(h.context.state.cards),cards);
+  assert.deepEqual(json(h.context.state.logs),logs);
+});
+
+test('tempo: Painel e acompanhamento incluem complemento e excluem outro objetivo, futuro e sessões inválidas',()=>{
+  const h=studyPolishHarness(),p=h.context.state.plans[0],now=Date.parse('2026-12-01T12:00:00Z');
+  p.focusHistory=[
+    {id:'tax',ms:20*60000,ended:now-3600000},
+    {id:'extra',ms:15*60000,ended:now-1800000},
+    {id:'tax',ms:30*60000,ended:Date.parse('2026-11-22T10:00:00Z')},
+    {id:'other',ms:999*60000,ended:now-1000},
+    {id:'tax',ms:7*60000,ended:now+3600000},
+    {id:'tax',ms:NaN,ended:now-1000},
+    {id:'tax',ms:-60000,ended:now-1000},
+    {id:'tax',ms:60000,ended:Infinity},
+  ];
+  const html=h.run('dashboardOverview()'),metrics=h.run('followMetrics()');
+  assert.match(html,/dashWeekValue[^>]*>00:35:00/);
+  assert.match(html,/Tempo total<\/span><strong>01:05:00/);
+  assert.equal(metrics.minutes,35);
+  assert.equal(metrics.todayMinutes,35);
+  assert.equal(metrics.total,2,'A cobertura continua limitada aos assuntos do programa.');
+  assert.equal(h.run('focusTimeBySubject(plan(),topics()).total'),65*60000);
+  assert.equal(h.run('focusTimeBySubject(plan(),topics()).rows.get("Tributário")'),65*60000);
+});
+
+test('acompanhamento: snapshot e PDF identificam o objetivo que gerou os indicadores',async()=>{
+  const h=studyPolishHarness().load('followPdf','followHM','followBR');
+  h.context.state.plans[0].name='Receita Federal — Auditor-Fiscal';
+  h.context.snapshot=h.run('followMetrics()');
+  assert.deepEqual(json(h.context.snapshot.objective),{name:'Receita Federal — Auditor-Fiscal',scope:'active-objective'});
+  h.context.state.plans[0].name='Outro objetivo depois da sincronização';
+  const pdf=await h.run('followPdf(snapshot)').text();
+  const decoded=pdf.replace(/\\([0-7]{3})/g,(_,oct)=>String.fromCharCode(parseInt(oct,8)));
+  assert.match(decoded,/Objetivo: Receita Federal - Auditor-Fiscal/);
+  assert.match(decoded,/Objetivo ativo na sincronização/);
+  assert.doesNotMatch(decoded,/Outro objetivo depois/);
+  assert.match(pdf,/^%PDF-1\.4/);
+});
+
+function followManagementHarness(){
+  const settings=new Map([['estudos-acomp-optin','1']]),operations=[];
+  let readers=[{id:'reader-1',emailAddress:'fixture@example.invalid'}];
+  const file={id:'fixture-panel-id'};
+  const h=createHarness({globals:{
+    smallGet:key=>settings.get(key)||'',smallSet:(key,value)=>settings.set(key,value),
+    driveToken:'fixture-token',driveAPI:'https://www.googleapis.com/drive/v3/files',followReady:'fixture-token',followGranted:true,followBusy:false,driveBusy:false,storageBlocked:false,
+    followInfo:'',followView:{id:file.id,readers:[...readers]},followLastSnapshot:{fixture:true},
+    tab:'Acompanhamento',document:{querySelector:()=>null},followReadLinks:()=>[],
+    followFind:async()=>{operations.push('find');return file},
+    followReaders:async()=>{operations.push('readers');return [...readers]},
+    followWrite:async()=>{operations.push('write');throw Error('Unexpected publication')},
+    followRequest:async(url,opts)=>{operations.push({url,method:opts.method});assert.equal(opts.method,'DELETE');readers=[];return {}},
+  }}).declare('followEnabled').load('followCanManage','followCan','followStatus','followLink','followScreen','followAction','followAuto');
+  return {h,settings,operations};
+}
+
+test('acompanhamento: pausar preserva link e permite consultar/revogar sem publicar nem reativar',async()=>{
+  const {h,settings,operations}=followManagementHarness();
+  await h.run("followAction('followPause')");
+  assert.equal(settings.get('estudos-acomp-optin'),'0');
+  assert.equal(h.run('followCan()'),false);
+  assert.equal(h.context.followView.id,'fixture-panel-id');
+  const html=h.run('followScreen()');
+  assert.match(html,/https:\/\/drive.google.com\/file\/d\/fixture-panel-id\/view/);
+  assert.match(html,/data-act="followRevoke"/);
+  assert.doesNotMatch(html,/data-act="followInvite"/);
+  await h.run('followAuto(followLastSnapshot)');
+  assert.deepEqual(operations,[],'A pausa impede até a tentativa de publicação automática.');
+  await h.run("followAction('followRefresh')");
+  await h.run("followAction('followRevoke','reader-1')");
+  assert.equal(settings.get('estudos-acomp-optin'),'0');
+  assert.ok(!operations.includes('write'));
+  assert.deepEqual(operations.filter(x=>typeof x==='object'),[{url:'https://www.googleapis.com/drive/v3/files/fixture-panel-id/permissions/reader-1',method:'DELETE'}]);
+  assert.deepEqual(json(h.context.followView.readers),[]);
+  assert.equal(h.context.followInfo,'Acesso revogado.');
+  assert.equal(h.run('followCan()'),false);
+});
+
+test('acompanhamento: sem autorização adicional a pausa mantém link e orienta permissões do Drive',async()=>{
+  const {h,operations}=followManagementHarness();
+  await h.run("followAction('followPause')");
+  h.context.followGranted=false;
+  const html=h.run('followScreen()');
+  assert.match(html,/Abrir meu painel no Drive/);
+  assert.match(html,/permissões do painel no Drive/);
+  assert.doesNotMatch(html,/data-act="followRevoke"/);
+  await h.run("followAction('followRevoke','reader-1')");
+  assert.deepEqual(operations,[]);
+});
+
+test('acompanhamento: reativar exige nova sincronização antes de publicar o snapshot anterior',async()=>{
+  const {h,settings,operations}=followManagementHarness();
+  await h.run("followAction('followPause')");
+  await h.run("followAction('followEnable')");
+  assert.equal(settings.get('estudos-acomp-optin'),'1');
+  assert.equal(h.run('followCan()'),false);
+  await h.run('followAuto(followLastSnapshot)');
+  assert.deepEqual(operations,[]);
+  assert.match(h.context.followInfo,/sincronize o objetivo/);
+});

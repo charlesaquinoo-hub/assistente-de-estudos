@@ -55,9 +55,9 @@ function harness() {
   const run=source=>vm.runInContext(source,context,{timeout:2000});
   run(declaration('normal'));run(declaration('historical'));run(declaration('historicalGroups'));
   for (const name of [
-    'historicalReferenceEntries','historicalReferenceSource','historicalReferenceAllowed','historicalReferenceLink',
+    'historicalReferenceEntries','historicalReferenceSource','historicalReferenceSample','historicalReferenceAllowed','historicalReferenceLink',
     'applyHistoricalReference','removeHistoricalReference','historicalReferenceDialog','referenceRanking',
-    'effectiveInc','isPractice','studyItems','incidenceRankingGroups','viewPriorityRanking',
+    'effectiveInc','isPractice','studyItems','incidenceSample','incidenceRankingGroups','viewPriorityRanking','priorityConfig','priorityBands',
     'planningContext','resolveExamWeights','historicalQuestions','isRevenueAnalyst','examStudyRules','cleanExamRules',
     'examParts','matchExamPart','subjectCategory','studySubjectMatch','dayKey','localDay','dayPlus',
   ]) run(functionSource(name));
@@ -189,4 +189,29 @@ test('consulta do catálogo no Analista não oferece aplicação e escapa nomes 
   const rendered=h.run('viewPriorityRanking()');
   assert.doesNotMatch(rendered,/<img|<script>/);
   assert.match(rendered,/&lt;img/);assert.match(rendered,/&lt;script&gt;/);
+});
+
+test('intensivo e ranking separam percentuais de bancas e períodos diferentes',()=>{
+ const h=harness(),p=h.state.plans[0];p.priorityConfig={mode:'intensive',coverage:85};
+ p.incidence={a:{value:90,source:'FGV, 2022, amostra A',sampleGroup:'Administração Geral',scope:'materia'},b:{value:90,source:'Cebraspe, 2024, amostra B',sampleGroup:'Administração Geral',scope:'materia'}};
+ const bands=h.run('priorityBands(studyItems(),plan())'),groups=h.run('incidenceRankingGroups(studyItems(),plan())');
+ assert.equal(bands.get('a'),'main');assert.equal(bands.get('b'),'main');assert.equal(groups.length,2);
+ p.incidence.b.source=p.incidence.a.source;
+ assert.equal(h.run('priorityBands(studyItems(),plan()).get("b")'),'later');assert.equal(h.run('incidenceRankingGroups(studyItems(),plan()).length'),1);
+});
+test('identidade explícita reúne citações de páginas diferentes e respeita escopo e disciplina',()=>{
+ const h=harness(),p=h.state.plans[0];p.priorityConfig={mode:'intensive',coverage:85};
+ p.incidence={a:{value:90,source:'Amostra FGV, p. 10',sampleId:'fgv-2022',sampleGroup:'Administração Geral',scope:'materia'},b:{value:90,source:'Amostra FGV, p. 11',sampleId:'fgv-2022',sampleGroup:'Administração Geral',scope:'materia'}};
+ assert.equal(h.run('priorityBands(studyItems(),plan()).get("b")'),'later');assert.equal(h.run('incidenceRankingGroups(studyItems(),plan()).length'),1);
+ p.incidence.b.scope='bloco';assert.equal(h.run('priorityBands(studyItems(),plan()).get("b")'),'main');assert.equal(h.run('incidenceRankingGroups(studyItems(),plan()).length'),2);
+ p.incidence.b.scope='materia';h.state.topics[1].group='Outra disciplina';
+ assert.equal(h.run('priorityBands(studyItems(),plan()).get("b")'),'main');assert.equal(h.run('incidenceRankingGroups(studyItems(),plan()).length'),2);
+});
+test('catálogo mantém identidade comum entre categorias/páginas, inclusive em registros antigos sem sampleId',()=>{
+ const h=harness(),p=h.state.plans[0];p.priorityConfig={mode:'intensive',coverage:30};
+ h.run('applyHistoricalReference(plan(),studyItems(),"0:0","a",true)');h.run('applyHistoricalReference(plan(),studyItems(),"0:1","b",true)');
+ assert.equal(typeof p.incidence.a.sampleId,'string');assert.equal(p.incidence.a.sampleId,p.incidence.b.sampleId);
+ assert.equal(h.run('incidenceRankingGroups(studyItems(),plan()).length'),1);
+ delete p.incidence.a.sampleId;delete p.incidence.b.sampleId;p.incidence.b.source=p.incidence.b.source.replace('p. 6','p. 7');
+ assert.equal(h.run('incidenceRankingGroups(studyItems(),plan()).length'),1);assert.equal(h.run('priorityBands(studyItems(),plan()).get("b")'),'later');
 });

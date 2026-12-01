@@ -2305,6 +2305,9 @@ function historicalReferenceEntries(catalog=rankingAFRFB){
 function historicalReferenceSource(row){
  return 'Ranking histórico de Auditor-Fiscal da Receita Federal · PDF incorporado, p. '+row.page+' · '+row.subject+' · Categoria: '+row.name;
 }
+function historicalReferenceSample(source){
+ return /^Ranking histórico de Auditor-Fiscal da Receita Federal · PDF incorporado, p\. \d+ · .+ · Categoria: .+$/.test(source||'')?'ranking-afrfb-incorporado-v1':'';
+}
 function historicalReferenceAllowed(p){
  const name=normal(p.name),label=normal(p.name+' '+p.ref);
  return !p.officialATRFB&&!/\banalista\b/.test(name)&&/\b(?:auditor fiscal|afrfb)\b/.test(name)&&/\b(?:receita federal|rfb|afrfb)\b/.test(label);
@@ -2323,7 +2326,8 @@ function applyHistoricalReference(p,items,key,topicId,confirmed){
  const linked=historicalReferenceLink(p,row);
  if(linked&&linked!==topicId)throw Error('Esta categoria já está vinculada a outro assunto. Remova o vínculo anterior para evitar contar o mesmo percentual duas vezes.');
  const previous=p.incidence?.[topicId];
- (p.incidence??={})[topicId]={value:row.value,source:historicalReferenceSource(row),sampleGroup:row.subject,scope:'materia',priority:[.5,1,2].includes(previous?.priority)?previous.priority:1,prerequisites:Array.isArray(previous?.prerequisites)?[...previous.prerequisites]:[]};
+ const source=historicalReferenceSource(row);
+ (p.incidence??={})[topicId]={value:row.value,source,sampleId:historicalReferenceSample(source),sampleGroup:row.subject,scope:'materia',priority:[.5,1,2].includes(previous?.priority)?previous.priority:1,prerequisites:Array.isArray(previous?.prerequisites)?[...previous.prerequisites]:[]};
  return row;
 }
 function removeHistoricalReference(p,key){
@@ -2331,6 +2335,7 @@ function removeHistoricalReference(p,key){
  if(!row)return false;
  const id=historicalReferenceLink(p,row);if(!id)return false;
  p.incidence[id]={...p.incidence[id],value:null,source:'',sampleGroup:'',scope:'materia'};
+ delete p.incidence[id].sampleId;
  return true;
 }
 function historicalReferenceDialog(key){
@@ -2370,10 +2375,10 @@ function examClues(pages){
 function editalScreen(){
  const d=editalDraft,p=plan();
  let html='<h1>Edital e IA</h1><section class="box"><small>Referência do plano ativo</small><h2>'+esc(p.name)+'</h2><p>'+esc(p.ref)+'</p>'+(p.edital?.examDay?'<h3>Dia da prova</h3><p style="white-space:pre-line">'+esc(p.edital.examDay)+'</p>':'')+'</section><section class="box"><h2>Importar edital</h2><p>Selecione o edital e, se necessário, os anexos com o conteúdo e os pesos.</p><label>Configuração portátil de concurso (.json)<input type="file" id="examPreset" accept=".json"></label><label>Edital em PDF ou TXT<input type="file" id="examFile" accept=".pdf,.txt"></label>';
- if(d.pages.length){html+='<label>Adicionar anexo<input type="file" id="examAnnex" accept=".pdf,.txt"></label><p>'+esc([...new Set(d.pages.map(x=>x.file))].join(' · '))+'</p><details><summary>Conferir texto extraído</summary>'+d.pages.map(x=>'<details><summary>'+esc(locationLabel(x))+'</summary><pre>'+esc(x.text)+'</pre></details>').join('')+'</details><label>Cargo ou área<input id="examRole" list="roles" value="'+esc(d.role)+'" placeholder="Nome do cargo no edital"></label><datalist id="roles">'+d.roles.map(x=>'<option value="'+esc(x)+'"></option>').join('')+'</datalist><div class="actions">'+examButton('local','Ler sem IA')+examButton('ai','Analisar com IA')+'<button type="button" data-exam="cancelAI"'+(d.controller?'':' hidden')+'>Cancelar análise</button></div>'}
+ if(d.pages.length){html+='<label>Adicionar anexo<input type="file" id="examAnnex" accept=".pdf,.txt"></label><p>'+esc([...new Set(d.pages.map(x=>x.file))].join(' · '))+'</p><details><summary>Conferir texto extraído</summary>'+d.pages.map(x=>'<details><summary>'+esc(locationLabel(x))+'</summary><pre>'+esc(x.text)+'</pre></details>').join('')+'</details><label>Cargo ou área<input id="examRole" list="roles" value="'+esc(d.role)+'" placeholder="Nome do cargo no edital"></label><datalist id="roles">'+d.roles.map(x=>'<option value="'+esc(x)+'"></option>').join('')+'</datalist><div class="actions">'+examButton('ai','Analisar com Gemini')+examButton('local','Ler sem IA')+'<button type="button" data-exam="cancelAI"'+(d.controller?'':' hidden')+'>Cancelar análise</button></div>'}
  html+='<p role="status" id="examMessage">'+esc(d.warning)+'</p></section>';
- if(d.groups.length){html+='<section class="box"><h2>Conferir antes de aplicar</h2>'+(!d.pages.length?'<label>Nome do objetivo e cargo<input id="examPresetName" value="'+esc(d.role)+'"></label>':'<p>Objetivo a importar: <strong>'+esc(d.role)+'</strong></p>')+'<p class="sub">'+esc(d.importSource||d.preset?.source||'')+'</p>'+ (d.total?'<p>Quadro de referência · '+fmt(d.total)+' questões</p>':'') +'<p>Revise as disciplinas, os assuntos do cargo e os pontos totais de cada bloco. Deixe o peso vazio quando o documento não o informar.</p><label>Dia da prova · confira e edite<textarea id="examDay">'+esc(d.examDay||'')+'</textarea></label>'+(d.preset?.incidences?.length?'<details><summary>Incidências históricas da configuração · '+d.preset.incidences.length+' correspondências</summary><p>Referência histórica, não previsão da nova prova. O valor se refere à categoria da amostra, que pode cobrir apenas parte do item do edital.</p>'+d.preset.incidences.map(r=>'<div class="row"><strong>'+esc(r.group)+'</strong><p>'+esc(r.topic)+'</p><small>'+esc(r.value)+'% · '+esc(r.source)+'</small></div>').join('')+'</details>':'')+d.groups.map((g,i)=>'<details open><summary>'+esc(g.name||'Nova disciplina')+'</summary><label>Disciplina ou bloco<input data-i="'+i+'" data-field="name" value="'+esc(g.name)+'"></label><label>Pontos totais do bloco<input type="number" min="0" step="any" data-i="'+i+'" data-field="weight" value="'+esc(g.weight??'')+'"></label><label>Quantidade de questões<input type="number" min="1" step="1" data-i="'+i+'" data-field="questions" value="'+esc(g.questions??'')+'"></label><small>'+esc(g.note||'Confira o quadro da prova no documento.')+'</small><label>Assuntos · um por linha<textarea data-i="'+i+'" data-field="body">'+esc(g.body)+'</textarea></label>'+examButton('remove-'+i,'Retirar disciplina')+'</details>').join('')+examButton('add','Adicionar disciplina')+'<label><input type="checkbox" id="keepInc"> Reutilizar incidências do objetivo atual para assuntos idênticos (confirme se a fonte e a banca se aplicam)</label><label><input type="checkbox" id="keepPractice" checked> Reaproveitar acervo e estudos das disciplinas em comum</label><p class="sub">Criar objetivo mantém o atual. Assuntos idênticos podem reaproveitar progresso e tempo já registrado; outros materiais ficam em prática complementar e não contam como edital concluído. As revisões dos cartões compartilhados continuam únicas.</p><div class="actions">'+examButton('apply','Criar objetivo')+(!pristineDefault()?' '+examButton('update','Atualizar objetivo atual'):'')+'</div></section>'}
- return html+'<section class="box"><h2>Chave da IA · Gemini</h2><p>A chave pode ser salva neste navegador. Não é sincronizada com o Drive nem incluída no backup. Evite salvar em aparelhos compartilhados. O texto do edital é enviado ao Google somente ao analisar com Gemini. A faixa gratuita depende do modelo e da cota da sua conta; confira no <a href="https://aistudio.google.com/rate-limit" target="_blank" rel="noopener noreferrer">Google AI Studio</a>. PDFs digitalizados precisam de OCR para esta leitura por texto.</p><label>Chave da API<input type="password" id="aiKey" autocomplete="off" placeholder="'+(geminiSaved?'Chave salva neste aparelho':geminiKey?'Chave em uso nesta sessão':'Cole sua chave aqui')+'"></label><label>Modelo Gemini<input id="aiModel" value="'+esc(modelName)+'"></label><div class="actions">'+examButton('saveKey','Salvar neste aparelho')+examButton('test','Testar conexão')+examButton('forget','Esquecer chave')+'</div><p role="status" id="aiStatus">'+esc(aiStatus)+'</p></section>'
+ if(d.groups.length){html+='<section class="box"><h2>Conferir antes de aplicar</h2>'+(!d.pages.length?'<label>Nome do objetivo e cargo<input id="examPresetName" value="'+esc(d.role)+'"></label>':'<p>Objetivo a importar: <strong>'+esc(d.role)+'</strong></p>')+'<p class="sub">'+esc(d.importSource||d.preset?.source||'')+'</p>'+ (d.total?'<p>Quadro de referência · '+fmt(d.total)+' questões</p>':'') +'<p>Confira o conteúdo e as fontes. Medidas não confirmadas ficam vazias para revisão.</p><label>Dia da prova · confira e edite<textarea id="examDay">'+esc(d.examDay||'')+'</textarea></label>'+(d.preset?.incidences?.length?'<details><summary>Incidências históricas da configuração · '+d.preset.incidences.length+' correspondências</summary><p>Referência histórica, não previsão da nova prova. O valor se refere à categoria da amostra, que pode cobrir apenas parte do item do edital.</p>'+d.preset.incidences.map(r=>'<div class="row"><strong>'+esc(r.group)+'</strong><p>'+esc(r.topic)+'</p><small>'+esc(r.value)+'% · '+esc(r.source)+'</small></div>').join('')+'</details>':'')+d.groups.map((g,i)=>'<details open><summary>'+esc(g.name||'Nova disciplina')+'</summary><label>Disciplina ou bloco<input data-i="'+i+'" data-field="name" value="'+esc(g.name)+'"></label><label>Pontos totais do bloco<input type="number" min="0" step="any" data-i="'+i+'" data-field="weight" value="'+esc(g.weight??'')+'"></label><label>Quantidade de questões<input type="number" min="1" step="1" data-i="'+i+'" data-field="questions" value="'+esc(g.questions??'')+'"></label><small>'+esc(g.note||'Confira o quadro da prova no documento.')+'</small><label>Assuntos · um por linha<textarea data-i="'+i+'" data-field="body">'+esc(g.body)+'</textarea></label>'+examButton('remove-'+i,'Retirar disciplina')+'</details>').join('')+examButton('add','Adicionar disciplina')+'<label><input type="checkbox" id="keepInc"> Reutilizar incidências do objetivo atual para assuntos idênticos (confirme se a fonte e a banca se aplicam)</label><label><input type="checkbox" id="keepPractice" checked> Reaproveitar acervo e estudos das disciplinas em comum</label><p class="sub">Criar objetivo mantém o atual. Assuntos idênticos podem reaproveitar progresso e tempo já registrado; outros materiais ficam em prática complementar e não contam como edital concluído. As revisões dos cartões compartilhados continuam únicas.</p><div class="actions">'+examButton('apply','Criar objetivo')+(!pristineDefault()?' '+examButton('update','Atualizar objetivo atual'):'')+'</div></section>'}
+ return html+'<section class="box"><h2>Chave da IA · Gemini</h2><p>Ao analisar, o texto extraído do edital é enviado ao Gemini. PDFs digitalizados precisam de OCR.</p><details><summary>Chave, privacidade e cota</summary><p>A chave pode ser salva neste navegador. Não é sincronizada com o Drive nem incluída no backup. Evite salvar em aparelhos compartilhados. A faixa gratuita depende do modelo e da cota da sua conta; confira no <a href="https://aistudio.google.com/rate-limit" target="_blank" rel="noopener noreferrer">Google AI Studio</a>.</p></details><label>Chave da API<input type="password" id="aiKey" autocomplete="off" placeholder="'+(geminiSaved?'Chave salva neste aparelho':geminiKey?'Chave em uso nesta sessão':'Cole sua chave aqui')+'"></label><label>Modelo Gemini<input id="aiModel" value="'+esc(modelName)+'"></label><div class="actions">'+examButton('saveKey','Salvar neste aparelho')+examButton('test','Testar conexão')+examButton('forget','Esquecer chave')+'</div><p role="status" id="aiStatus">'+esc(aiStatus)+'</p></section>'
 }
 function locationLabel(p){return p.file+(p.page?' · p. '+p.page:' · texto')}
 let studyPdfPromise;
@@ -2399,7 +2404,7 @@ async function gemini(path,body,signal){
  const controller=new AbortController(),cancel=()=>controller.abort(),timeout=setTimeout(()=>controller.abort(new DOMException('Tempo esgotado','TimeoutError')),90000);
  if(signal?.aborted)cancel();else signal?.addEventListener('abort',cancel,{once:true});
  try{const r=await fetch(url,{method:body?'POST':'GET',headers:{'x-goog-api-key':geminiKey,...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined,signal:controller.signal});
- if(!r.ok)throw Error(({400:'Confira a chave, o documento e o modelo.',403:'A chave não tem acesso ao modelo.',404:'Modelo indisponível. Selecione um modelo ativo no Google AI Studio.',429:'Cota do Gemini atingida. As partes já conferidas foram guardadas nesta sessão; aguarde e clique em Analisar com IA para continuar.'})[r.status]||'Serviço Gemini indisponível ('+r.status+').');
+ if(!r.ok)throw Error(({400:'Confira a chave, o documento e o modelo.',403:'A chave não tem acesso ao modelo.',404:'Modelo indisponível. Selecione um modelo ativo no Google AI Studio.',429:'Cota do Gemini atingida. As partes já conferidas foram guardadas nesta sessão; aguarde e clique em Analisar com Gemini para continuar.'})[r.status]||'Serviço Gemini indisponível ('+r.status+').');
  return await r.json();
  }catch(error){if(signal?.aborted)throw new DOMException('Análise cancelada. Nenhum objetivo foi alterado.','AbortError');if(controller.signal.aborted)throw Error('O Gemini demorou para responder. Tente novamente; as partes concluídas foram guardadas nesta sessão.');throw error}
  finally{clearTimeout(timeout);signal?.removeEventListener('abort',cancel)}
@@ -2417,8 +2422,7 @@ const examPriorityRules=[
  'Use histórico identificado do mesmo cargo quando faltar o quadro atual. Sem dados confiáveis, deixe os campos vazios, sem inventar estimativas.'
 ].join('\n');
 function sameExamRole(a,b){
- const x=normal(a),y=normal(b);
- return !!x&&!!y&&(x===y||x.startsWith(y+' da receita federal')||y.startsWith(x+' da receita federal'));
+ return examRoleMatches(a,b);
 }
 function roleObjectiveReference(pages,role){
  const lines=pages.flatMap(page=>page.text.split('\n').map(raw=>({raw:raw.trim(),page}))).filter(x=>x.raw);
@@ -2438,43 +2442,52 @@ function roleObjectiveReference(pages,role){
      for(const x of moduleRows)rows.set(normal(x.name),x);
     break;
    }
-   moduleRows.push({name,questions:count,module,source:locationLabel(l.page)});
+   moduleRows.push({name,questions:count,module,source:locationLabel(l.page),evidence:{texto:l.raw,pagina:pages.indexOf(l.page)+1}});
   }
  }
  const raw=pages.map(p=>p.text).join(' ').replace(/\s+/g,' ');
  const rule=raw.match(/questões de múltipla escolha,?\s+valendo\s+(\d+(?:[.,]\d+)?)\s*(?:\([^)]*\)\s*)?pontos? cada questão/i);
- const uniform=rule&&(/para ambos os cargos/i.test(raw.slice(Math.max(0,rule.index-180),rule.index))||
-  pages.some(p=>p.text.includes(rule[0])&&normal(p.text).includes(normal(role))))?Number(rule[1].replace(',','.')):null;
+ const rulePage=rule?pages.findIndex(p=>examLiteral(p.text).includes(examLiteral(rule[0]))):-1;
+ const uniform=rulePage<0?null:examMeasureValue({valor:Number(rule[1].replace(',','.')),evidencia:{texto:rule[0],pagina:rulePage+1}},pages,{role,groups:[...rows.values()].map(r=>r.name),unit:'perQuestion'});
  const declared=raw.match(/para ambos os cargos,? a prova objetiva será composta por (\d+)/i);
  const sum=[...rows.values()].reduce((n,r)=>n+r.questions,0);
  return {rows,total:declared?Number(declared[1]):sum,uniform};
 }
-function citedNumber(record,pages,concept){
+function citedNumber(record,pages,concept,context){
  if(!record||typeof record.valor!=='number'||!Number.isFinite(record.valor)||record.valor<0)return null;
  const proof=citedLine(record.evidencia,pages);
  if(!proof||!concept.test(normal(record.evidencia.texto)))return null;
- const numbers=record.evidencia.texto.match(/\d+(?:[.,]\d+)?/g)||[];
- return numbers.some(x=>Number(x.replace(',','.'))===record.valor)?record.valor:null;
+ return examMeasureValue(record,pages,context);
 }
-function validatedExamRules(data,pages,rows){
+function validatedExamRules(data,pages,rows,role,issues=[]){
  const requirements=data.regras??{},groups=new Set(rows.map(r=>r.name));
  const match=names=>Array.isArray(names)?[...new Set(names.map(name=>[...groups].find(g=>normal(g)===normal(name))).filter(Boolean))]:[];
+ const measure=(record,concept,unit,label)=>{const value=citedNumber(record,pages,concept,{role,groups:[...groups],unit});if(record!=null&&value===null)issues.push('Medida não confirmada para o cargo: '+label+'. Confira a fonte e a unidade.');return value};
  const modules=(Array.isArray(requirements.modulos)?requirements.modulos:[]).flatMap(m=>{
-  const minimum=citedNumber(m?.minimo,pages,/acertos|aprovado|elimin|nota/),names=match(m?.disciplinas);
-  return minimum>0&&minimum<=100&&names.length?[{groups:names,minimum}]:[];
+  const minimum=measure(m?.minimo,/acertos|aprovado|elimin|nota|minim|percentual/,'percent','mínimo do módulo'),names=match(m?.disciplinas);
+  return minimum!==null&&minimum<=100&&names.length?[{groups:names,minimum}]:[];
  });
- const nonZero=!!citedLine(requirements.naoZerar,pages)&&/nota igual a 0|nota zero|zerar/.test(normal(requirements.naoZerar.texto));
- const d=requirements.discursiva,discGroups=match(d?.disciplinas),points=citedNumber(d?.pontos,pages,/discursiv|dissertativ/);
- const minimum=citedNumber(d?.minimo,pages,/discursiv|dissertativ/);
- const discursive=points>0&&discGroups.length?{points,groups:discGroups,minimum:minimum>0&&minimum<=100?minimum:null}:null;
+ const nonZero=!!citedLine(requirements.naoZerar,pages)&&examEvidenceScope(requirements.naoZerar,pages,role,[...groups])&&/nota igual a 0|nota zero|zerar/.test(normal(requirements.naoZerar.texto));
+ if(requirements.naoZerar&&!nonZero)issues.push('Regra de não zerar não confirmada para o cargo. Confira a fonte.');
+ const d=requirements.discursiva,discGroups=match(d?.disciplinas),points=measure(d?.pontos,/discursiv|dissertativ/,'points','pontos da discursiva');
+ const minimum=measure(d?.minimo,/discursiv|dissertativ/,'percent','mínimo da discursiva');
+ const discursive=points>0&&discGroups.length?{points,groups:discGroups,minimum:minimum!==null&&minimum<=100?minimum:null}:null;
  return {nonZero,modules,discursive};
 }
 function validateAI(data,pages,role){
  if(!Array.isArray(data.disciplinas)||!citedLine(data.cargo,pages)||!sameExamRole(data.cargo.texto,role))throw Error('O cargo da resposta precisa corresponder ao cargo selecionado e ter fonte no edital.');
  const reference=roleObjectiveReference(pages,role);
- const reportedTotal=citedNumber(data.totalQuestoes,pages,/questoes|total/),reportedPoints=citedNumber(data.totalPontos,pages,/pontos|total/);
- const weightsByQuestion=citedNumber(data.valorPorQuestao,pages,/cada questao|por questao/);
  const rows=[],seen=new Set(),issues=[...(data.issues||[])];
+ const groups=data.disciplinas.map(g=>g?.nome).filter(n=>typeof n==='string');
+ const measure=(record,unit,label,group='',official)=>{
+  let value=examMeasureValue(record,pages,{role,groups,group,unit});
+  if(value===null&&unit==='questions'&&official&&record?.valor===official.questions&&citedLine(record.evidencia,pages)&&examEvidenceScope(record.evidencia,pages,role,groups,group)&&(!official.evidence||examLiteral(record.evidencia.texto).includes(examLiteral(official.evidence.texto))))value=official.questions;
+  if(value!==null&&!group&&unit!=='perQuestion'&&!official&&!/\b(?:total|prova)\b/.test(normal(record.evidencia.texto)))value=null;
+  if(record!=null&&value===null)issues.push('Medida não confirmada para o cargo: '+label+'. Confira a fonte, a disciplina e a unidade.');
+  return value;
+ };
+ const reportedTotal=measure(data.totalQuestoes,'questions','total de questões','',reference.total?{questions:reference.total}:null),reportedPoints=measure(data.totalPontos,'points','total de pontos');
+ const weightsByQuestion=measure(data.valorPorQuestao,'perQuestion','valor por questão');
  for(const g of data.disciplinas){
   if(typeof g?.nome!=='string'||!Array.isArray(g.assuntos)||!g.nome.trim())throw Error('Estrutura inválida na resposta da IA.');
   const key=normal(g.nome),official=reference.rows.get(key);
@@ -2488,9 +2501,8 @@ function validateAI(data,pages,role){
    return a.texto.replace(/\s+/g,' ').trim();
   }))].join('\n');
   const rowCitation=g.questoes?.evidencia;
-  const directRow=citedLine(rowCitation,pages)&&normal(rowCitation.texto).includes(key);
-  const questions=directRow?citedNumber(g.questoes,pages,new RegExp(key.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'))):null;
-  const points=normal(g.pontos?.evidencia?.texto||'').includes(key)?citedNumber(g.pontos,pages,/pontos/):null;
+  const questions=measure(g.questoes,'questions',g.nome+' / questões',g.nome,official);
+  const points=measure(g.pontos,'points',g.nome+' / pontos totais',g.nome);
   const pointValue=reference.uniform??weightsByQuestion;
   if(official&&questions!==null&&questions!==official.questions)issues.push('A quantidade informada pela IA diverge do quadro do cargo.');
   if(official&&points!==null&&pointValue!==null&&points!==official.questions*pointValue)issues.push('Os pontos informados divergem do valor por questão.');
@@ -2505,12 +2517,12 @@ function validateAI(data,pages,role){
  if(reference.total&&reportedTotal!==null&&reference.total!==reportedTotal||total!==null&&total>0&&counted!==null&&counted!==total||
   reference.rows.size&&rows.length!==reference.rows.size||pointTotal!==null&&pointsSum!==null&&Math.abs(pointsSum-pointTotal)>.001)
   issues.push('O total extraído não confere com o quadro do cargo.');
- const review=issues.length>0;
+ const rules=validatedExamRules(data,pages,rows,role,issues),review=issues.length>0;
  for(const row of rows){
   if(review){row.weight=null;row.questions=null;row.note='Quadro pendente de conferência.'}
-  else row.note=[row.questions!==null?row.questions+' questões':'Quantidade pendente',row.weight!==null?row.weight+' pontos':'Pontos pendentes',row.source].filter(Boolean).join(' · ');
+  else row.note=[row.questions===null?'Quantidade pendente':'',row.weight===null?'Pontos pendentes':'',row.source?'Fonte: '+row.source:''].filter(Boolean).join(' · ');
  }
- return {rows,total,issues:[...new Set(issues)],rules:review?{}:validatedExamRules(data,pages,rows)};
+ return {rows,total,issues:[...new Set(issues)],rules:review?{}:rules};
 }
 function examProgress(message){
  const node=document.querySelector('#examMessage');if(!node)return;node.textContent=message;
@@ -2573,7 +2585,7 @@ async function askExamAI(prompt){
 }
 async function aiRead(){
  const d=editalDraft;
- const prompt='Analise somente '+JSON.stringify(d.role)+'. Copie cada assunto literalmente com o índice PAGE. Informe o cabeçalho do cargo e os nomes oficiais dos blocos. Para cada número, cite a linha e seu contexto. A estrutura de uma referência é {"texto":"trecho literal","pagina":1}. A estrutura de uma medida é {"valor":0,"evidencia":{"texto":"trecho literal","pagina":1}}. Use null para medidas ausentes. JSON com cargo (referência), dia (referências), totalQuestoes, totalPontos, valorPorQuestao (medidas), disciplinas (lista de {nome,fonte,questoes,pontos,assuntos}), regras ({modulos:[{disciplinas,minimo}],naoZerar:referência,discursiva:{pontos,minimo,disciplinas}}). As listas de disciplinas nas regras contêm nomes exatos dos blocos do quadro.';
+ const prompt='Analise somente '+JSON.stringify(d.role)+'. Copie cada assunto literalmente com o índice PAGE. Informe o cabeçalho do cargo e os nomes oficiais dos blocos. Para cada número, cite a evidência que liga valor, unidade, disciplina e cargo. Não confunda pontos por questão com pontos totais; quando essa relação não estiver explícita, use null. A estrutura de uma referência é {"texto":"trecho literal","pagina":1}. A estrutura de uma medida é {"valor":0,"evidencia":{"texto":"trecho literal","pagina":1}}. Use null para medidas ausentes. JSON com cargo (referência), dia (referências), totalQuestoes, totalPontos, valorPorQuestao (medidas), disciplinas (lista de {nome,fonte,questoes,pontos,assuntos}), regras ({modulos:[{disciplinas,minimo}],naoZerar:referência,discursiva:{pontos,minimo,disciplinas}}). As listas de disciplinas nas regras contêm nomes exatos dos blocos do quadro.';
  const data=await askExamAI(prompt);
  const result=validateAI(data,d.pages,d.role),local=parseProgrammaticSyllabus(d.pages,d.role);
  if(local?.groups.length){
@@ -2628,7 +2640,7 @@ function isPractice(id,p=plan()){return (p.practiceOnly||[]).includes(id)}
 function studyItems(){return topics().filter(t=>!isPractice(t.id))}
 function effectiveInc(t,p=plan()){const i=p.incidence?.[t.id];return i?i.value:t.inc}
 function priorityBands(items,p=plan()){
- const cfg=priorityConfig(p),band=new Map(),groups=new Map();for(const t of items){const group=p.incidence?.[t.id]?.sampleGroup||t.group;if(!groups.has(group))groups.set(group,[]);groups.get(group).push(t)}
+ const cfg=priorityConfig(p),band=new Map(),groups=new Map();for(const t of items){const key=incidenceSample(t,p).key;if(!groups.has(key))groups.set(key,[]);groups.get(key).push(t)}
  for(const ts of groups.values()){let cumulative=0;for(const t of ts.slice().sort((a,b)=>(effectiveInc(b,p)??-1)-(effectiveInc(a,p)??-1))){const inc=p.incidence?.[t.id]?.scope==='prova'?null:effectiveInc(t,p);band.set(t.id,inc==null?'unknown':inc>0&&cumulative<cfg.coverage?'main':'later');if(inc!=null)cumulative+=inc}}
  return band
 }
@@ -2709,7 +2721,7 @@ function cleanExamRules(r,groups){
   return selected.length&&percentage(m.minimum)?[{groups:selected,minimum:m.minimum}]:[];
  });
  const d=r?.discursive,selected=subset(d?.groups);
- return {nonZero:r?.nonZero===true,modules,discursive:selected.length&&Number.isFinite(d.points)&&d.points>0?{points:d.points,groups:selected,minimum:percentage(d.minimum)?d.minimum:null}:null};
+ return {nonZero:r?.nonZero===true,modules,...(r?.historical===true?{historical:true}:{}),discursive:selected.length&&Number.isFinite(d.points)&&d.points>0?{points:d.points,groups:selected,minimum:percentage(d.minimum)?d.minimum:null}:null};
 }
 function examStudyRules(p){
  if(p.examRules)return cleanExamRules(p.examRules,Object.keys(p.weights));
@@ -2845,7 +2857,7 @@ function incidenceEditor(id){
  const prereqs='<details><summary>Pré-requisitos deste assunto</summary>'+dependencies.map(x=>'<label><input type="checkbox" name="prerequisite" value="'+esc(x.name)+'" '+((current?.prerequisites||[]).includes(x.name)?'checked':'')+'> '+esc(x.name)+'</label>').join('')+'</details>';
  modal('Incidência e prioridade','<p>'+esc(t.name)+'</p><label>Incidência (%)<input name="inc" type="number" min="0" max="100" step="0.01" value="'+esc(v??'')+'"></label>'+scopeField+'<label>Fonte / banca / período / amostra<input name="source" value="'+esc(current?.source||t.incSource||(v!=null?t.source:''))+'"></label><label>Disciplina da amostra (opcional)<input name="sampleGroup" value="'+esc(current?.sampleGroup||'')+'"></label><label>Prioridade manual<select name="priority">'+[[0.5,'Reduzida'],[1,'Normal'],[2,'Alta']].map(([x,l])=>'<option value="'+x+'" '+((current?.priority||1)===x?'selected':'')+'>'+l+'</option>').join('')+'</select></label>'+prereqs,f=>{
   const source=f.get('source').trim(),value=f.get('inc')===''?null:+f.get('inc');if(value!==null&&!source){alert('Informe a fonte da incidência.');return false}
-  (p.incidence??={})[id]={value,source,sampleGroup:f.get('sampleGroup').trim(),priority:+f.get('priority'),scope:f.get('scope'),prerequisites:f.getAll('prerequisite')};
+  (p.incidence??={})[id]={value,source,...(source===current?.source&&current?.sampleId?{sampleId:current.sampleId}:{}),sampleGroup:f.get('sampleGroup').trim(),priority:+f.get('priority'),scope:f.get('scope'),prerequisites:f.getAll('prerequisite')};
  });
 }
 function viewPriorityRanking(){
@@ -2867,16 +2879,25 @@ function incidenceRankingGroups(items,p){
  const groups=new Map();
  for(const topic of items){
   const value=effectiveInc(topic,p);if(!Number.isFinite(value)||value<0||value>100)continue;
-  const record=p.incidence?.[topic.id],scope=['materia','bloco','prova'].includes(record?.scope)?record.scope:'materia',sampleGroup=record?.sampleGroup||topic.subject||topic.group;
-  const key=JSON.stringify([topic.group,sampleGroup,scope]);
-  if(!groups.has(key))groups.set(key,{group:topic.group,sampleGroup,scope,rows:[]});
-  groups.get(key).rows.push({topic,value,source:record?.source||topic.incSource||topic.source||''});
+  const sample=incidenceSample(topic,p);
+  if(!groups.has(sample.key))groups.set(sample.key,{group:topic.group,sampleGroup:sample.sampleGroup,scope:sample.scope,rows:[]});
+  groups.get(sample.key).rows.push({topic,value,source:sample.source});
  }
  return [...groups.values()].map(group=>({...group,rows:group.rows.sort((a,b)=>b.value-a.value||a.topic.name.localeCompare(b.topic.name,'pt'))}));
 }
+function incidenceSample(topic,p){
+ const record=p.incidence?.[topic.id],scope=['materia','bloco','prova'].includes(record?.scope)?record.scope:'materia';
+ const sampleGroup=record?.sampleGroup||topic.subject||topic.group,source=record?.source||topic.incSource||topic.source||'';
+ const explicit=typeof record?.sampleId==='string'?record.sampleId.trim():'',catalog=historicalReferenceSample(source);
+ // Older records keep their source as the sample identity. Unreferenced values
+ // cannot consume another topic's coverage; the embedded catalog has one stable ID.
+ const identity=explicit||catalog;
+ const key=JSON.stringify([normal(topic.group),normal(sampleGroup),scope,identity?'id:'+identity:source.trim()?'source:'+normal(source):'unreferenced:'+topic.id]);
+ return {key,sampleGroup,scope,source};
+}
 function priorityPanel(){const c=priorityConfig(),p=plan(),cfg=scheduleConfig(),today=new Date(),date=c.deadline?localDay(c.deadline):null;let minutes=0;if(date){const days=Math.max(0,Math.round((Date.UTC(date.getFullYear(),date.getMonth(),date.getDate())-Date.UTC(today.getFullYear(),today.getMonth(),today.getDate()))/86400000));minutes=Math.floor(days/7)*cfg.minutes.reduce((s,n)=>s+n,0);for(let i=0;i<days%7;i++)minutes+=cfg.minutes[(today.getDay()+i)%7]||0}const items=studyItems(),known=items.filter(t=>Number.isFinite(effectiveInc(t))).length;return '<section class="box"><h2>Estratégia do concurso</h2><p>'+esc(({original:'Original',adaptive:'Adaptativo',intensive:'Intensivo'})[c.mode])+' · '+known+'/'+items.length+' assuntos com incidência conhecida</p><small>'+(c.deadline?'Prova (referência): '+esc(c.deadline)+' · '+fmt(Math.floor(minutes/60))+'h planejáveis antes da prova.':'Sem data definida.')+'</small><small>Incidências são referências históricas, separadas dos pesos do concurso. Dados ausentes não são convertidos em zero.</small>'+btn('Configurar estratégia','priorityEdit')+' '+btn('Exportar configuração do concurso','contestExport')+' <button type="button" data-reference-open>Consultar incidências e fontes</button></section>'}
 
-function applyPreset(imported,preset){const p=imported.plan,inc={};for(const row of Array.isArray(preset.incidences)?preset.incidences:[]){if(typeof row?.group!=='string'||typeof row.topic!=='string'||typeof row.source!=='string'||(row.value!==null&&!row.source.trim())||!(row.value===null||Number.isFinite(row.value)&&row.value>=0&&row.value<=100))continue;const id=p.ids.find(id=>{const b=p.edital.bindings[id];return normal(b.group)===normal(row.group)&&normal(b.name)===normal(row.topic)});if(id)inc[id]={value:row.value,source:row.source,sampleGroup:String(row.sampleGroup||''),priority:[.5,1,2].includes(row.priority)?row.priority:1,scope:['materia','bloco','prova'].includes(row.scope)?row.scope:'materia',prerequisites:Array.isArray(row.prerequisites)?row.prerequisites.filter(x=>typeof x==='string'):[]}}
+function applyPreset(imported,preset){const p=imported.plan,inc={};for(const row of Array.isArray(preset.incidences)?preset.incidences:[]){if(typeof row?.group!=='string'||typeof row.topic!=='string'||typeof row.source!=='string'||(row.value!==null&&!row.source.trim())||!(row.value===null||Number.isFinite(row.value)&&row.value>=0&&row.value<=100))continue;const id=p.ids.find(id=>{const b=p.edital.bindings[id];return normal(b.group)===normal(row.group)&&normal(b.name)===normal(row.topic)});if(id)inc[id]={value:row.value,source:row.source,...(typeof row.sampleId==='string'&&row.sampleId.trim()?{sampleId:row.sampleId.trim()}:{}),sampleGroup:String(row.sampleGroup||''),priority:[.5,1,2].includes(row.priority)?row.priority:1,scope:['materia','bloco','prova'].includes(row.scope)?row.scope:'materia',prerequisites:Array.isArray(row.prerequisites)?row.prerequisites.filter(x=>typeof x==='string'):[]}}
  if(Object.keys(inc).length)p.incidence={...(p.incidence||{}),...inc};
  if(preset.startingLevels&&typeof preset.startingLevels==='object')p.startingLevels=Object.fromEntries(Object.entries(preset.startingLevels).filter(([g,v])=>Object.hasOwn(p.weights,g)&&priorityLevels.some(([level])=>level&&level===v)));
  if(preset.examRules&&typeof preset.examRules==='object')p.examRules=cleanExamRules(preset.examRules,Object.keys(p.weights));
@@ -2915,6 +2936,7 @@ function validateContestPreset(value){
    if(!members.get(key)?.has(topic))fail('incidência não corresponde a um assunto: '+row.topic+'.');
    if(found.has(identity))fail('há duas incidências para o mesmo assunto.');found.add(identity);
    if(row.scope!==undefined&&!['materia','bloco','prova'].includes(row.scope))fail('base da incidência desconhecida.');
+   if(row.sampleId!==undefined&&(!text(row.sampleId)||row.sampleId.length>240))fail('identidade da amostra inválida.');
    if(row.priority!==undefined&&![.5,1,2].includes(row.priority))fail('prioridade manual inválida.');
   }
  }
@@ -2926,7 +2948,15 @@ function validateContestPreset(value){
   if(!object(value[field]))fail(field+' deve ser um objeto.');
   for(const [group,v] of Object.entries(value[field]))if(!value.groups.some(g=>g.name.trim()===group)||(field==='minimums'?!(number(v)&&v<=100):!['novo','basico','intermediario','avancado'].includes(v)))fail('configuração de '+field+' inválida para '+group+'.');
  }
- if(value.examRules!==undefined&&(!object(value.examRules)||value.examRules.modules!==undefined&&!Array.isArray(value.examRules.modules)))fail('regras de prova inválidas.');
+ if(value.examRules!==undefined){
+  const r=value.examRules,names=new Set(value.groups.map(g=>g.name.trim()));
+  const selected=list=>Array.isArray(list)&&list.length>0&&list.every(g=>typeof g==='string'&&names.has(g))&&new Set(list).size===list.length;
+  const percentage=n=>number(n)&&n<=100;
+  if(!object(r)||r.nonZero!==undefined&&typeof r.nonZero!=='boolean'||r.historical!==undefined&&typeof r.historical!=='boolean')fail('regras de prova: indicadores devem ser booleanos.');
+  if(r.modules!==undefined&&(!Array.isArray(r.modules)||r.modules.some(m=>!object(m)||!selected(m.groups)||!percentage(m.minimum))))fail('regras de prova: cada módulo precisa de disciplinas existentes, sem repetição, e mínimo entre 0 e 100.');
+  const d=r.discursive;
+  if(d!==undefined&&d!==null&&(!object(d)||!selected(d.groups)||!number(d.points)||d.points<=0||d.minimum!==undefined&&d.minimum!==null&&!percentage(d.minimum)))fail('regras de prova: confira disciplinas, pontos positivos e mínimo percentual da discursiva.');
+ }
  return structuredClone(value);
 }
 function contestPresetDraft(value,fileName){
@@ -2943,6 +2973,7 @@ document.addEventListener('change',async e=>{
  finally{d.busy=false;render()}
 });
 function exportContest(){
+ try{
  const p=plan(),items=studyItems();
  const groups=Object.keys(p.weights).map(g=>({
   ...p.examWeights?.[g],name:g,weight:p.unknown?.includes(g)?null:p.weights[g],
@@ -2951,11 +2982,13 @@ function exportContest(){
  const incidences=items.filter(t=>effectiveInc(t)!==null||p.incidence?.[t.id]).map(t=>{
   const e=p.incidence?.[t.id];
   return {group:t.group,topic:t.name,value:effectiveInc(t),source:e?.source||t.incSource||t.source,
-   sampleGroup:e?.sampleGroup||t.subject,priority:e?.priority||1,scope:e?.scope??'materia',prerequisites:e?.prerequisites??[]};
+   ...(typeof e?.sampleId==='string'&&e.sampleId.trim()?{sampleId:e.sampleId.trim()}:{}),sampleGroup:e?.sampleGroup||t.subject,priority:e?.priority||1,scope:e?.scope??'materia',prerequisites:e?.prerequisites??[]};
  });
- const data={format:'assistente-concurso-v1',name:p.name,source:p.ref,examDay:p.edital?.examDay||'',groups,incidences,strategy:priorityConfig(),capacity:scheduleConfig(),minimums:p.minimums||{},startingLevels:p.startingLevels||{},examRules:examStudyRules(p)};
+ const selected=new Set(groups.map(g=>g.name)),activeSettings=value=>Object.fromEntries(Object.entries(value||{}).filter(([g])=>selected.has(g)));
+ const data=validateContestPreset({format:'assistente-concurso-v1',name:p.name,source:p.ref,examDay:p.edital?.examDay||'',groups,incidences,strategy:priorityConfig(),capacity:scheduleConfig(),minimums:activeSettings(p.minimums),startingLevels:activeSettings(p.startingLevels),examRules:cleanExamRules(examStudyRules(p),[...selected])});
  const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'})),a=document.createElement('a');
  a.href=url;a.download='concurso.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),5000);
+ }catch(error){alert('Não foi possível exportar a configuração. '+(error.message||'Confira as disciplinas e as regras de prova.'))}
 }
 function makePlan(d,keep,uuid=()=>crypto.randomUUID()){
  if(typeof d.role!=='string'||!d.role.trim())throw Error('Informe o nome do concurso e cargo antes de aplicar.');
@@ -2998,7 +3031,7 @@ async function applyContestDraft(d,action,{keepInc=false,keepPractice=true}={}){
  const allTopics=[...state.topics,...imported.created],same=existingContest(imported.plan,allTopics,state.plans);
  if(!updating&&!fresh&&same>=0){
   if(!confirm('Este objetivo já existe. Abrir o plano existente sem criar outra cópia?'))return false;
-  state={...state,active:same};await persist();return true;
+  await commitStudyReplacement({...state,active:same},{previous:before,edit});return true;
  }
  if(state.plans.some((p,i)=>(!updating||i!==active)&&normal(p.name)===normal(imported.plan.name))&&!fresh)throw Error('Já existe um objetivo com este nome. Selecione-o e use Atualizar objetivo atual.');
  let next;
@@ -3012,15 +3045,14 @@ async function applyContestDraft(d,action,{keepInc=false,keepPractice=true}={}){
  validate(candidate);
  await createStudyCheckpoint('antes-importacao',before);
  if(state!==before||driveEdit!==edit||state.active!==active||storageBlocked||contestDraftIdentity(d)!==draftIdentity)throw Error('O objetivo ou o histórico mudou durante a cópia de segurança. Confira os dados e aplique novamente.');
- state=candidate;
- try{await persist()}catch(error){throw Error('Não foi possível confirmar a gravação do objetivo. A cópia anterior foi guardada. Exporte seus estudos antes de recarregar. '+(error.message||''))}
+ try{await commitStudyReplacement(candidate,{previous:before,edit})}catch(error){throw Error('Não foi possível confirmar a gravação do objetivo. A substituição foi interrompida; confira a cópia aberta e a cópia de segurança anterior. '+(error.message||''))}
  return true;
 }
 document.addEventListener('input',e=>{const t=e.target;if(t.id==='examDay'){editalDraft.examDay=t.value}else if(t.id==='examPresetName'){editalDraft.role=t.value}else if(t.id==='examRole'){if(t.value!==editalDraft.role){editalDraft.role=t.value;editalDraft.groups=[];editalDraft.preset=null;editalDraft.total=null;editalDraft.rules=null;const obsolete=document.querySelector('[data-exam="apply"]')?.closest('section');if(obsolete)obsolete.remove()}}else if(t.dataset.field&&editalDraft.groups[t.dataset.i])editalDraft.groups[t.dataset.i][t.dataset.field]=t.value});
 function prepareExamPages(pages,role=''){
  if(!pages.some(p=>p.text.trim()))throw Error('Documento sem texto extraível. Use TXT ou um PDF com OCR.');
  const local=parseProgrammaticSyllabus(pages,role),blank=pages.filter(p=>!p.text.trim()).length;
- const warning=local?.groups.length?'Leitura local: '+local.groups.length+' disciplinas e '+local.count+' itens. Confira o cargo e o conteúdo; a leitura local não atribui pesos.':'A estrutura não foi separada com segurança. Informe o cargo e use Analisar com IA.';
+ const warning=local?.groups.length?'Prévia local: '+local.groups.length+' disciplinas e '+local.count+' itens, sem pesos. Use Analisar com Gemini para interpretar o edital.':'A estrutura não foi separada localmente. Informe o cargo e use Analisar com Gemini.';
  return {preset:null,importSource:'',examDay:examClues(pages),pages,roles:local?.roles||[],role:role||local?.name||'',groups:local?.groups||[],rules:null,total:null,aiCache:null,
   warning:[warning,...(local?.warnings||[]),blank?blank+' página(s) sem texto extraível. Confira se há imagens ou tabelas que precisam de OCR.':''].filter(Boolean).join(' ')};
 }
@@ -3064,7 +3096,7 @@ document.addEventListener('click',async e=>{const button=e.target.closest('[data
  examProgress('Analisando o cargo com Gemini…');
  const result=await aiRead();if(!result.rows.length)throw Error('A IA não identificou as disciplinas do cargo com segurança.');
  Object.assign(d,{groups:result.rows,rules:result.rules,total:result.total,
-  warning:result.issues.length?result.issues.join(' ')+' Confira o PDF antes de aplicar.':'Todas as partes foram analisadas. Confira o cargo, os assuntos, as fontes e os totais antes de aplicar.'});
+  warning:result.issues.length?result.issues.join(' ')+' Confira o PDF antes de aplicar.':'Análise recebida. Confira o conteúdo e as fontes antes de aplicar.'});
  }
  }catch(error){if(['saveKey','test','forget'].includes(action))aiStatus=error.message;else d.warning=error.name==='AbortError'?'Análise cancelada. Nenhum objetivo foi alterado; você pode continuar depois.':error.message}finally{d.controller=null;d.busy=false;render()}});
 
@@ -3248,7 +3280,7 @@ function playQuiz(track='',retry=false,weakOnly=false){
  else{const seen=new Map();past.forEach(r=>r.ids.forEach(i=>seen.set(i,(seen.get(i)||0)+1)));
  selected=shuffled(available.filter(q=>!track||q.track===track)).sort((a,b)=>(seen.get(a.id)||0)-(seen.get(b.id)||0)).slice(0,5)}
  if(!selected.length)return;
- practice={owner:plan(),items:selected.map(q=>({q,order:shuffled(q.forms[form].options)})),i:0,pick:null,missed:[],ok:0,streak:0,best:0,form,track:retry?'Revanche':weakOnly?'Quiz dos meus erros':track||'Rodada mista'};
+ practice={owner:plan(),items:selected.map(q=>({q,order:shuffled(q.forms[form].options)})),i:0,pick:null,missed:[],ok:0,streak:0,best:0,form,track:retry?'Revanche':weakOnly?'Quiz de assuntos com erros':track||'Rodada mista'};
  tab='Praticar';render()
 }
 function quizPick(value){
@@ -3259,7 +3291,7 @@ function quizPick(value){
 }
 function quizNext(){
  const s=practice;if(!s||s.owner!==plan()||s.pick===null||s.i>=s.items.length)return;
- s.i++;s.pick=null;s.saved=false;
+ s.i++;s.pick=null;
  if(s.i===s.items.length){(plan().quizHistory??=[]).push({ok:s.ok,total:s.items.length,ids:s.items.map(x=>x.q.id),missed:s.missed,form:s.form});persist()}else render()
 }
 function quizView(){
@@ -3270,13 +3302,6 @@ function quizView(){
  return '<section class="arena"><div class="between"><strong>'+esc(s.track)+'</strong><b>'+s.ok*100+' pts</b></div><progress aria-label="Progresso da rodada" value="'+s.i+'" max="'+s.items.length+'"></progress><p class="tag">'+esc(item.q.track)+' · Pergunta '+(s.i+1)+' de '+s.items.length+'</p><h2>'+esc(f.q)+'</h2><div class="answers">'+item.order.map((v,i)=>'<button data-act="quizPick" data-id="'+esc(v)+'" class="choice c'+i+'" '+(answered?'disabled':'')+'><b aria-hidden="true">'+['◆','●','▲','■','★'][i]+'</b>'+esc(v)+(answered&&v===f.options[0]?' ✓':'')+'</button>').join('')+'</div>'+(answered?'<div role="status" class="feedback"><strong>'+(ok?'Acertou! +100 pontos':'Resposta: '+esc(f.options[0]))+'</strong><p>'+esc(item.q.why)+'</p>'+(ok?'':'<small>Incluído na revisão de erros.</small>')+' '+btn(s.i+1===s.items.length?'Ver resultado':'Próxima pergunta','quizNext','',true)+'</div>':'')+'<div class="actions">'+tutorButton('quiz','Ajuda com esta pergunta')+'</div></section>'
 }
 function revengeButton(){const r=quizHistory().at(-1);return r?.missed?.length?btn('Revanche dos erros ('+r.missed.length+')','revenge','',true):''}
-
-function quizCard(){
- const s=practice;if(!s||s.owner!==plan()||s.saved||s.pick===null||s.i>=s.items.length)return;
- const q=s.items[s.i].q,form=q.forms[s.form];if(s.pick===form.options[0])return;
- if(!state.cards.some(c=>c.id===q.topic&&c.q===form.q))state.cards.push({id:q.topic,q:form.q,a:form.options[0]+'. '+q.why,due:Date.now(),step:0});
- s.saved=true;persist()
-}
 
 'use strict';
 const readyPairs=[
@@ -3463,14 +3488,14 @@ function errorGames(){
  const weak=new Set(reviewQueue().filter(c=>c.reason==='erro').map(c=>c.id));
  if(!weak.size)return '';
  const choices=[];
- if(quizPool().some(q=>weak.has(q.topic)))choices.push(btn('Quiz dos meus erros','weakQuiz'));
- for(const [mode,label] of [['conceitos','Conceitos'],['formulas','Fórmulas']])if(pairPool(mode).length>1&&pairPool(mode).some(p=>weak.has(p.topic)))choices.push(btn(label+' dos meus erros','weakPairs',mode));
+ if(quizPool().some(q=>weak.has(q.topic)))choices.push(btn('Quiz de assuntos com erros','weakQuiz'));
+ for(const [mode,label] of [['conceitos','Conceitos'],['formulas','Fórmulas']])if(pairPool(mode).length>1&&pairPool(mode).some(p=>weak.has(p.topic)))choices.push(btn(label+' com foco nos erros','weakPairs',mode));
  return choices.length?'<div class="actions">'+choices.join(' ')+'</div>':''
 }
 function deckSyncText(){return driveMessage|| (driveToken?'Conectado; nenhuma sincronização confirmada nesta sessão.':'Desconectado neste aparelho.')}
 function updateDeckDrive(){const el=document.querySelector('#deckDriveStatus');if(el)el.textContent='Drive: '+deckSyncText()}
 function deckInventorySummary(anki){
- return '<section class="deckInventory" aria-label="Acervo Anki neste aparelho"><h2>Anki neste aparelho · objetivo atual</h2><dl class="deckCounts"><div><dt>no total</dt><dd>'+fmt(anki.total)+'</dd></div><div><dt>liberados</dt><dd>'+fmt(anki.released)+'</dd></div><div><dt>aguardando liberação</dt><dd>'+fmt(anki.held)+'</dd></div></dl>'+(anki.other?'<p>Há também '+fmt(anki.other)+' cartões Anki de outros objetivos neste aparelho.</p>':'')+(!anki.total?'<p>Se você já tem cartões em outro aparelho, confira a sincronização e o objetivo ativo.</p>':'')+'<div class="deckSync"><small id="deckDriveStatus" role="status">Drive: '+esc(deckSyncText())+'</small>'+btn('Conferir sincronização','driveSetup')+'</div>'+(anki.held?'<div class="actions">'+btn('Liberar cartões ('+fmt(anki.held)+')','releaseAnki')+'</div>':'')+'</section>'
+ return '<section class="deckInventory" aria-label="Acervo Anki neste aparelho"><h2>Anki neste aparelho · objetivo atual</h2><dl class="deckCounts"><div><dt>no total</dt><dd>'+fmt(anki.total)+'</dd></div><div><dt>liberados</dt><dd>'+fmt(anki.released)+'</dd></div><div><dt>aguardando liberação</dt><dd>'+fmt(anki.held)+'</dd></div></dl>'+(anki.other?'<p>Há também '+fmt(anki.other)+' cartões Anki de outros objetivos neste aparelho.</p>':'')+'<div class="deckSync"><small id="deckDriveStatus" role="status">Drive: '+esc(deckSyncText())+'</small>'+btn('Conferir sincronização','driveSetup')+'</div>'+(anki.held?'<div class="actions">'+btn('Liberar cartões ('+fmt(anki.held)+')','releaseAnki')+'</div>':'')+'</section>'
 }
 function deckView(){
  const due=reviewQueue(),starters=starterQueue(),{card,starter}=fsrsSelect(deckMode,due,starters);
@@ -3501,7 +3526,7 @@ function toggleFace(){
 }
 function gradeCard(action){
  let c=shownCard;if(!c||!faceUp)return;
- const g=({deckAgain:1,deckDoubt:2,deckGood:3,deckEasy:4,deckKeep:2,deckSkip:3})[action];if(!g)return;
+ const g=({deckAgain:1,deckDoubt:2,deckGood:3,deckEasy:4})[action];if(!g)return;
  if(!state.cards.includes(c)){
   if(!builtinItems(starterDeck,'c').includes(c))return;
   const initial=c;c=state.cards.find(x=>x.id===initial.id&&x.q===initial.q&&!x.removed&&!x.ankiHeld);if(!c){c={...initial,reason:'importante',due:Date.now(),step:0};state.cards.push(c)}
@@ -3618,7 +3643,7 @@ function bookletControls(){
  const files=new Map(entries.filter(e=>!bookletFilter.subject||e.topic.subject===bookletFilter.subject).map(e=>[e.note.hash,e.note.file]));
  if(!files.has(bookletFilter.file))bookletFilter.file='';
  const opt=(key,name,current)=>'<option value="'+esc(key)+'" '+(key===current?'selected':'')+'>'+esc(name)+'</option>';
- return '<section class="box"><h2>Minha apostila</h2><label>Matéria<select id="bookSubject"><option value="">Todas as matérias</option>'+subjects.map(s=>opt(s,s,bookletFilter.subject)).join('')+'</select></label><label>Aula<select id="bookFile"><option value="">Todas as aulas</option>'+Array.from(files,([k,v])=>opt(k,v,bookletFilter.file)).join('')+'</select></label><small>'+filteredBooklet(entries).length+' trecho(s) selecionado(s)</small>'+btn('Gerar PDF','printBook','','primary')+'</section>';
+ return '<section class="box"><h2>Minha apostila</h2><label>Matéria<select id="bookSubject"><option value="">Todas as matérias</option>'+subjects.map(s=>opt(s,s,bookletFilter.subject)).join('')+'</select></label><label>Aula<select id="bookFile"><option value="">Todas as aulas</option>'+Array.from(files,([k,v])=>opt(k,v,bookletFilter.file)).join('')+'</select></label><small>'+filteredBooklet(entries).length+' trecho(s) selecionado(s)</small>'+btn('Imprimir / salvar em PDF','printBook','','primary')+'</section>';
 }
 function printBooklet(){
  const entries=filteredBooklet(bookletEntries());if(!entries.length)return;
@@ -3704,7 +3729,7 @@ function makeWeek(today=new Date(),previous=[],carry=null){
 }
 function weekly(){
  const p=plan(),today=dayKey(new Date());
- const sig=JSON.stringify(['week4',scheduleConfig(),p.weights,p.unknown,p.ids,p.priorityConfig,p.incidence,p.minimums,p.practiceOnly,p.startingLevels,p.examWeights,p.examRules,state.logs.length,p.focusHistory?.length]);
+ const sig=JSON.stringify(['week4',scheduleConfig(),p.weights,p.unknown,p.ids,p.stages,p.priorityConfig,p.incidence,p.minimums,p.practiceOnly,p.startingLevels,p.examWeights,p.examRules,state.logs.length,p.focusHistory?.length]);
  if(!p.week||p.week.start!==today||p.week.sig!==sig){
   const old=p.week?.days||[],same=p.week?.sig===sig;
   const carry=priorityConfig().mode!=='original'&&same?old.filter(d=>d.date<today).reverse().flatMap(d=>d.slots).find(s=>!s.done):null;
@@ -3796,9 +3821,14 @@ function studyRhythmLabel(days){return days+(days===1?' dia seguido':' dias segu
 function studyRhythmMessage(days){
  return !days?'Comece uma nova sequência hoje.':studyRecordedToday()?'Hoje já conta na sua sequência.':'Estude hoje para continuar a sequência.';
 }
+function focusTimeSummary(p,cutoff=0,until=Date.now()){
+ const ids=new Set(p.ids);
+ const sessions=(p.focusHistory||[]).filter(f=>ids.has(f.id)&&Number.isFinite(f.ms)&&f.ms>0&&Number.isFinite(f.ended)&&f.ended>=cutoff&&f.ended<=until);
+ return {sessions,total:sessions.reduce((sum,f)=>sum+f.ms,0)};
+}
 function focusTimeBySubject(p,items,cutoff=0){
  const ids=new Set(p.ids),byId=new Map(items.filter(t=>ids.has(t.id)).map(t=>[t.id,t.subject])),raw=new Map();
- for(const f of p.focusHistory||[]){const subject=byId.get(f.id);if(subject!==undefined&&f.ended>=cutoff&&Number.isFinite(f.ms)&&f.ms>0)raw.set(subject,(raw.get(subject)||0)+f.ms)}
+ for(const f of focusTimeSummary(p,cutoff).sessions){const subject=byId.get(f.id);if(subject!==undefined)raw.set(subject,(raw.get(subject)||0)+f.ms)}
  const rows=[...raw].map(([subject,ms])=>({subject,seconds:Math.floor(ms/1000),remainder:ms%1000}));
  const total=Math.floor([...raw.values()].reduce((a,b)=>a+b,0)/1000);
  let extra=total-rows.reduce((sum,r)=>sum+r.seconds,0);
@@ -3815,8 +3845,9 @@ function subjectsOnly(p,items){
  return !p.officialATRFB&&!p.edital&&items.length>0&&items.every(t=>normal(t.name)===normal(t.subject));
 }
 function dashboardOverview(){
- const p=plan(),now=new Date(),monday=dayPlus(now,-((now.getDay()+6)%7)),start=dayKey(monday),end=dayKey(dayPlus(monday,7)),items=syllabusTopics(),ids=new Set(items.map(t=>t.id));
- const logs=state.logs.filter(l=>ids.has(l.id)&&l.fresh),all=sums(logs),sessions=(p.focusHistory||[]).filter(f=>f.ms>0&&ids.has(f.id)),weekMs=sessions.filter(f=>{const d=dayKey(new Date(f.ended));return d>=start&&d<end}).reduce((v,f)=>v+f.ms,0),goal=scheduleConfig().minutes.reduce((a,b)=>a+b,0),ratio=goal?Math.round(weekMs/60000/goal*100):0;
+ const p=plan(),now=new Date(),monday=dayPlus(now,-((now.getDay()+6)%7)),items=syllabusTopics(),ids=new Set(items.map(t=>t.id));
+ const weekStart=new Date(monday);weekStart.setHours(0,0,0,0);
+ const logs=state.logs.filter(l=>ids.has(l.id)&&l.fresh),all=sums(logs),weekMs=focusTimeSummary(p,+weekStart,+now).total,goal=scheduleConfig().minutes.reduce((a,b)=>a+b,0),ratio=goal?Math.round(weekMs/60000/goal*100):0;
  const practiced=questionActivity(items),{n,done,going,seen,percent}=syllabusProgress(items,practiced),rest=n-seen;
  const supplemental=p.ids.filter(id=>!ids.has(id)&&practiced.has(id)).length;
  const cards=state.cards.filter(c=>p.ids.includes(c.id)&&!c.removed),reviewed=cards.filter(c=>c.lastReview||c.step>0).length;
@@ -3829,7 +3860,7 @@ function dashboardOverview(){
   +clock(focusTimeBySubject(p,topics()).total)+'</strong><small>Histórico do objetivo ativo</small></div></section>';
  const score=all.n?Math.round(100*all.ok/all.n)+'%':'—';
  const scoreDetail=all.n?fmt(all.ok)+(all.ok===1?' acerto em ':' acertos em ')+fmt(all.n)+(all.n===1?' questão inédita':' questões inéditas'):'Ainda sem questões inéditas registradas.';
- const accuracy='<section class="dashScore"><h2>Aproveitamento geral</h2><strong class="dashScoreValue">'+score+'</strong><p>'+esc(scoreDetail)+'</p><small>Todo o histórico · questões inéditas do programa</small></section>';
+ const accuracy='<section class="dashScore"><h2>Aproveitamento geral · todo o histórico</h2><strong class="dashScoreValue">'+score+'</strong><p>'+esc(scoreDetail)+'</p><small>Questões inéditas do programa</small></section>';
  const metric=(style,label,value,detail,flame='')=>'<div class="'+style+'"><small>'+esc(label)+'</small><strong>'
   +(flame?'<span aria-hidden="true">'+esc(flame)+'</span> ':'')+esc(value)+'</strong><small>'+esc(detail)+'</small></div>';
  const strip='<div class="dashStrip">'
@@ -3863,7 +3894,7 @@ function dashboard(){
  const total=[...rows.values()].reduce((a,r)=>({ms:a.ms+r.ms,n:a.n+r.n,ok:a.ok+r.ok}),{ms:0,n:0,ok:0});
  const subjects=[...rows].sort((a,b)=>Number(!a[1].n)-Number(!b[1].n)||(a[1].ok/(a[1].n||1)-b[1].ok/(b[1].n||1))||a[0].localeCompare(b[0],'pt'));
  const chart=subjects.map(([name,r])=>{const pct=r.n?Math.round(100*r.ok/r.n):0;return '<div class="chartRow"><div><strong>'+esc(name)+'</strong><span>'+(r.n?pct+'% · '+r.ok+'/'+r.n:'Sem dados')+'</span></div><div class="chartTrack"><i style="width:'+pct+'%"></i></div><small>Tempo registrado · '+clock(r.ms)+'</small></div>'}).join('');
- return '<section class="box dashAccuracy"><div class="between"><h2>Acertos por matéria</h2><div class="switcher">'+['week','all'].map((k,i)=>'<button data-act="period" data-id="'+k+'" aria-pressed="'+(period===k)+'">'+['7 dias','Todo o histórico'][i]+'</button>').join('')+'</div></div><div class="metrics"><div><small>Tempo registrado</small><strong>'+clock(total.ms)+'</strong></div><div><small>Acertos em inéditas</small><strong>'+(total.n?Math.round(100*total.ok/total.n)+'%':'—')+'</strong></div><div><small>Questões inéditas</small><strong>'+total.n+'</strong></div></div>'+chart+'</section>'
+ return '<section class="box dashAccuracy"><div class="between"><h2>Acertos por matéria · '+(period==='week'?'últimos 7 dias':'todo o histórico')+'</h2><div class="switcher">'+['week','all'].map((k,i)=>'<button data-act="period" data-id="'+k+'" aria-pressed="'+(period===k)+'">'+['7 dias','Todo o histórico'][i]+'</button>').join('')+'</div></div><div class="metrics"><div><small>Tempo registrado</small><strong>'+clock(total.ms)+'</strong></div><div><small>Acertos em inéditas</small><strong>'+(total.n?Math.round(100*total.ok/total.n)+'%':'—')+'</strong></div><div><small>Questões inéditas</small><strong>'+total.n+'</strong></div></div>'+chart+'</section>'
 
 }
 function homeLead(){
@@ -3879,7 +3910,7 @@ function homeLead(){
  const weight=context?.weights.get(topic?.group);
  const share=weight&&context.total>0?fmt(Math.round(1000*weight.value/context.total)/10):null;
  const basis=timer?'Você iniciou esta sessão.':slot?'Este é o primeiro bloco pendente no plano de hoje.':'Este assunto está em primeiro lugar na sua ordem de prioridade.';
- const rationale=topic&&local?basis+(share===null?'':' '+topic.group+' representa '+share+'% da base usada no planejamento.'):'';
+ const rationale=topic&&local&&share!==null?topic.group+' representa '+share+'% da base usada no planejamento.':'';
 
  const label=owner?(local?'Sessão atual':'Sessão de '+owner.name):slot?(slot.discursive?'Treino de discursiva':'Próximo bloco'):slots.length?'Blocos do dia feitos · estudo opcional':'Dia livre · estudo opcional';
  const actions=topic&&local?'<div class="actions">'+(!timer?btn('▶ Iniciar','focus',topic.id,true):'')+btn('Registrar questões','study',topic.id)+tutorButton('topic','Pedir tutoria',topic.id)+'</div>':'';
@@ -4125,6 +4156,7 @@ const driveName='estudos-revisao-v1';
 const drivePauseKey='estudos-drive-sync-paused-v1';
 let driveToken='',driveBusy=false,driveClock,driveMessage='',driveSDK,driveEdit=0;
 let driveSyncPaused=false,driveConflict=false;
+let driveLoginGeneration=0,driveLoginPending=false;
 const driveCache=new Map();
 const equalStudy=(a,b)=>a===b||JSON.stringify(a)===JSON.stringify(b);
 function driveMerge(base,left,right,path='estudos'){
@@ -4258,11 +4290,11 @@ function updateDriveRecovery(){
  const panel=document.querySelector('#driveRecovery'),help=document.querySelector('#driveRecoveryHelp'),button=document.querySelector('[data-act="driveRecover"]');
  if(panel)panel.hidden=!paused;
  if(help)help.textContent=storageBlocked?'A gravação local precisa ser resolvida antes de conferir o Drive. Exporte a cópia deste aparelho.':timer?'Pare e salve a sessão em andamento antes de conferir os históricos.':!driveToken?'A sincronização está pausada. Conecte à mesma conta do Drive para conferir os históricos; a conexão não envia esta cópia automaticamente.':'A sincronização está pausada. Você pode continuar estudando neste aparelho. Confira os históricos antes de usar esta cópia como referência no Drive.';
- if(button)button.disabled=!driveToken||driveBusy||followBusy||storageBlocked||timer;
+ if(button)button.disabled=!driveToken||driveBusy||driveLoginPending||followBusy||storageBlocked||timer;
  const sync=document.querySelector('[data-act="driveSync"]'),off=document.querySelector('[data-act="driveOff"]'),connect=document.querySelector('[data-act="driveConnect"]'),restore=document.querySelector('[data-act="restore"]');
- if(sync)sync.disabled=paused||driveBusy||storageBlocked;
- if(off)off.disabled=driveBusy||followBusy;
- if(connect)connect.disabled=driveBusy||storageBlocked;
+ if(sync)sync.disabled=paused||driveBusy||driveLoginPending||storageBlocked;
+ if(off)off.disabled=driveBusy||driveLoginPending||followBusy;
+ if(connect)connect.disabled=driveBusy||driveLoginPending||storageBlocked;
  if(restore)restore.disabled=driveBusy||storageBlocked||timer;
 }
 async function restoreStudyBackup(imported){
@@ -4280,8 +4312,7 @@ async function restoreStudyBackup(imported){
   if(edit!==driveEdit||previous!==state||state.plans.some(p=>p.timer))throw Error('Seu estudo mudou enquanto a gravação terminava. O histórico atual foi mantido; confira a cópia antes de restaurar novamente.');
   await createStudyCheckpoint('antes-restauracao',previous);
   if(storageBlocked||edit!==driveEdit||previous!==state||state.plans.some(p=>p.timer))throw Error('Seu estudo mudou durante a cópia de segurança. O histórico atual foi mantido; confira novamente.');
-  state=next;
-  await persist();
+  await commitStudyReplacement(next,{previous,edit});
   driveStatus('Cópia restaurada neste aparelho. A sincronização continuará pausada até você conferir os históricos.');
   return true;
  }finally{driveBusy=false;updateDriveRecovery()}
@@ -4305,7 +4336,8 @@ function loadDriveSDK(){
  return driveSDK;
 }
 async function driveConnect(){
- if(driveBusy||storageBlocked)return;
+ if(driveBusy||driveLoginPending||storageBlocked||studyReplacementBusy)return;
+ let generation;
  try{
  const field=document.querySelector('#driveClient');
  if(!field){openDriveSettings();return}
@@ -4316,21 +4348,34 @@ async function driveConnect(){
  }
  if(location.protocol!=='https:')throw Error('Abra o endereço HTTPS publicado para conectar.');
  smallSet('estudos-oauth',id);
- if(!window.google?.accounts?.oauth2){await loadDriveSDK();driveStatus('Login pronto. Toque novamente em Conectar ao Drive.');return}
+ generation=++driveLoginGeneration;driveLoginPending=true;updateDriveRecovery();
+ if(!window.google?.accounts?.oauth2){await loadDriveSDK();if(generation===driveLoginGeneration){driveLoginPending=false;driveStatus('Login pronto. Toque novamente em Conectar ao Drive.')}return}
  google.accounts.oauth2.initTokenClient({client_id:id,scope:driveScope+(followEnabled()?' '+followScope:''),include_granted_scopes:false,
- callback:r=>{if(!r.access_token){driveStatus('Conexão não autorizada.');return}driveToken=r.access_token;followGranted=String(r.scope||'').split(/\s+/).includes(followScope);followReady='';followView=null;driveCache.clear();render();driveSync()},
- error_callback:()=>driveStatus('Login interrompido. Toque em Conectar para tentar novamente.')}).requestAccessToken({prompt:'select_account'});
- }catch(e){driveStatus(e.message)}
+ callback:r=>{
+  if(generation!==driveLoginGeneration||!driveLoginPending)return;
+  driveLoginPending=false;
+  if(driveBusy||storageBlocked||studyReplacementBusy){driveStatus('A operação local mudou durante o login. Conecte novamente depois de concluir.');return}
+  if(!r.access_token){driveStatus('Conexão não autorizada.');return}
+  driveToken=r.access_token;followGranted=String(r.scope||'').split(/\s+/).includes(followScope);followReady='';followView=null;driveCache.clear();render();driveSync();
+ },
+ error_callback:()=>{if(generation!==driveLoginGeneration||!driveLoginPending)return;driveLoginPending=false;driveStatus('Login interrompido. Toque em Conectar para tentar novamente.')}}).requestAccessToken({prompt:'select_account'});
+ }catch(e){if(generation===undefined||generation===driveLoginGeneration){driveLoginPending=false;driveStatus(e.message)}}
 }
-async function driveRequest(url,opts={}){
- const response=await fetch(url,{...opts,headers:{...opts.headers,Authorization:'Bearer '+driveToken},signal:AbortSignal.timeout(45000)});
+function assertDriveConnection(connection){
+ if(!connection||connection!==driveToken)throw Error('A conexão mudou durante a operação. Nenhum dado desta operação será enviado à outra conta; conecte novamente e confira os históricos.');
+}
+async function driveRequest(url,opts={},connection=driveToken){
+ assertDriveConnection(connection);
+ const response=await fetch(url,{...opts,headers:{...opts.headers,Authorization:'Bearer '+connection},signal:AbortSignal.timeout(45000)});
+ assertDriveConnection(connection);
  if(!response.ok){if(response.status===401){driveToken='';render();throw Error('Sessão expirada. Reconecte ao Drive.')}throw Error('Google Drive retornou '+response.status+'. Os dados locais foram mantidos.')}
  return response;
 }
-async function driveFiles(){
+async function driveFiles(connection=driveToken){
+ assertDriveConnection(connection);
  const files=[];let page='';
  do{const params=new URLSearchParams({spaces:'appDataFolder',q:"trashed = false and name = '"+driveName+"'",fields:'nextPageToken,files(id,appProperties)',pageSize:'1000'});if(page)params.set('pageToken',page);
- const data=await(await driveRequest(driveAPI+'?'+params)).json();files.push(...data.files);page=data.nextPageToken}while(page);
+ const data=await(await driveRequest(driveAPI+'?'+params,{},connection)).json();assertDriveConnection(connection);files.push(...data.files);page=data.nextPageToken}while(page);
  return files;
 }
 function parents(file){return [file.appProperties?.p,file.appProperties?.q].filter(Boolean)}
@@ -4340,25 +4385,30 @@ function cacheDriveRevision(id,data){
  driveCache.set(id,data);
  if(driveCache.size>2)driveCache.delete(driveCache.keys().next().value);
 }
-async function readRevision(id,processor){
+async function readRevision(id,processor,connection=driveToken){
+ assertDriveConnection(connection);
  if(!id)return initial();
- const data=driveCache.get(id)??await(await driveRequest(driveAPI+'/'+encodeURIComponent(id)+'?alt=media')).blob();
+ const data=driveCache.get(id)??await(await driveRequest(driveAPI+'/'+encodeURIComponent(id)+'?alt=media',{},connection)).blob();
+ assertDriveConnection(connection);
  const history=validate(await processor.run('decode',data));
+ assertDriveConnection(connection);
  cacheDriveRevision(id,data);
  return history;
 }
-async function writeRevision(data,previous,processor,allowPaused=false){
- const connection=driveToken;
+async function writeRevision(data,previous,processor,allowPaused=false,connection=driveToken){
+ assertDriveConnection(connection);
  const metadata={name:driveName,parents:['appDataFolder'],appProperties:{}};
  previous.forEach((id,i)=>metadata.appProperties[i?'q':'p']=id);
  const boundary='estudos_'+crypto.randomUUID();
  const zipped=await processor.run('encode',data);
- if(connection!==driveToken)throw Error('A conexão mudou antes do envio. Nenhuma nova revisão foi enviada; confira novamente.');
+ assertDriveConnection(connection);
  if(storageBlocked)throw Error('Gravação local bloqueada. Nenhuma nova revisão foi enviada.');
+ if(studyReplacementBusy)throw Error('Aguarde a gravação do histórico local antes de sincronizar.');
  if(!allowPaused&&driveRecoveryBlocked())throw Error('A sincronização está pausada. Confira os históricos antes de enviar alterações.');
  const body=new Blob(['--'+boundary+'\r\nContent-Type: application/json\r\n\r\n',JSON.stringify(metadata),'\r\n--'+boundary+'\r\nContent-Type: application/gzip\r\n\r\n',zipped,'\r\n--'+boundary+'--\r\n']);
- const response=await driveRequest('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id',{method:'POST',headers:{'Content-Type':'multipart/related; boundary='+boundary},body});
+ const response=await driveRequest('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id',{method:'POST',headers:{'Content-Type':'multipart/related; boundary='+boundary},body},connection);
  const {id}=await response.json();
+ assertDriveConnection(connection);
  if(typeof id!=='string'||!id)throw Error('O Drive não confirmou a gravação da nova revisão. Confira novamente antes de continuar.');
  cacheDriveRevision(id,zipped);
  return id;
@@ -4366,8 +4416,16 @@ async function writeRevision(data,previous,processor,allowPaused=false){
 function ancestors(id,files){
  const found=new Set(),stack=[id];while(stack.length){const v=stack.pop();if(!v||found.has(v))continue;found.add(v);if(files.has(v))stack.push(...parents(files.get(v)))}return found;
 }
+function commonDriveAncestor(left,right,files){
+ const a=ancestors(left,files),b=ancestors(right,files),common=new Set([...a].filter(id=>b.has(id))),older=new Set();
+ // Common ancestors are closed over parent edges; discard every non-maximal base.
+ for(const id of common)for(const parent of parents(files.get(id)||{}))if(common.has(parent))older.add(parent);
+ const latest=[...common].filter(id=>!older.has(id));
+ if(common.size&&latest.length!==1)throw Error('Conflito em estudos.bases. Há bases comuns independentes; as revisões foram preservadas para conferência.');
+ return latest[0]||'';
+}
 async function driveRecoverLocal(){
- if(driveBusy||followBusy||storageBlocked)return false;
+ if(driveBusy||driveLoginPending||followBusy||storageBlocked||studyReplacementBusy)return false;
  if(!driveToken){driveStatus('Conecte à mesma conta do Drive para conferir os históricos.');return false}
  if(state.plans.some(p=>p.timer)){driveStatus('Pare e salve a sessão em andamento antes de conferir os históricos.');return false}
  if(!driveRecoveryBlocked())return false;
@@ -4379,13 +4437,13 @@ async function driveRecoverLocal(){
   if(!window.CompressionStream||!window.Worker)throw Error('Atualize o navegador para conferir o histórico do Drive.');
   await studyQueue;
   if(storageBlocked)throw Error('Gravação local bloqueada. Exporte a cópia deste aparelho.');
-  const files=await driveFiles(),before=heads(files);
+  const files=await driveFiles(connection),before=heads(files);
   if(driveBase&&!files.some(f=>f.id===driveBase))throw Error('O histórico vinculado não está nesta conta. Reconecte à conta Google original.');
   if(files.length&&!before.length)throw Error('Não foi possível identificar a versão atual do Drive. As versões existentes foram mantidas.');
   processor=openDriveWorker();
   const describe=s=>s.plans+' objetivos · '+s.cards+' cartões\nRegistros de estudo: '+s.logs+' de questões · '+s.focus+' de tempo · '+s.quizzes+' de quizzes.';
   const remote=[];
-  for(let i=0;i<before.length;i++)remote.push('Drive'+(before.length>1?' · versão '+(i+1):'')+':\n'+describe(driveRecoverySummary(await readRevision(before[i],processor))));
+  for(let i=0;i<before.length;i++)remote.push('Drive'+(before.length>1?' · versão '+(i+1):'')+':\n'+describe(driveRecoverySummary(await readRevision(before[i],processor,connection))));
   await studyQueue;
   if(storageBlocked||connection!==driveToken)throw Error('A gravação ou a conexão mudou. Confira os históricos novamente.');
   if(state.plans.some(p=>p.timer))throw Error('Pare e salve a sessão em andamento antes de conferir os históricos.');
@@ -4393,23 +4451,23 @@ async function driveRecoverLocal(){
   const message='Neste aparelho:\n'+describe(driveRecoverySummary(snapshot))+'\n\n'+(remote.length?remote.join('\n\n'):'Drive: ainda não há histórico salvo nesta configuração.')+'\n\nUsar o histórico deste aparelho como referência no Drive?\nAs versões anteriores do Drive continuarão preservadas. Os dados que existam somente nelas não serão incorporados automaticamente. Outros aparelhos poderão receber este histórico ao sincronizar.\n\nConfirme apenas se esta é a cópia que deseja usar.';
   if(!confirm(message)){driveStatus('Conferência cancelada. A sincronização continua pausada e nenhum histórico foi enviado.');return false}
   await studyQueue;
-  const checked=heads(await driveFiles());
+  const checked=heads(await driveFiles(connection));
   if(storageBlocked||connection!==driveToken||edit!==driveEdit||state.plans.some(p=>p.timer)||!equalStudy(checked,before))throw Error('O histórico mudou durante a conferência. Confira novamente; esta tentativa não enviou uma nova versão.');
   driveStatus('Gravando uma nova revisão. As versões anteriores serão preservadas…');
   // Each new revision has at most two parents; the chain retains every prior head.
-  let head=await writeRevision(snapshot,before.slice(0,2),processor,true);
+  let head=await writeRevision(snapshot,before.slice(0,2),processor,true,connection);
   for(const tip of before.slice(2)){
    if(connection!==driveToken)throw Error('A conexão mudou durante o envio. Confira os históricos novamente.');
-   head=await writeRevision(snapshot,[head,tip],processor,true);
+   head=await writeRevision(snapshot,[head,tip],processor,true,connection);
   }
   if(connection!==driveToken)throw Error('A conexão mudou durante o envio. Confira os históricos novamente.');
-  const uploaded=heads(await driveFiles());
+  const uploaded=heads(await driveFiles(connection));
   if(uploaded.length!==1||uploaded[0]!==head)throw Error('Outro aparelho enviou alterações durante o envio. As versões foram preservadas; confira novamente.');
   // Save the current state, including any study recorded while the approved snapshot uploaded.
   await scheduleSave(state,head);
   await studyQueue;
   if(storageBlocked||connection!==driveToken||driveBase!==head)throw Error('Não foi possível confirmar a gravação local. A sincronização continua pausada.');
-  const finalHeads=heads(await driveFiles());
+  const finalHeads=heads(await driveFiles(connection));
   await studyQueue;
   if(storageBlocked||connection!==driveToken||finalHeads.length!==1||finalHeads[0]!==head)throw Error('O histórico mudou durante a gravação. As versões foram preservadas; confira novamente.');
   drivePauseSync(false);driveConflict=false;
@@ -4423,33 +4481,34 @@ async function driveRecoverLocal(){
  }finally{processor?.close();driveBusy=false;updateDriveRecovery();if(sendPending)queueDrive()}
 }
 async function driveSync(){
- if(!driveToken||driveBusy||storageBlocked)return;
+ if(!driveToken||driveBusy||driveLoginPending||storageBlocked||studyReplacementBusy)return;
  if(driveRecoveryBlocked()){if(!driveMessage)driveStatus('Sincronização pausada. Confira os históricos antes de continuar.');else updateDriveRecovery();return}
  clearTimeout(driveClock);
  driveBusy=true;followReady='';driveStatus('Sincronizando…');
- let processor;
+ let processor;const connection=driveToken;
  try{
  if(!window.CompressionStream||!window.Worker)throw Error('Atualize o navegador para sincronizar.');
- const files=await driveFiles(),map=new Map(files.map(f=>[f.id,f])),tips=heads(files);
- await studyQueue;if(storageBlocked)throw Error('Gravação local bloqueada');const baseId=driveBase;
+ const files=await driveFiles(connection),map=new Map(files.map(f=>[f.id,f])),tips=heads(files);
+ await studyQueue;assertDriveConnection(connection);if(storageBlocked)throw Error('Gravação local bloqueada');const baseId=driveBase;
  if(baseId&&!map.has(baseId))throw Error('O histórico vinculado não está nesta conta. Reconecte à conta Google original.');
  processor=openDriveWorker();
- let head=tips.shift()||'',cloud=await readRevision(head,processor);
+ let head=tips.shift()||'',cloud=await readRevision(head,processor,connection);
  // Immutable revisions keep simultaneous writes on separate branches.
  for(const tip of tips){
- const right=ancestors(tip,map),shared=[...ancestors(head,map)].find(id=>right.has(id));
-  const base=await readRevision(shared,processor),revision=await readRevision(tip,processor);
+ const shared=commonDriveAncestor(head,tip,map);
+  const base=await readRevision(shared,processor,connection),revision=await readRevision(tip,processor,connection);
   cloud=validate((await processor.run('merge',base,cloud,revision)).merged);
-  const joined=await writeRevision(cloud,[head,tip],processor);map.set(joined,{id:joined,appProperties:{p:head,q:tip}});head=joined;
+  const joined=await writeRevision(cloud,[head,tip],processor,false,connection);map.set(joined,{id:joined,appProperties:{p:head,q:tip}});head=joined;
  }
- const base=baseId===head?cloud:await readRevision(baseId,processor);
+ const base=baseId===head?cloud:await readRevision(baseId,processor,connection);
  const edit=driveEdit;
  driveStatus('Conferindo os históricos…');
  const result=await processor.run('mergeLocal',base,state,cloud);
+ assertDriveConnection(connection);
  const merged=validate(result.merged);
  if(!head||!result.sameRemote){
   driveStatus('Enviando histórico ao Drive…');
-  head=await writeRevision(merged,head?[head]:[],processor);
+  head=await writeRevision(merged,head?[head]:[],processor,false,connection);
  }
  let current=merged,localChanged=!result.sameLocal,needsUpload=false;
  // Keep edits made while the worker or Drive request was running.
@@ -4464,16 +4523,19 @@ async function driveSync(){
   needsUpload=!reconciled.sameRemote;
  }
  if(storageBlocked)throw Error('Gravação local bloqueada');
+ assertDriveConnection(connection);
+ if(studyReplacementBusy)throw Error('Aguarde a gravação do histórico local antes de sincronizar.');
  if(driveRecoveryBlocked())throw Error('A sincronização está pausada. Confira os históricos antes de continuar.');
  const committedEdit=driveEdit;
  if(localChanged)state=current;
  if(localChanged||driveBase!==head)await scheduleSave(state,head);
+ assertDriveConnection(connection);
  if(localChanged)refreshDriveView();
  if(needsUpload||committedEdit!==driveEdit){queueDrive();return}
- const checked=heads(await driveFiles());if(checked.length!==1||checked[0]!==head){queueDrive();return}
+ const checked=heads(await driveFiles(connection));if(checked.length!==1||checked[0]!==head){queueDrive();return}
  if(committedEdit!==driveEdit){queueDrive();return}
  driveStatus('Sincronizado às '+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}));
- followReady=driveToken;if(followCan()){followLastSnapshot=followMetrics();void followAuto(followLastSnapshot);}
+ followReady=connection;if(followCan()){followLastSnapshot=followMetrics();void followAuto(followLastSnapshot);}
  }catch(e){
   const conflict=driveConflictMessage(e);
   let message=e.name==='TimeoutError'?'O Drive demorou para responder. Tente sincronizar novamente.':e.message||'Não foi possível sincronizar o histórico.';
@@ -4493,6 +4555,8 @@ const key='assistente-estudos-v1', initial=()=>installOfficialProgram({topics:[.
 let state=initial(),tab='Painel',onSave,practice=null,storageError='';
 // The legacy snapshot is never deleted: export it from the old address before migrating.
 let studyDB=null, studyRev=0, driveBase='', studyQueue=Promise.resolve(), storageBlocked=false, storageMode='Inicializando', pendingWrites=0;
+let studyReplacementBusy=false,legacyStudyRaw='';
+const studyLegacyMarkerKey='study-legacy-source-v1';
 // Automatic, local recovery copies. Drive revisions remain immutable merge bases.
 const studyCheckpointKey='study-checkpoint-index-v1';
 const studyCheckpointPolicy={recent:8,daily:7,weekly:4,interval:30*60*1000};
@@ -4549,10 +4613,10 @@ function createStudyCheckpoint(reason,snapshot=state){
   if(!studyDB||storageBlocked)throw checkpointStoreError();
   const raw=new Blob([JSON.stringify(copy)],{type:'application/json'}),encoding=typeof CompressionStream==='function'?'gzip':'json';
   const data=encoding==='gzip'?await new Response(raw.stream().pipeThrough(new CompressionStream('gzip'))).blob():raw;
-  const record={id:crypto.randomUUID(),created:Date.now(),reason:['antes-importacao','antes-restauracao','manual'].includes(reason)?reason:'automatica',encoding,data,size:data.size,checksum:await checkpointDigest(data),summary:driveRecoverySummary(copy)};
+  const record={id:crypto.randomUUID(),created:Date.now(),reason:['antes-importacao','antes-restauracao','legado-recuperado','manual'].includes(reason)?reason:'automatica',encoding,data,size:data.size,checksum:await checkpointDigest(data),summary:driveRecoverySummary(copy)};
   const verified=await decodeStudyCheckpoint(record);if(!equalStudy(verified,copy))throw Error('A cópia não reproduziu o histórico. Nenhuma cópia antiga foi removida.');
   await writeStudyCheckpoint(record);studyCheckpointLast=record.created;
-  checkpointStatus('Última cópia automática: '+new Date(record.created).toLocaleString('pt-BR')+'.');
+  checkpointStatus('Última cópia de segurança: '+new Date(record.created).toLocaleString('pt-BR')+'.');
   return record.id;
  });
  studyCheckpointQueue=job.catch(()=>{});return job;
@@ -4561,7 +4625,7 @@ async function autoStudyCheckpoint(snapshot){
  if(studyCheckpointPending||!studyDB||storageBlocked||Date.now()-studyCheckpointLast<studyCheckpointPolicy.interval)return;
  studyCheckpointPending=true;
  try{
-  if(!studyCheckpointLast){const copies=await listStudyCheckpoints();studyCheckpointLast=copies[0]?.created||0;if(studyCheckpointLast)checkpointStatus('Última cópia automática: '+new Date(studyCheckpointLast).toLocaleString('pt-BR')+'.')}
+  if(!studyCheckpointLast){const copies=await listStudyCheckpoints();studyCheckpointLast=copies[0]?.created||0;if(studyCheckpointLast)checkpointStatus('Última cópia de segurança: '+new Date(studyCheckpointLast).toLocaleString('pt-BR')+'.')}
   if(Date.now()-studyCheckpointLast>=studyCheckpointPolicy.interval)await createStudyCheckpoint('automatica',snapshot);
  }catch(e){checkpointStatus(e.message)}finally{studyCheckpointPending=false}
 }
@@ -4569,18 +4633,20 @@ async function loadStudyCheckpoint(id){
  const copies=await listStudyCheckpoints();if(!copies.some(x=>x.id===id))throw Error('Esta cópia já não está disponível. Abra a lista novamente.');
  return decodeStudyCheckpoint(await studyCheckpointRead('study-checkpoint:'+id));
 }
-function downloadStudySnapshot(snapshot,filename){
- const url=URL.createObjectURL(new Blob([JSON.stringify(snapshot)],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),5000);
+function downloadStudyFile(text,filename){
+ const url=URL.createObjectURL(new Blob([text],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),5000);
 }
+function downloadStudySnapshot(snapshot,filename){downloadStudyFile(JSON.stringify(snapshot),filename)}
 async function openStudyCheckpoints(){
  let dialog=document.querySelector('#studyBackupDialog');if(dialog){dialog.showModal();return}
  dialog=document.createElement('dialog');dialog.id='studyBackupDialog';dialog.setAttribute('aria-labelledby','studyBackupTitle');
- dialog.innerHTML='<div class="between"><h2 id="studyBackupTitle">Cópias automáticas</h2><button type="button" data-checkpoint="close">Fechar</button></div><p>Guardadas neste navegador: até 8 recentes, 7 diárias e 4 semanais. A rotação acontece somente quando uma nova cópia é gravada com sucesso. Exporte uma cópia para guardar fora deste aparelho.</p><p id="studyBackupStatus" role="status">Carregando cópias…</p><div id="studyBackupList"></div>';
+ dialog.innerHTML='<div class="between"><h2 id="studyBackupTitle">Cópias automáticas</h2><button type="button" data-checkpoint="close">Fechar</button></div><p>Guardadas neste navegador: até 8 recentes, 7 diárias e 4 semanais. A rotação acontece somente quando uma nova cópia é gravada com sucesso. Exporte uma cópia para guardar fora deste aparelho.</p>'+(legacyStudyRaw?'<section class="box"><strong>Cópia de compatibilidade preservada</strong><p>Conteúdo guardado pela versão antiga deste navegador. Pode diferir do histórico aberto; baixe e confira antes de escolher uma restauração.</p><button type="button" data-checkpoint="legacy">Baixar cópia de compatibilidade</button></section>':'')+'<p id="studyBackupStatus" role="status">Carregando cópias…</p><div id="studyBackupList"></div>';
  document.body.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();
  const status=dialog.querySelector('#studyBackupStatus'),list=dialog.querySelector('#studyBackupList');let busy=false;
  dialog.addEventListener('click',async event=>{
   const button=event.target.closest('[data-checkpoint]');if(!button||busy)return;
   if(button.dataset.checkpoint==='close'){dialog.close();return}
+  if(button.dataset.checkpoint==='legacy'){downloadStudyFile(legacyStudyRaw,'meus-estudos-compatibilidade.json');status.textContent='Cópia de compatibilidade preparada para baixar. O histórico aberto não mudou.';return}
   busy=true;button.disabled=true;
   try{
    const snapshot=await loadStudyCheckpoint(button.dataset.id);if(!dialog.isConnected||!dialog.open)return;
@@ -4594,7 +4660,7 @@ async function openStudyCheckpoints(){
  });
  try{
   const entries=await listStudyCheckpoints();if(!dialog.isConnected)return;
-  const reasons={automatica:'Automática',manual:'Manual','antes-importacao':'Antes de importar concurso','antes-restauracao':'Antes de restaurar'};
+  const reasons={automatica:'Automática',manual:'Manual','antes-importacao':'Antes de importar concurso','antes-restauracao':'Antes de restaurar','legado-recuperado':'Recuperada do armazenamento de compatibilidade'};
   list.innerHTML=entries.map(e=>'<section class="box"><strong>'+esc(new Date(e.created).toLocaleString('pt-BR'))+'</strong><p>'+esc(reasons[e.reason]||'Cópia de segurança')+' · '+esc(e.summary?.plans||0)+' objetivos · '+esc(e.summary?.cards||0)+' cartões</p><div class="actions"><button type="button" data-checkpoint="download" data-id="'+esc(e.id)+'">Baixar</button><button type="button" data-checkpoint="restore" data-id="'+esc(e.id)+'">Restaurar</button></div></section>').join('');
   status.textContent=entries.length?entries.length+' cópias disponíveis.':'Nenhuma cópia automática disponível ainda. A primeira é criada ao guardar os estudos.';
  }catch(e){status.textContent=e.message}
@@ -4602,7 +4668,31 @@ async function openStudyCheckpoints(){
 
 function smallGet(k){try{return localStorage.getItem(k)||''}catch{return ''}}
 function smallSet(k,v){try{localStorage.setItem(k,v)}catch{}}
-function showStorage(message){storageError=message;const el=document.querySelector('#status');if(el)el.textContent=message}
+function showStorage(message){storageError=message;const el=document.querySelector('#status');if(el)el.textContent=message;if(storageBlocked)updateStorageProtection()}
+function lockStudyEditing(){
+ const nodes=[...document.querySelectorAll('main,dialog[open]')].map(node=>({node,inert:node.inert}));
+ for(const {node} of nodes)node.inert=true;
+ return ()=>{for(const {node,inert} of nodes)node.inert=storageBlocked||inert};
+}
+function protectStudyEvent(event){
+ if((storageBlocked||studyReplacementBusy)&&!event.target?.closest?.('#storageProtectionPanel')){event.preventDefault();event.stopImmediatePropagation()}
+}
+for(const type of ['click','input','change','submit'])document.addEventListener(type,protectStudyEvent,true);
+function updateStorageProtection(){
+ if(!storageBlocked)return;
+ const main=document.querySelector('main');if(main)main.inert=true;
+ for(const dialog of document.querySelectorAll('dialog[open]'))dialog.close();
+ let panel=document.querySelector('#storageProtectionPanel');
+ if(!panel){
+  panel=document.createElement('section');panel.id='storageProtectionPanel';panel.className='wrap box';panel.setAttribute('aria-labelledby','storageProtectionTitle');
+  panel.innerHTML='<h2 id="storageProtectionTitle">Estudos em proteção</h2><p data-storage-message role="alert"></p><p>As ações de estudo estão bloqueadas para evitar alterações que pareçam salvas. Exporte as cópias disponíveis e reabra o aplicativo após verificar o armazenamento do navegador.</p><p data-storage-summary></p><div class="actions"><button type="button" data-storage-recovery="current">Baixar cópia exibida</button><button type="button" data-storage-recovery="legacy">Baixar cópia de compatibilidade</button><button type="button" data-storage-recovery="reload">Reabrir aplicativo</button></div>';
+  panel.addEventListener('click',event=>{const button=event.target.closest('[data-storage-recovery]');if(!button)return;event.stopPropagation();const action=button.dataset.storageRecovery;if(action==='current')downloadStudySnapshot(state,'meus-estudos-em-protecao.json');else if(action==='legacy')downloadStudyFile(legacyStudyRaw,'meus-estudos-compatibilidade.json');else if(action==='reload')location.reload()});
+  document.body.insertBefore(panel,main);
+ }
+ panel.querySelector('[data-storage-message]').textContent=storageError;
+ const summary=driveRecoverySummary(state);panel.querySelector('[data-storage-summary]').textContent='Cópia exibida: '+summary.plans+' objetivos e '+summary.cards+' cartões. Não a considere a versão mais recente se o armazenamento principal não pôde ser lido.';
+ panel.querySelector('[data-storage-recovery="legacy"]').hidden=!legacyStudyRaw;
+}
 function openStudyDB(){return new Promise((resolve,reject)=>{const request=indexedDB.open('assistente-estudos-local-v2',1);request.onupgradeneeded=()=>request.result.createObjectStore('records');request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);request.onblocked=()=>reject(Error('Banco ocupado por outra aba'))})}
 function dbRead(){return new Promise((resolve,reject)=>{const tx=studyDB.transaction('records','readonly'),r=tx.objectStore('records').get('history');r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)})}
 function dbWrite(snapshot,base){return new Promise((resolve,reject)=>{
@@ -4613,17 +4703,54 @@ function dbWrite(snapshot,base){return new Promise((resolve,reject)=>{
 })}
 function scheduleSave(snapshot,baseOverride){
  const copy=structuredClone(snapshot);pendingWrites++;
- const job=studyQueue.then(async()=>{if(storageBlocked)throw Error('Gravação bloqueada. Exporte o histórico desta aba.');const base=baseOverride===undefined?driveBase:baseOverride;if(studyDB)await dbWrite(copy,base);else{localStorage.setItem(key,JSON.stringify(copy));smallSet('estudos-base-drive',base);driveBase=base}});
- studyQueue=job.catch(e=>{storageBlocked=true;showStorage(e.message+' Os dados em memória continuam disponíveis. Exporte em Objetivos.');}).finally(()=>{pendingWrites--});job.then(()=>{void autoStudyCheckpoint(copy)},()=>{});return job;
+ const job=studyQueue.then(async()=>{if(storageBlocked||!studyDB)throw Error('Estudos em proteção: a gravação local está indisponível. Exporte as cópias disponíveis e reabra o aplicativo.');const base=baseOverride===undefined?driveBase:baseOverride;await dbWrite(copy,base)});
+ studyQueue=job.catch(e=>{storageBlocked=true;showStorage(e.message+' Os dados em memória continuam disponíveis para exportar em Estudos em proteção.');}).finally(()=>{pendingWrites--});job.then(()=>{void autoStudyCheckpoint(copy)},()=>{});return job;
+}
+async function commitStudyReplacement(next,{previous=state,edit=driveEdit}={}){
+ if(storageBlocked||studyReplacementBusy)throw Error('A gravação local está bloqueada ou há outra alteração em andamento.');
+ if(state!==previous||driveEdit!==edit)throw Error('O histórico mudou. Confira os dados e tente novamente.');
+ const candidate=validate(structuredClone(next)),before=structuredClone(previous);
+ studyReplacementBusy=true;const unlock=lockStudyEditing();
+ try{
+  await studyQueue;
+  if(storageBlocked||state!==previous||driveEdit!==edit||!equalStudy(state,before))throw Error('O histórico mudou durante a gravação pendente. A cópia aberta foi mantida.');
+  await scheduleSave(candidate);
+  // UI input and Drive commits are blocked while awaiting the transaction. If another
+  // asynchronous producer still changes state, preserve that edit instead of replacing it.
+  if(state!==previous||driveEdit!==edit||!equalStudy(state,before)){
+   await scheduleSave(state);
+   throw Error('O histórico mudou durante a gravação. A edição mais recente foi preservada; confira novamente.');
+  }
+  state=candidate;driveEdit++;
+  if(storageMode==='IndexedDB')showStorage('');
+  render();queueDrive();return true;
+ }finally{studyReplacementBusy=false;unlock();if(storageBlocked)updateStorageProtection()}
+}
+function writeStudyLegacyMarker(value){return new Promise((resolve,reject)=>{
+ const tx=studyDB.transaction('records','readwrite');tx.objectStore('records').put(value,studyLegacyMarkerKey);
+ tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error||Error('Não foi possível registrar a conferência da cópia antiga.'));tx.onerror=()=>{};
+})}
+async function preserveLegacyStudy(raw,snapshot,existing){
+ if(!raw||!snapshot)return;
+ const checksum=await checkpointDigest(new Blob([raw])),marker=await studyCheckpointRead(studyLegacyMarkerKey);
+ if(marker?.checksum===checksum)return;
+ let checkpoint='';
+ if(existing&&!equalStudy(snapshot,state)){
+  checkpoint=await createStudyCheckpoint('legado-recuperado',snapshot);
+  showStorage('Uma cópia diferente do armazenamento de compatibilidade foi preservada em Cópias automáticas. O histórico aberto não foi substituído; baixe e confira as cópias antes de escolher uma restauração.');
+ }
+ await writeStudyLegacyMarker({checksum,checkpoint,checked:Date.now()});
 }
 async function initStorage(){
  const main=document.querySelector('main');main.inert=true;document.querySelector('#status').textContent='Carregando histórico local…';
  try{
-  const legacy=smallGet(key);let legacyState=null;
+  const legacy=smallGet(key);legacyStudyRaw=legacy;let legacyState=null;
   try{if(legacy)legacyState=validate(JSON.parse(legacy))}catch{showStorage('Cópia antiga inválida; preserve o arquivo original.');}
-  try{studyDB=await openStudyDB();const existing=await dbRead();if(existing){state=validate(existing.state);studyRev=existing.rev;driveBase=existing.base||'';}else{if(legacy&&!legacyState)throw Error('Cópia anterior inválida');state=legacyState||state;driveBase=smallGet('estudos-base-drive');await dbWrite(structuredClone(state),driveBase)}storageMode='IndexedDB';studyDB.onversionchange=()=>{studyDB.close();storageBlocked=true;showStorage('Atualização do armazenamento. Exporte e reabra o aplicativo.')};}
-  catch(e){if(studyDB){studyDB.close();studyDB=null;storageBlocked=true;storageMode='Proteção contra perda';showStorage('IndexedDB indisponível ou histórico incompatível. Não gravaremos por cima. Exporte uma cópia se necessário. '+e.message);}else{if(legacyState)state=legacyState;driveBase=smallGet('estudos-base-drive');storageMode='Compatibilidade (localStorage)';if(legacy&&!legacyState)storageBlocked=true;showStorage('IndexedDB indisponível neste navegador. Modo de compatibilidade: exporte cópias frequentes.')}}
- }finally{main.inert=false;render();if(studyDB&&!storageBlocked)void autoStudyCheckpoint(state)}
+  try{studyDB=await openStudyDB();const existing=await dbRead();if(existing){state=validate(existing.state);studyRev=existing.rev;driveBase=existing.base||'';}else{if(legacy&&!legacyState)throw Error('Cópia anterior inválida');state=legacyState||state;driveBase=smallGet('estudos-base-drive');await dbWrite(structuredClone(state),driveBase)}storageMode='IndexedDB';studyDB.onversionchange=()=>{studyDB.close();storageBlocked=true;showStorage('Atualização do armazenamento. Exporte e reabra o aplicativo.')};
+   try{await preserveLegacyStudy(legacy,legacyState,existing)}catch(e){showStorage('A cópia de compatibilidade continua preservada e pode ser baixada em Cópias automáticas. Não foi possível concluir sua conferência: '+e.message)}
+  }
+  catch(e){storageBlocked=true;if(studyDB){studyDB.close();studyDB=null;storageMode='Proteção contra perda';showStorage('Armazenamento indisponível ou histórico incompatível. O histórico existente não será sobrescrito. '+e.message);}else{if(legacyState)state=legacyState;driveBase=smallGet('estudos-base-drive');storageMode='Recuperação (somente leitura)';showStorage('Armazenamento principal indisponível. A cópia de compatibilidade, quando disponível, pode ser anterior ao histórico principal. Baixe as cópias e reabra o aplicativo; novos estudos não serão gravados neste modo.')}}
+ }finally{main.inert=storageBlocked;render();if(storageBlocked)updateStorageProtection();if(studyDB&&!storageBlocked)void autoStudyCheckpoint(state)}
 }
 window.addEventListener('beforeunload',e=>{if(pendingWrites||storageBlocked){e.preventDefault();e.returnValue=''}});
 
@@ -4658,7 +4785,7 @@ function validate(x){
  }
  return installOfficialProgram(preserveReviewDays(x))
 }
-function persist(){driveEdit++;const saved=scheduleSave(state);saved.then(()=>{if(!storageBlocked){if(storageMode==='IndexedDB')showStorage('');queueDrive()}}).catch(()=>{});render();return saved}
+function persist(){if(studyReplacementBusy){const blocked=Promise.reject(Error('Aguarde a gravação da alteração atual.'));blocked.catch(()=>{});return blocked}driveEdit++;const saved=scheduleSave(state);saved.then(()=>{if(!storageBlocked){if(storageMode==='IndexedDB')showStorage('');queueDrive()}}).catch(()=>{});render();return saved}
 const plan=()=>state.plans[state.active],topics=()=>state.topics.filter(t=>plan().ids.includes(t.id)).map(t=>plan().edital?.bindings?.[t.id]?{...t,...plan().edital.bindings[t.id]}:plan().own&&!(plan().localIds||[]).includes(t.id)?{...t,inc:null,source:'Sem referência de incidência para este objetivo'}:t),fmt=n=>Number(n).toLocaleString('pt-BR'),pct=t=>effectiveInc(t)===null?'Incidência desconhecida':fmt(effectiveInc(t))+'% na amostra',btn=(label,act,id='',primary=false)=>'<button type="button" data-act="'+act+'" data-id="'+esc(id)+'" class="'+(primary?'primary':'')+'">'+esc(label)+'</button>';
 function sums(rows){return rows.reduce((a,l)=>({n:a.n+l.n,ok:a.ok+l.ok}),{n:0,ok:0})}
 function stats(id){return sums(state.logs.filter(l=>l.id===id&&l.fresh))}
@@ -4941,7 +5068,7 @@ function weights(){
   }
  });
 }
-function backup(){const url=URL.createObjectURL(new Blob([JSON.stringify(state)],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download='meus-estudos.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),5000)}
+function backup(){downloadStudySnapshot(state,'meus-estudos.json')}
 document.onclick=e=>{const b=e.target.closest('[data-act]');if(!b)return;const id=b.dataset.id;if(b.dataset.act.startsWith('follow')){void followAction(b.dataset.act,id);return}switch(b.dataset.act){
  case 'weekSample':{
   const samples=document.querySelector('#weekSamples');
@@ -4955,10 +5082,9 @@ document.onclick=e=>{const b=e.target.closest('[data-act]');if(!b)return;const i
  case 'practiceTab':practiceTab=id;break;case 'assetEdit':manageAsset(id,false);return;case 'assetDelete':manageAsset(id,true);return;case 'catalogPair':createPair();$('#form [name="mode"]').value=collectionKind;return;case 'period':period=id;break;case 'nav':navigateStudy(id);return;case 'navMore':openStudyMore();return;case 'navMoreClose':closeStudyMore();return;case 'study':study(id);return;case 'add':addTopic();return;case 'newPlan':newPlan();return;case 'chooseDefault':state.onboarded=true;tab='Painel';persist();return;case 'weights':weights();return;case 'priorityEdit':priorityEditor();return;case 'contestExport':exportContest();return;case 'incidenceEdit':incidenceEditor(id);return;
  case 'driveSetup':openDriveSettings();return;
  case 'driveSync':driveSync();return;case 'driveRecover':void driveRecoverLocal();return;case 'driveConnect':driveConnect();return;case 'driveOff':if(!driveBusy&&!followBusy){followReady='';followGranted=false;followView=null;driveToken='';driveCache.clear();clearTimeout(driveClock);driveStatus('Desconectado');render()}return;case 'backup':backup();return;case 'studyCheckpoints':void openStudyCheckpoints();return;case 'restore':$('#file').click();return;
- case 'quickQuiz':tab='Praticar';playQuiz('');render();return;case 'play':playQuiz(id);return;
+ case 'play':playQuiz(id);return;
  case 'revenge':playQuiz('',true);return;
  case 'quizPick':quizPick(id);return;
- case 'quizCard':quizCard();return;
  case 'quizNext':quizNext();return;
  case 'cardToQuiz':{const c=id?inventory().find(r=>r.key===id&&r.type==='flash')?.item:shownCard;if(c)createQuestion(c);return}case 'newQuestion':createQuestion();return;case 'newPair':createPair();return;case 'pairs':startPairs(id);return;case 'pairleft':pickPair('left',+id);return;case 'pairright':pickPair('right',+id);return;case 'lobby':pairing=null;practice=null;break;
  case 'releaseAnki':releaseAnki();return;case 'ankiImport':ankiImport();return;case 'catalogPrev':catalogPage=Math.max(0,catalogPage-1);break;case 'catalogNext':catalogPage++;break;case 'myCards':openCardInventory();break;case 'card':flashEditor(null);return;
@@ -4975,7 +5101,7 @@ document.onclick=e=>{const b=e.target.closest('[data-act]');if(!b)return;const i
  case 'deckPersonal':deckMode='personal';faceUp=false;break;
  case 'deckStarter':deckMode='starter';faceUp=false;break;
  case 'flip':toggleFace();return;
- case 'deckKeep':case 'deckSkip':case 'deckAgain':case 'deckDoubt':case 'deckGood':case 'deckEasy':gradeCard(b.dataset.act);return;
+ case 'deckAgain':case 'deckDoubt':case 'deckGood':case 'deckEasy':gradeCard(b.dataset.act);return;
  }render()};
 document.onchange=async e=>{
  if(e.target.id==='plans'){state.active=+e.target.value;persist()}
@@ -4990,15 +5116,15 @@ document.onchange=async e=>{
 const followScope='https://www.googleapis.com/auth/drive.file',followMarker='estudos-acompanhamento-v1';
 let followGranted=false,followReady='',followBusy=false,followInfo='',followView=null,followLastSnapshot=null;
 const followEnabled=()=>smallGet('estudos-acomp-optin')==='1';
-function followDate(d){return dayKey(d)}
 function followMetrics(now=new Date()){
  const p=plan(),start=dayPlus(now,-((now.getDay()+6)%7)),key=dayKey(start),today=dayKey(now),end=dayKey(dayPlus(start,7));
  const validDate=d=>typeof d==='string'&&d>=key&&d<end&&d<=today;
- const sessions=(p.focusHistory||[]).filter(f=>Number.isFinite(f.ms)&&f.ms>0&&Number.isFinite(f.ended)&&f.ended<=+now&&validDate(dayKey(new Date(f.ended))));
+ const cutoff=new Date(start);cutoff.setHours(0,0,0,0);
+ const focus=focusTimeSummary(p,+cutoff,+now),sessions=focus.sessions;
  const logs=state.logs.filter(l=>p.ids.includes(l.id)&&l.fresh&&Number.isFinite(l.time)&&l.time<=+now&&validDate(dayKey(new Date(l.time))));
  const daily=Array.from({length:7},(_,i)=>{const date=dayKey(dayPlus(start,i));return {date,min:Math.round(sessions.filter(f=>dayKey(new Date(f.ended))===date).reduce((a,f)=>a+f.ms,0)/60000)}});
  const q=sums(logs),list=studyItems().filter(t=>!p.officialATRFB||officialIds.has(t.id));
- return {start:key,end:dayKey(dayPlus(start,6)),today,weeklyGoal:scheduleConfig().minutes.reduce((a,b)=>a+b,0),minutes:Math.round(sessions.reduce((a,f)=>a+f.ms,0)/60000),todayMinutes:daily.find(x=>x.date===today)?.min||0,days:daily,questions:q.n,correct:q.ok,complete:list.filter(t=>stage(t.id)===2).length,total:list.length};
+ return {objective:{name:p.name,scope:'active-objective'},start:key,end:dayKey(dayPlus(start,6)),today,weeklyGoal:scheduleConfig().minutes.reduce((a,b)=>a+b,0),minutes:Math.round(focus.total/60000),todayMinutes:daily.find(x=>x.date===today)?.min||0,days:daily,questions:q.n,correct:q.ok,complete:list.filter(t=>stage(t.id)===2).length,total:list.length};
 }
 function followHM(n){return Math.floor(n/60)+'h '+String(n%60).padStart(2,'0')+'min'}
 function followBR(d){return d.slice(8,10)+'/'+d.slice(5,7)+'/'+d.slice(0,4)}
@@ -5006,11 +5132,14 @@ function followBR(d){return d.slice(8,10)+'/'+d.slice(5,7)+'/'+d.slice(0,4)}
 function followPdf(m,now=new Date()){
  const escPdf=s=>Array.from(String(s)).map(ch=>{let c=ch.charCodeAt(0);if(c>255)return '-';return c<32||c>126?'\\'+c.toString(8).padStart(3,'0'):('()\\'.includes(ch)?'\\'+ch:ch)}).join('');
  const a=[],text=(x,y,s,size=13,bold=false,color='0.13 0.19 0.25')=>a.push(`${color} rg BT /${bold?'F2':'F1'} ${size} Tf 1 0 0 1 ${x} ${y} Tm (${escPdf(s)}) Tj ET`),rect=(x,y,w,h,c)=>a.push(`${c} rg ${x} ${y} ${w} ${h} re f`);
- rect(0,0,420,595,'0.96 0.97 0.98');rect(0,497,420,98,'0.09 0.16 0.24');text(24,558,'Acompanhamento',25,true,'1 1 1');text(24,533,'Assistente de Estudos | somente consulta',11,false,'0.83 0.90 0.95');text(24,513,followBR(m.start)+' a '+followBR(m.end),11,false,'0.83 0.90 0.95');
+ let objective='Objetivo: '+String(m.objective?.name||'Não informado neste registro').replace(/\s+/g,' ').trim();const objectiveLines=[];
+ while(objective.length>43){const space=objective.lastIndexOf(' ',43),cut=space>0?space:43;objectiveLines.push(objective.slice(0,cut));objective=objective.slice(cut).trim()}
+ objectiveLines.push(objective);if(objectiveLines.length>3)objectiveLines[2]=objectiveLines[2].slice(0,40)+'...';
+ rect(0,0,420,595,'0.96 0.97 0.98');rect(0,487,420,108,'0.09 0.16 0.24');text(24,566,'Acompanhamento',25,true,'1 1 1');text(24,547,'Objetivo ativo na sincronização | somente consulta',9,false,'0.83 0.90 0.95');objectiveLines.slice(0,3).forEach((line,i)=>text(24,534-i*11,line,9,true,'1 1 1'));text(24,496,followBR(m.start)+' a '+followBR(m.end),9,false,'0.83 0.90 0.95');
  text(24,471,'Meta semanal',13,true);text(24,440,followHM(m.minutes)+' / '+followHM(m.weeklyGoal),23,true);rect(24,420,372,9,'0.82 0.86 0.89');rect(24,420,372*Math.min(1,m.minutes/(m.weeklyGoal||1)),9,'0.12 0.48 0.35');text(24,400,m.weeklyGoal?Math.round(m.minutes/m.weeklyGoal*100)+'% da meta':'Meta não configurada',11);
  text(24,370,'Hoje',12,true);text(24,346,followHM(m.todayMinutes),20,true);text(218,370,'Questões inéditas',12,true);text(218,346,String(m.questions)+' | '+(m.questions?Math.round(m.correct/m.questions*100)+'% acertos':'sem registros'),16,true);
  text(24,312,'Tempo registrado por dia',13,true);let y=291;const names=['Seg','Ter','Qua','Qui','Sex','Sáb','Dom'],max=Math.max(1,...m.days.map(d=>d.min));m.days.forEach((d,i)=>{text(24,y,names[i],11);rect(67,y-1,210,8,'0.86 0.89 0.92');rect(67,y-1,210*d.min/max,8,'0.18 0.45 0.65');text(288,y,d.date>m.today?'—':followHM(d.min),10);y-=23});
- text(24,105,'Conteúdo concluído: '+m.complete+' de '+m.total+' assuntos',12,true);text(24,82,'Somente sessões encerradas e questões inéditas da semana.',9);text(24,65,'Atualizado: '+now.toLocaleString('pt-BR'),9);text(24,42,'Dados agregados. Nenhum material ou questão é compartilhado.',9);
+ text(24,105,'Conteúdo concluído: '+m.complete+' de '+m.total+' assuntos',12,true);text(24,82,'Tempo inclui prática complementar; questões somente inéditas.',9);text(24,65,'Atualizado: '+now.toLocaleString('pt-BR'),9);text(24,42,'Dados agregados. Nenhum material ou questão é compartilhado.',9);
  const stream=a.join('\n'),objs=['<< /Type /Catalog /Pages 2 0 R >>','<< /Type /Pages /Kids [3 0 R] /Count 1 >>','<< /Type /Page /Parent 2 0 R /MediaBox [0 0 420 595] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 6 0 R >>','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>',`<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`];
  let pdf='%PDF-1.4\n',offsets=[0];objs.forEach((o,i)=>{offsets.push(pdf.length);pdf+=`${i+1} 0 obj\n${o}\nendobj\n`});const x=pdf.length;pdf+='xref\n0 7\n0000000000 65535 f \n'+offsets.slice(1).map(v=>String(v).padStart(10,'0')+' 00000 n \n').join('')+`trailer\n<< /Size 7 /Root 1 0 R >>\nstartxref\n${x}\n%%EOF\n`;return new Blob([pdf],{type:'application/pdf'});
 }
@@ -5019,16 +5148,23 @@ function followLink(id){return 'https://drive.google.com/file/d/'+encodeURICompo
 function followReadLinks(){try{const a=JSON.parse(smallGet('estudos-acomp-links')||'[]');return Array.isArray(a)?a.filter(x=>x&&/^[\w-]{10,200}$/.test(x.id)&&typeof x.name==='string').slice(0,50):[]}catch{return []}}
 function followSaveLinks(a){smallSet('estudos-acomp-links',JSON.stringify(a))}
 function followParseLink(raw){try{const u=new URL(raw);if(u.protocol!=='https:'||u.hostname!=='drive.google.com')return '';return (/^\/file\/d\/([\w-]{10,200})(?:\/|$)/.exec(u.pathname)?.[1]||(/^[\w-]{10,200}$/.test(u.searchParams.get('id')||'')&&u.pathname==='/open'?u.searchParams.get('id'):''))}catch{return ''}}
-function followScreen(){const links=followReadLinks(),v=followView;return '<h1>Acompanhamento</h1><p class="sub">Compartilhamento voluntário de indicadores. Seus estudos e os de outras pessoas continuam independentes.</p><section class="box"><h2>Meu progresso compartilhado</h2><p>Somente tempo registrado, meta semanal, dias estudados, questões inéditas, percentual de acertos e total de assuntos concluídos. Nenhum resumo, material ou histórico bruto.</p><p id="followStatus" role="status">'+esc(followInfo||'Não há compartilhamento confirmado nesta sessão.')+'</p>'+(!followEnabled()?btn('Ativar compartilhamento','followEnable','',true):'<p class="sub">A atualização automática ocorre depois de uma sincronização bem-sucedida neste aparelho, com a permissão adicional ativa.</p>'+btn('Conectar / revisar autorização','followConnect')+' '+btn('Consultar compartilhamentos','followRefresh')+' '+btn('Pausar neste aparelho','followPause')+'<label>E-mail de quem pode acompanhar<input id="followEmail" type="email" placeholder="nome@gmail.com"></label>'+btn('Convidar para acompanhar','followInvite','',true)+(v?'<p><a target="_blank" rel="noopener noreferrer" href="'+followLink(v.id)+'">Abrir meu painel no Drive</a></p>'+v.readers.map(r=>'<div class="row between"><span>'+esc(r.emailAddress||'Pessoa autorizada')+'</span>'+btn('Revogar acesso','followRevoke',r.id)+'</div>').join(''):'') )+'</section><section class="box"><h2>Pessoas que acompanho</h2><p>Abra o convite recebido no Gmail ou guarde aqui o link do painel. Use a conta Google autorizada; o Drive controla o acesso. Reabra o painel para ver a última atualização.</p>'+links.map(x=>'<div class="row between"><a target="_blank" rel="noopener noreferrer" href="'+followLink(x.id)+'">'+esc(x.name)+'</a>'+btn('Remover atalho','followRemove',x.id)+'</div>').join('')+'<label>Nome do estudante<input id="followName" maxlength="60" placeholder="Nome ou apelido"></label><label>Link privado do Drive<input id="followURL" type="url" placeholder="https://drive.google.com/file/d/…/view"></label>'+btn('Guardar atalho','followAdd')+'</section>'}
+function followScreen(){
+ const links=followReadLinks(),v=followView,enabled=followEnabled(),manage=followCanManage();
+ const publishing=enabled?'<p class="sub">A atualização automática ocorre depois de uma sincronização bem-sucedida neste aparelho, com a permissão adicional ativa.</p>'+btn('Conectar / revisar autorização','followConnect')+' '+btn('Pausar neste aparelho','followPause')+'<label>E-mail de quem pode acompanhar<input id="followEmail" type="email" placeholder="nome@gmail.com"></label>'+btn('Convidar para acompanhar','followInvite','',true):'<p class="sub">As atualizações automáticas estão desativadas neste aparelho. Os acessos já concedidos continuam ativos.</p>'+btn('Ativar compartilhamento','followEnable','',true);
+ const access=(enabled||manage?'<div class="actions">'+btn('Consultar compartilhamentos','followRefresh')+'</div>':'')+(v?'<p><a target="_blank" rel="noopener noreferrer" href="'+followLink(v.id)+'">Abrir meu painel no Drive</a></p>'+v.readers.map(r=>'<div class="row between"><span>'+esc(r.emailAddress||'Pessoa autorizada')+'</span>'+(manage?btn('Revogar acesso','followRevoke',r.id):'')+'</div>').join(''):'')+(!enabled?'<p class="sub">Para retirar acessos, use as permissões do painel no Drive'+(!v?' (arquivo “Assistente de Estudos - Acompanhamento.pdf”)':'')+'.'+(manage?' Consultar ou revogar aqui não retoma as atualizações.':'')+'</p>':'');
+ return '<h1>Acompanhamento</h1><p class="sub">Compartilhamento voluntário de indicadores. Seus estudos e os de outras pessoas continuam independentes.</p><section class="box"><h2>Meu progresso compartilhado</h2><p>O painel identifica o objetivo ativo na última sincronização. Compartilha somente tempo registrado, meta semanal, dias estudados, questões inéditas, percentual de acertos e total de assuntos concluídos. Nenhum resumo, material ou histórico bruto.</p><p id="followStatus" role="status">'+esc(followInfo||'Não há compartilhamento confirmado nesta sessão.')+'</p>'+publishing+access+'</section><section class="box"><h2>Pessoas que acompanho</h2><p>Abra o convite recebido no Gmail ou guarde aqui o link do painel. Use a conta Google autorizada; o Drive controla o acesso. Reabra o painel para ver a última atualização.</p>'+links.map(x=>'<div class="row between"><a target="_blank" rel="noopener noreferrer" href="'+followLink(x.id)+'">'+esc(x.name)+'</a>'+btn('Remover atalho','followRemove',x.id)+'</div>').join('')+'<label>Nome do estudante<input id="followName" maxlength="60" placeholder="Nome ou apelido"></label><label>Link privado do Drive<input id="followURL" type="url" placeholder="https://drive.google.com/file/d/…/view"></label>'+btn('Guardar atalho','followAdd')+'</section>';
+}
 async function followRequest(url,opts={},token=driveToken){if(!token||token!==driveToken)throw Error('Reconecte o Drive.');const r=await fetch(url,{...opts,headers:{...opts.headers,Authorization:'Bearer '+token},signal:AbortSignal.timeout(45000)});if(!r.ok)throw Error('Acompanhamento: Google Drive retornou '+r.status+'. Confira a autorização ou reconecte.');if(token!==driveToken)throw Error('Sessão alterada.');return r}
 async function followFind(token){const q="trashed = false and 'me' in owners and appProperties has { key='estudosFeature' and value='"+followMarker+"' }",all=[];let page='';do{const p=new URLSearchParams({spaces:'drive',q,fields:'nextPageToken,files(id,ownedByMe,appProperties,mimeType)',pageSize:'100'});if(page)p.set('pageToken',page);const d=await(await followRequest(driveAPI+'?'+p,{},token)).json();all.push(...(d.files||[]));page=d.nextPageToken}while(page);if(all.length>1)throw Error('Há mais de um painel. Revise os arquivos no Drive antes de continuar.');const f=all[0];if(f&&(!f.ownedByMe||f.mimeType!=='application/pdf'))throw Error('Painel incompatível.');return f||null}
 async function followReaders(id,token){let page='',all=[];do{const p=new URLSearchParams({fields:'nextPageToken,permissions(id,type,role,emailAddress,deleted)',pageSize:'100'});if(page)p.set('pageToken',page);const d=await(await followRequest(driveAPI+'/'+encodeURIComponent(id)+'/permissions?'+p,{},token)).json();all.push(...(d.permissions||[]));page=d.nextPageToken}while(page);all=all.filter(p=>!p.deleted);if(all.some(p=>!(p.type==='user'&&['owner','reader'].includes(p.role))))throw Error('Painel com acesso público, grupo ou editor. Ajuste as permissões no Drive antes de publicar.');return all.filter(p=>p.role==='reader')}
 async function followHash(m){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(m)));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
 async function followWrite(f,m,token){const hash=await followHash(m);if(f?.appProperties?.snapshot===hash)return f;const b='estudos_acomp_'+crypto.randomUUID(),meta={appProperties:{estudosFeature:followMarker,snapshot:hash}};if(!f){meta.name='Assistente de Estudos - Acompanhamento.pdf';meta.mimeType='application/pdf';meta.copyRequiresWriterPermission=true}const body=new Blob(['--'+b+'\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n',JSON.stringify(meta),'\r\n--'+b+'\r\nContent-Type: application/pdf\r\n\r\n',followPdf(m),'\r\n--'+b+'--\r\n']);const url='https://www.googleapis.com/upload/drive/v3/files'+(f?'/'+encodeURIComponent(f.id):'')+'?uploadType=multipart&fields=id,ownedByMe,appProperties,mimeType';return (await(await followRequest(url,{method:f?'PATCH':'POST',headers:{'Content-Type':'multipart/related; boundary='+b},body},token)).json())}
-function followCan(){return followEnabled()&&followGranted&&driveToken&&followReady===driveToken&&!storageBlocked}
+function followCanManage(){return followGranted&&driveToken&&followReady===driveToken&&!storageBlocked}
+function followCan(){return followEnabled()&&followCanManage()}
 async function followAuto(snapshot){if(!followCan()||followBusy)return;const token=driveToken;followBusy=true;try{const f=await followFind(token);if(!f)return;const readers=await followReaders(f.id,token);if(!readers.length)return;if(!followCan()||token!==driveToken)return;await followWrite(f,snapshot,token);followView={id:f.id,readers};followStatus('Painel atualizado após sincronização.')}catch(e){followStatus(e.message)}finally{followBusy=false}}
-async function followAction(act,id){if(act==='followEnable'){if(!confirm('Permitir criar um painel separado com indicadores agregados? Ninguém terá acesso até você convidar.'))return;smallSet('estudos-acomp-optin','1');followStatus('Ative a autorização adicional em Conectar ao Drive.');tab='Objetivos';render();return}if(act==='followConnect'){if(driveBusy||followBusy)return;driveToken='';followReady='';followGranted=false;driveCache.clear();clearTimeout(driveClock);driveStatus('Reconecte para autorizar o acompanhamento.');tab='Objetivos';render();return}if(act==='followPause'){if(followBusy||driveBusy)return;smallSet('estudos-acomp-optin','0');followReady='';followView=null;followStatus('Atualizações pausadas neste aparelho. Para retirar o acesso, use Revogar ou as permissões no Drive.');render();return}if(act==='followAdd'){const name=$('#followName').value.trim().slice(0,60),fid=followParseLink($('#followURL').value.trim());if(!name||!fid){alert('Informe um nome e um link de arquivo do Google Drive válido.');return}followSaveLinks([...followReadLinks().filter(x=>x.id!==fid),{id:fid,name}]);render();return}if(act==='followRemove'){followSaveLinks(followReadLinks().filter(x=>x.id!==id));render();return}
- if(driveBusy||followBusy){followStatus('Sincronização em andamento. Tente novamente após concluir.');return}if(!followCan()){followStatus('Conecte o Drive com a permissão adicional e confirme a sincronização antes de continuar.');return}
+async function followAction(act,id){if(act==='followEnable'){if(!confirm('Permitir atualizar um painel separado com indicadores agregados? O acesso fica restrito às pessoas autorizadas.'))return;smallSet('estudos-acomp-optin','1');followReady='';followStatus('Confira a autorização adicional e sincronize o objetivo antes de compartilhar novos indicadores.');tab='Objetivos';render();return}if(act==='followConnect'){if(driveBusy||driveLoginPending||followBusy)return;driveToken='';followReady='';followGranted=false;driveCache.clear();clearTimeout(driveClock);driveStatus('Reconecte para autorizar o acompanhamento.');tab='Objetivos';render();return}if(act==='followPause'){if(followBusy||driveBusy)return;smallSet('estudos-acomp-optin','0');followStatus('Atualizações pausadas neste aparelho. O acesso já concedido continua ativo. Você pode gerenciá-lo nas permissões do painel no Drive.');render();return}if(act==='followAdd'){const name=$('#followName').value.trim().slice(0,60),fid=followParseLink($('#followURL').value.trim());if(!name||!fid){alert('Informe um nome e um link de arquivo do Google Drive válido.');return}followSaveLinks([...followReadLinks().filter(x=>x.id!==fid),{id:fid,name}]);render();return}if(act==='followRemove'){followSaveLinks(followReadLinks().filter(x=>x.id!==id));render();return}
+ if(!['followRefresh','followInvite','followRevoke'].includes(act))return;const manageOnly=act==='followRefresh'||act==='followRevoke';
+ if(driveBusy||followBusy){followStatus('Sincronização em andamento. Tente novamente após concluir.');return}if(!(manageOnly?followCanManage():followCan())){followStatus('Conecte o Drive com a permissão adicional e confirme a sincronização, ou gerencie os acessos nas permissões do painel no Drive.');return}
  const email=act==='followInvite'?$('#followEmail').value.trim():'';if(act==='followInvite'&&(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||email.length>254)){alert('Informe um e-mail válido.');return}if(act==='followInvite'&&!confirm('Compartilhar somente os indicadores agregados com '+email+'? O Google enviará um convite.'))return;if(act==='followRevoke'&&!confirm('Retirar o acesso desta pessoa?'))return;
  const token=driveToken;followBusy=true;try{let f=await followFind(token);let readers=f?await followReaders(f.id,token):[];if(act==='followInvite'){const snapshot=followLastSnapshot;if(!snapshot)throw Error('Sincronize o histórico antes de convidar.');if(!f)f=await followWrite(null,snapshot,token);else await followWrite(f,snapshot,token);if(!readers.some(r=>r.emailAddress?.toLowerCase()===email.toLowerCase()))await followRequest(driveAPI+'/'+encodeURIComponent(f.id)+'/permissions?sendNotificationEmail=true',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'user',role:'reader',emailAddress:email})},token);readers=await followReaders(f.id,token);followStatus('Convite processado. Confira a pessoa autorizada abaixo.')}else if(act==='followRevoke'&&f&&readers.some(r=>r.id===id)){await followRequest(driveAPI+'/'+encodeURIComponent(f.id)+'/permissions/'+encodeURIComponent(id),{method:'DELETE'},token);readers=await followReaders(f.id,token);followStatus('Acesso revogado.')}else followStatus(f?'Compartilhamentos consultados.':'Nenhum painel criado. Convide alguém para iniciar.');followView=f?{id:f.id,readers}:null;}catch(e){followStatus(e.message)}finally{followBusy=false;if(tab==='Acompanhamento')render()}}
 

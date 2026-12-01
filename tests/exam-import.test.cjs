@@ -139,3 +139,61 @@ test('incidência oficial: total genérico não vira quantidade de cada discipli
  const result=h.run('validateAI(data,pages,"Auditor-Fiscal")');assert.equal(result.rows[0].questions,null);assert.equal(result.rows[0].weight,null);
  const merged=helpers.mergeExamParts([{disciplinas:[{nome:'Português',assuntos:[],questoes:{valor:10}}]},{disciplinas:[{nome:'Português',assuntos:[],questoes:{valor:12}}]}]);assert.equal(merged.disciplinas[0].questoes,null);assert.ok(merged.issues.length);
 });
+
+function measuredData(text,questions,points){
+ const evidence={texto:text,pagina:1};
+ return citedData({disciplinas:[{...citedData().disciplinas[0],questoes:{valor:questions,evidencia:evidence},pontos:{valor:points,evidencia:evidence}}]});
+}
+async function readMeasured(text,data){
+ const h=harness({fetch:async(_url,opts)=>({ok:true,json:async()=>response(completeFor(opts.body,data))})});h.handlers();h.draft.pages=[page(text)];
+ const before=JSON.stringify(h.ctx.state);await h.click('ai');assert.equal(h.calls.persist,0);assert.equal(JSON.stringify(h.ctx.state),before);assert.equal(h.draft.busy,false);return h;
+}
+test('IA pela UI mantém pendentes medidas de outro cargo, mesmo com citação literal',async()=>{
+ const quote='Analista-Tributário: Português, 10 questões, 10 pontos.';
+ const text='Cargo solicitado: Auditor-Fiscal; disciplina Português; assunto: 1. Textos.; Auditor-Fiscal: Português, 20 questões, 40 pontos.; '+quote;
+ const h=await readMeasured(text,measuredData(quote,10,10));
+ assert.equal(h.draft.groups[0].questions,null);assert.equal(h.draft.groups[0].weight,null);assert.match(h.draft.warning,/cargo|medida|confirmad/i);
+ assert.doesNotMatch(h.draft.warning,/Todas as partes foram analisadas/);
+});
+test('IA pela UI rejeita troca entre questões e pontos e conserva interpretação quando a leitura local falha',async()=>{
+ const quote='Auditor-Fiscal: Português, 10 questões e 20 pontos.';
+ const text='Informações do edital. '+quote+' Conteúdo Português: 1. Textos.';
+ assert.equal(helpers.parseProgrammaticSyllabus([page(text)],'Auditor-Fiscal'),null);
+ const bad=await readMeasured(text,measuredData(quote,20,10));assert.equal(bad.draft.groups[0].questions,null);assert.equal(bad.draft.groups[0].weight,null);assert.match(bad.draft.warning,/medida|confirmad/i);
+ const good=await readMeasured(text,measuredData(quote,10,20));assert.equal(good.draft.groups[0].questions,10);assert.equal(good.draft.groups[0].weight,20);assert.match(good.draft.warning,/Análise recebida/);
+});
+test('IA aceita evidência numérica sob cabeçalho inequívoco e deixa tabela sem unidades pendente',async()=>{
+ const quote='Português: 10 questões e 20 pontos.',text='Auditor-Fiscal\n'+quote+'\n1. Textos.';
+ const good=await readMeasured(text,measuredData(quote,10,20));assert.equal(good.draft.groups[0].questions,10);assert.equal(good.draft.groups[0].weight,20);
+ const ambiguous='Português 10 20';const pending=await readMeasured('Auditor-Fiscal\n'+ambiguous+'\n1. Textos.',measuredData(ambiguous,10,20));
+ assert.equal(pending.draft.groups[0].questions,null);assert.equal(pending.draft.groups[0].weight,null);assert.match(pending.draft.warning,/medida|confirmad/i);
+});
+test('IA preserva quadro reconhecido e não usa pontos por questão como total da disciplina',async()=>{
+ const table='Auditor-Fiscal\nDisciplinas Número de questões\nPortuguês 10\nTotal 10\nAs questões de múltipla escolha, valendo 2 pontos cada questão.\nPortuguês\n1. Textos.';
+ const h=harness();h.ctx.pages=[page(table)];h.ctx.data=citedData({totalQuestoes:{valor:10,evidencia:{texto:'Total 10',pagina:1}},disciplinas:[{...citedData().disciplinas[0],questoes:{valor:10,evidencia:{texto:'Português 10',pagina:1}}}]});const parsed=h.run('validateAI(data,pages,"Auditor-Fiscal")');
+ assert.equal(parsed.rows[0].questions,10);assert.equal(parsed.rows[0].weight,20);
+ for(const quote of ['Auditor-Fiscal: Português, 10 questões de 2 pontos cada questão.','Auditor-Fiscal: Português, 10 questões de 2 pontos.','Auditor-Fiscal: Português, 10 questões; por questão, 2 pontos.']){
+  const pending=await readMeasured(quote+'\n1. Textos.',measuredData(quote,10,2));assert.equal(pending.draft.groups[0].weight,null);assert.match(pending.draft.warning,/medida|confirmad/i);
+ }
+});
+test('IA não atribui uma medida com várias disciplinas a apenas uma delas',()=>{
+ const h=harness(),quote='Auditor-Fiscal: Português 10; Inglês: 20 questões.';
+ h.ctx.pages=[page(quote+'\n1. Textos.\n1. Vocabulário.')];h.ctx.data=measuredData(quote,20,20);
+ h.ctx.data.disciplinas.push({nome:'Inglês',fonte:{texto:'Inglês',pagina:1},assuntos:[{texto:'1. Vocabulário.',pagina:1}]});
+ const result=h.run('validateAI(data,pages,"Auditor-Fiscal")');assert.equal(result.rows[0].questions,null);assert.ok(result.issues.length);
+});
+test('IA confere percentuais de regras e preserva mínimo, não zerar e discursiva legítimos',async()=>{
+ const objective='A prova objetiva exige mínimo de 50% de acertos.',discursive='A prova discursiva vale 30 pontos, com mínimo de 50%.',nonZero='Será eliminado quem tiver nota zero.';
+ const text='Auditor-Fiscal\nPortuguês\n1. Textos.\n'+objective+'\n'+discursive+'\n'+nonZero;
+ const measurement=(valor,texto)=>({valor,evidencia:{texto,pagina:1}}),data=citedData({regras:{modulos:[{disciplinas:['Português'],minimo:measurement(50,objective)}],naoZerar:{texto:nonZero,pagina:1},discursiva:{disciplinas:['Português'],pontos:measurement(30,discursive),minimo:measurement(50,discursive)}}});
+ const h=await readMeasured(text,data);assert.deepEqual(JSON.parse(JSON.stringify(h.draft.rules)),{nonZero:true,modules:[{groups:['Português'],minimum:50}],discursive:{groups:['Português'],points:30,minimum:50}});
+ data.regras.modulos[0].minimo=measurement(30,discursive);const wrong=await readMeasured(text,data);assert.deepEqual(JSON.parse(JSON.stringify(wrong.draft.rules)),{});assert.match(wrong.draft.warning,/Medida não confirmada/);
+});
+test('medidas exigem página inteira, unidade explícita e limite percentual; aceitam decimal e rótulo de total',()=>{
+ const pages=[page('Auditor-Fiscal\nTotal de questões 140\nValor total em pontos: 210\nCada questão vale 1,5 pontos.\nMínimo de 50%.')],record=(valor,texto,pagina=1)=>({valor,evidencia:{texto,pagina}}),options={role:'Auditor-Fiscal'};
+ assert.equal(helpers.examMeasureValue(record(140,'Total de questões 140'),pages,{...options,unit:'questions'}),140);
+ assert.equal(helpers.examMeasureValue(record(210,'Valor total em pontos: 210'),pages,{...options,unit:'points'}),210);
+ assert.equal(helpers.examMeasureValue(record(1.5,'Cada questão vale 1,5 pontos.'),pages,{...options,unit:'perQuestion'}),1.5);
+ assert.equal(helpers.examMeasureValue(record(50,'Mínimo de 50%.','1'),pages,{...options,unit:'percent'}),null);
+ assert.equal(helpers.examMeasureValue(record(999,'999%'),[page('Auditor-Fiscal\n999%')],{...options,unit:'percent'}),null);
+});

@@ -28,7 +28,7 @@ Esse arquivo descreve um concurso. Ele não é uma cópia dos estudos e não con
 | `capacity` | `{auto,minutes,block}`: sete minutos diários na ordem domingo–sábado (0 a 720 cada), bloco de 1 a 180 minutos. |
 | `minimums` | Objeto nome exato da disciplina → mínimo percentual de 0 a 100. |
 | `startingLevels` | Objeto nome exato da disciplina → `novo`, `basico`, `intermediario` ou `avancado`. |
-| `examRules` | Regras opcionais: `nonZero`, `modules:[{groups,minimum}]`, `discursive:{groups,points,minimum}`. Use somente regras verificadas para o cargo/documento indicado. |
+| `examRules` | Regras opcionais de prova, validadas integralmente na importação de um arquivo novo; veja os tipos e limites abaixo. Use somente regras verificadas para o cargo/documento indicado. |
 
 ## Incidências
 
@@ -36,7 +36,29 @@ Cada registro contém `group`, `topic`, `value`, `source`. `group` e `topic` dev
 
 `value` é um número entre 0 e 100 ou `null`. Um número, inclusive zero, exige fonte não vazia. `null` significa dado ausente. O campo `scope` explicita a base: `materia`, `bloco` ou `prova`. `sampleGroup` identifica a matéria/categoria da amostra. `priority` admite 0.5, 1 ou 2 e `prerequisites` é uma lista de nomes de assuntos.
 
+`sampleId` é um identificador opcional da amostra: texto não vazio, com até 240 caracteres. Use o mesmo identificador somente quando os percentuais tiverem a **mesma amostra e o mesmo denominador**, ainda que as citações apontem para páginas ou categorias diferentes. Por exemplo, `"sampleId":"fgv-2022-portugues-amostra-a"` pode identificar uma única base conferida. Cargo, banca, período e população da amostra devem estar documentados na fonte; compartilhar o identificador não torna duas bases diferentes comparáveis.
+
+O ranking e a cobertura acumulada do modo intensivo usam a mesma identidade, considerando disciplina do objetivo, `sampleGroup`, `scope` e `sampleId`. O identificador é preservado ao importar e exportar. Em registros antigos sem esse campo, a fonte normalizada distingue as amostras. O catálogo histórico incorporado possui uma identidade comum entre suas citações de páginas e categorias, mantendo separados os escopos e as matérias. Percentuais sem referência não consomem a cobertura acumulada de outro assunto.
+
 Não divida nem copie o mesmo percentual para vários tópicos apenas porque parecem semelhantes. Não transfira percentuais entre cargos automaticamente. O catálogo histórico incorporado ao app permite selecionar explicitamente a correspondência para Auditor-Fiscal RFB.
+
+## Regras de prova
+
+Em um arquivo novo, `examRules` deve ser um objeto. Campos fornecidos precisam respeitar estes contratos:
+
+| Campo | Tipo e limites |
+| --- | --- |
+| `nonZero` | Booleano. Indica a regra de não zerar; valores como `"yes"` ou `1` são recusados. |
+| `historical` | Booleano opcional que identifica uma referência histórica. Não transforma a regra em exigência de um próximo edital. |
+| `modules` | Array, que pode ser vazio. Cada módulo deve conter `groups` e `minimum`. |
+| `modules[].groups` | Lista não vazia dos nomes exatos das disciplinas existentes na configuração, sem repetição dentro do módulo. |
+| `modules[].minimum` | Número entre 0 e 100, expresso como percentual. |
+| `discursive` | Pode ser omitido, ser `null` ou ser um objeto com `groups`, `points` e mínimo opcional. |
+| `discursive.groups` | Lista não vazia de disciplinas existentes, com nomes exatos e sem repetição. |
+| `discursive.points` | Número positivo de pontos. |
+| `discursive.minimum` | Percentual de 0 a 100; pode ser omitido ou ser `null` quando desconhecido. |
+
+Uma regra inválida impede a importação do novo JSON e informa o campo a conferir. O sanitizador de dados legados continua tolerante para permitir a leitura de históricos existentes; essa compatibilidade não dispensa a validação integral de arquivos novos.
 
 ## Conversão de PDF por uma IA ou skill
 
@@ -44,7 +66,7 @@ Não divida nem copie o mesmo percentual para vários tópicos apenas porque par
 2. Transcreva todos os assuntos sem resumir; preserve itens que atravessem páginas.
 3. Mantenha matérias agrupadas no quadro oficial. Não invente a divisão de questões/pontos.
 4. Quando o edital atual não informar peso ou quantidade, use `null`. Coloque referências antigas somente nos campos históricos, com a fonte.
-5. Informe incidências somente com correspondência conferida, percentual, escopo e fonte.
+5. Informe incidências somente com correspondência conferida, percentual, escopo e fonte. Se usar `sampleId`, confira a identidade da amostra e do denominador antes de reutilizá-lo entre assuntos.
 6. Gere UTF-8 e execute o validador. Compare também a totalidade do conteúdo com o documento; validação estrutural não prova fidelidade.
 7. Importe por **Criar objetivo** para conservar o objetivo anterior. A tela permite conferir o nome, as disciplinas e as opções de reaproveitamento antes de aplicar.
 
@@ -60,6 +82,8 @@ Cartões e registros de questões permanecem globais por ID de assunto. A import
 Materiais de disciplinas em comum com títulos diferentes são prática complementar, fora da cobertura do novo edital. Uma matéria sem tópicos não herda automaticamente a conclusão de uma matéria inteira. A opção de reutilizar incidências é separada e exige conferir a aplicabilidade da fonte/banca.
 
 A importação faz uma cópia recuperável antes da mudança e espera a confirmação de gravação. Atualizar outro objetivo por engano é bloqueado. O objetivo antigo é preservado ao criar outro; seu histórico e acervo não são removidos.
+
+Ao exportar uma configuração depois de retirar disciplinas do programa, metas e diagnósticos são limitados às disciplinas presentes no arquivo. O objeto exportado passa pelo mesmo validador de importação. Os materiais e registros das disciplinas complementares permanecem nos estudos e continuam pertencendo à cópia completa do histórico.
 
 ## Arquivo de Auditor-Fiscal citado na conversa
 
