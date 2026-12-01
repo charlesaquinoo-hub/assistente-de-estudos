@@ -20,7 +20,7 @@ As datas continuam seguindo o fuso local do aparelho. Mudar de fuso pode reinter
 
 ## Navegação e acervo
 
-Em telas de até 620 px, a barra inferior mantém **Hoje, Flashcards, Praticar, Painel e Mais** acessíveis. **Mais** reúne Semana, Assuntos, PDF e resumo, Edital e IA, Objetivos e Acompanhamento. O menu superior continua no desktop, e a entrada padrão permanece no Painel.
+Em telas de até 620 px, a barra inferior mantém **Painel, Hoje, Flashcards, Praticar e Mais**, nessa ordem. **Mais** reúne Semana, Assuntos, PDF e resumo, Edital e IA, Objetivos e Acompanhamento. O menu superior continua no desktop, e a entrada padrão permanece no Painel.
 
 Em **Flashcards**, a fila de revisão é separada dos totais de Anki guardados neste aparelho: total do objetivo atual, liberados e aguardando liberação. Cartões de outros objetivos são informados separadamente. Os totais aparecem mesmo quando são zero; não representam uma confirmação de sincronização. O estado do Drive acompanha as notificações reais da conexão. **Ver acervo** encontra os cartões do objetivo, inclusive os retidos e os que têm revisão futura, e limpa filtros antigos ao entrar por esse atalho.
 
@@ -45,6 +45,16 @@ O protocolo embutido `tutor-estudos-v1.0` inclui orientações pedagógicas e um
 
 A resposta aparece como texto e não é aplicada ao plano, notas, revisões ou pontuação. Esta versão atende um pedido por vez; não mantém uma conversa persistente. O transporte da tutoria é separado da análise de edital.
 
+## Restauração e conflitos do Drive
+
+Ao usar **Objetivos → Cópia dos seus estudos → Restaurar cópia**, o aplicativo pausa o envio ao Drive antes de substituir o histórico local. A pausa permanece após recarregar, reconectar e voltar à janela. Estudar e salvar neste aparelho continuam disponíveis. A restauração é interrompida se o navegador não conseguir guardar essa pausa.
+
+Para retomar, conecte à conta correta e use **Conferir e usar este aparelho**. O aplicativo consulta as versões atuais do Drive e apresenta um resumo para confirmar que o histórico deste aparelho será a referência. Cancelar a conferência não envia uma nova versão. Encerre qualquer cronômetro antes de iniciar a recuperação.
+
+A confirmação cria uma nova revisão no Drive, com as revisões anteriores como ancestrais; os arquivos anteriores permanecem preservados. A operação não escolhe automaticamente quais cartões ou atividades combinar. Por isso, a cópia local deve ter sido conferida antes dessa escolha. Se o histórico local ou as versões remotas mudarem durante a conferência, ela precisa ser refeita. Falhas de gravação ou alterações concorrentes mantêm a pausa.
+
+O fluxo normal de conciliação continua disponível quando não há uma restauração pendente. Conflitos na lista de objetivos recebem uma orientação legível e acesso à conferência, em vez de mostrar apenas um caminho interno dos dados. Cópias de estudo e materiais pessoais nunca fazem parte deste repositório público.
+
 ## Verificação de regressões
 
 Requer Node.js 20 ou superior, sem instalar pacotes:
@@ -60,5 +70,7 @@ A suíte verifica conservação e validação de dias, migração de backups, ag
 O cache do aplicativo tem versão própria. A atualização não força o recarregamento de uma sessão aberta: feche as abas antigas e reabra o aplicativo para a nova versão assumir o cache offline.
 
 Referência de recuperação anterior aos ajustes de interface de 30/11/2026: commit `adcedd30b79a55824d26f5681439fa3a11cd7052`, preservado na branch `backup/interface-20261130-adcedd3`.
+
+Referência anterior à proteção de restauração e recuperação do Drive: commit `f633d947c27430ac054f41aaf02c87435f47443c`, preservado na branch `backup/sincronizacao-20261130-f633d94`.
 
 Antes de publicar uma atualização, mantenha um backup dos estudos. Para retornar o código, reverta o commit da atualização e publique novamente, usando uma nova versão de cache. O campo adicional de presenças não altera o banco local nem as estruturas de agendamento existentes. Restaurar um backup substitui os dados conforme o fluxo já existente e deve ser uma decisão separada do retorno do código.
