@@ -45,14 +45,14 @@ function harness(options = {}) {
     console, Blob, Response, URL, Headers, Request, structuredClone, crypto: webcrypto,
     setTimeout(fn) { const id = ++timerId; timers.set(id, fn); events.push({ kind: 'timer', id }); return id; },
     clearTimeout(id) { timers.delete(id); },
-    state: clone(options.state || fixture()), driveToken: 'fixture-token', driveBusy: false,
+    state: clone(options.state || fixture()), driveToken: 'fixture-token', driveBusy: false, driveLoginPending: false, studyReplacementBusy: false,
     driveClock: 0, driveMessage: '', driveEdit: 0, driveBase: 'prior-base', driveCache: new Map(),
     storageBlocked: false, storageMode: 'IndexedDB', storageError: '', studyQueue: Promise.resolve(),
     followReady: '', followBusy: false, followCan: () => false,
     drivePauseKey: 'estudos-drive-sync-paused-v1', driveSyncPaused: false, driveConflict: false,
     driveName: 'estudos-revisao-v1',
     window: { CompressionStream: true, Worker: true }, navigator: { onLine: true },
-    document: { querySelector() { return null; } },
+    document: { querySelector() { return null; }, querySelectorAll() { return []; } },
     equalStudy: (a, b) => JSON.stringify(a) === JSON.stringify(b),
     validate(value) { return value; },
     async createStudyCheckpoint(reason, snapshot) {
@@ -74,6 +74,7 @@ function harness(options = {}) {
     },
     smallGet(key) { try { return context.localStorage.getItem(key) || ''; } catch { return ''; } },
     updateDriveRecovery() { events.push({ kind: 'recovery-view' }); },
+    updateStorageProtection() { events.push({ kind: 'storage-protection' }); },
     updateReceiptDrive() {}, updateDeckDrive() {},
     driveStatus(message) { context.driveMessage = message; messages.push(message); },
     showStorage(message) { context.storageError = message; },
@@ -142,9 +143,9 @@ function harness(options = {}) {
     get filesCalls() { return filesCalls; },
     get confirmCalls() { return confirmCalls; },
   };
-  api.load('parents', 'heads', 'ancestors', 'cacheDriveRevision', 'writeRevision', 'drivePauseSync',
+  api.load('parents', 'heads', 'ancestors', 'commonDriveAncestor', 'assertDriveConnection', 'cacheDriveRevision', 'writeRevision', 'drivePauseSync',
     'driveRecoveryBlocked', 'driveConflictMessage', 'driveRecoverySummary', 'driveRecoverLocal',
-    'restoreStudyBackup', 'persist', 'queueDrive', 'driveSync');
+    'lockStudyEditing', 'commitStudyReplacement', 'restoreStudyBackup', 'persist', 'queueDrive', 'driveSync');
   return api;
 }
 

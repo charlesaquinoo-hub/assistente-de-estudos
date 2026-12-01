@@ -6,6 +6,8 @@ Este repositório é destinado apenas aos arquivos públicos do aplicativo. Dado
 
 Aplicativo publicado: https://charlesaquinoo-hub.github.io/assistente-de-estudos/
 
+A entrega de continuidade de 01/12/2026 foi publicada pelo [PR #6](https://github.com/charlesaquinoo-hub/assistente-de-estudos/pull/6), incorporado à `main` no commit [`4be6fd4`](https://github.com/charlesaquinoo-hub/assistente-de-estudos/commit/4be6fd416e3d5e93f0f15ccea564331004de8b16). A estabilização posterior à auditoria está registrada no [PR #7](https://github.com/charlesaquinoo-hub/assistente-de-estudos/pull/7), desenvolvido na branch `ajustes/estabilizacao-auditoria-20261201`. O PR reúne as alterações, os resultados dos testes e o estado da integração.
+
 ## Constância nos estudos
 
 O indicador de dias seguidos reúne as atividades que já contavam para a sequência: sessões de foco salvas, registros de questões e revisões de flashcards avaliadas.
@@ -63,7 +65,9 @@ Requer Node.js 20 ou superior, sem instalar pacotes:
 node --test tests/*.test.cjs
 ```
 
-A suíte verifica conservação e validação de dias, migração de backups, agendamento FSRS, escopo dos objetivos, propriedade do cronômetro, conciliação no worker do Drive, isolamento da tutoria, contagens do acervo e busca de assuntos. Inclui o recebimento de alterações do Drive com uma janela aberta e a atualização após seu fechamento. As operações externas são simuladas; os testes não usam contas nem dados pessoais. A apresentação visual, autenticação real e disponibilidade dos provedores precisam de verificação própria.
+A suíte verifica conservação e validação de dias, migração de backups, agendamento FSRS, escopo dos objetivos, propriedade do cronômetro, conciliação no worker do Drive, isolamento da tutoria, contagens do acervo e busca de assuntos. Inclui o recebimento de alterações do Drive com uma janela aberta e a atualização após seu fechamento. A estabilização acrescenta contratos de conexão, gravação, exportação, evidências da IA, planejamento e acompanhamento. As operações externas são simuladas; os testes não usam contas nem dados pessoais.
+
+O workflow `.github/workflows/regressao.yml` reúne verificação da fonte, testes de contrato e um job de navegador com Playwright/Chromium e dados fictícios. Confira as execuções associadas ao commit nos checks do PR #7 ou na página Actions do repositório. Autenticação Google, conta Drive, cota Gemini e sincronização entre aparelhos reais exigem validação própria.
 
 ## Atualização e retorno de versão
 
@@ -75,15 +79,22 @@ Referência anterior à proteção de restauração e recuperação do Drive: co
 
 Antes de publicar uma atualização, mantenha um backup dos estudos. Para retornar o código, reverta o commit da atualização e publique novamente, usando uma nova versão de cache. O campo adicional de presenças não altera o banco local nem as estruturas de agendamento existentes. Restaurar um backup substitui os dados conforme o fluxo já existente e deve ser uma decisão separada do retorno do código.
 
-## Versão de testes de 01/12/2026
+## Publicação e estabilização de 01/12/2026
 
-A branch `ajustes/entrega-completa-20261201` reúne proteção de importação de concursos, reaproveitamento de estudos, leitura local/por IA de editais, incidências com vínculo explícito e cópias automáticas com retenção. Ela não substitui a publicação.
+A branch `ajustes/entrega-completa-20261201` originou a entrega publicada pelo PR #6. Ela reuniu proteção de importação de concursos, reaproveitamento de estudos, leitura local/por IA de editais, incidências com vínculo explícito e cópias automáticas com retenção. O registro dessa entrega permanece em [ENTREGA-20261201.md](docs/ENTREGA-20261201.md).
 
-Consulte [a entrega e seus limites de validação](docs/ENTREGA-20261201.md), [o mapa de impacto](docs/MAPA-IMPACTO-20261201.md), [o formato JSON e seu validador](docs/FORMATO-CONCURSO.md) e [a política de cópias automáticas](docs/COPIAS-AUTOMATICAS.md).
+A estabilização parte da publicação `4be6fd4`, conservada na branch `backup/antes-estabilizacao-20261201-4be6fd4`. Seu mapa A01–A12 está em [ESTABILIZACAO-20261201.md](docs/ESTABILIZACAO-20261201.md), com as funções afetadas, decisões e limites de validação. Entre os ajustes estão a confirmação durável de substituições do histórico, a atualização da semana ao concluir assuntos e o uso do mesmo escopo de tempo no Painel e no acompanhamento.
+
+Na estabilização, **Horas da semana** considera todo o tempo válido do objetivo, incluindo prática complementar. A cobertura do edital continua separada. O PDF de acompanhamento identifica o objetivo do snapshot, e pausar atualizações conserva o link e permite gerenciar os acessos existentes pela conexão já autorizada ou pelo Drive. Reativar exige uma nova sincronização.
+
+A importação de concurso usa `commitStudyReplacement`, compartilhando com a restauração o contrato de só apresentar o novo histórico após a confirmação da gravação. Os testes incluem falha de gravação, espera pelo commit e reabertura de um objetivo já importado.
+
+Consulte também [o mapa de impacto da entrega anterior](docs/MAPA-IMPACTO-20261201.md), [o formato JSON e seu validador](docs/FORMATO-CONCURSO.md) e [a política de cópias automáticas](docs/COPIAS-AUTOMATICAS.md).
 
 ```sh
+node scripts/verificar-fonte.cjs
 node --test tests/*.test.cjs
 node scripts/validar-concurso.cjs examples/concurso-modelo.json
 ```
 
-O exemplo de concurso e os acervos usados nos testes são fictícios. Nenhum arquivo de estudos pessoais faz parte desta entrega.
+O exemplo de concurso e os acervos usados nos testes são fictícios. Os casos com 4.415 cartões são testes de escala com 4.407 registros Anki e 8 pessoais sintéticos; não demonstram acesso ou conferência do acervo real do usuário. Nenhum arquivo de estudos pessoais faz parte desta entrega.

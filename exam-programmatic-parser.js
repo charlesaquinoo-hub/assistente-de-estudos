@@ -10,6 +10,79 @@ function examRoleMatches(a, b) {
   const x = examTextKey(a), y = examTextKey(b);
   return !!x && !!y && (x === y || x.startsWith(y + ' da receita federal') || y.startsWith(x + ' da receita federal'));
 }
+// Literal evidence is necessary but not sufficient: a number must also belong
+// to this role, discipline and unit. Unclear layouts remain pending for review.
+function examEvidenceScope(evidence, pages, role, groups = [], group = '') {
+  const index = evidence?.pagina - 1, quote = examLiteral(evidence?.texto);
+  if (!Number.isInteger(evidence?.pagina) || index < 0 || !pages[index] || !quote || !examTextKey(role)) return false;
+  const source = examLiteral(pages[index].text), start = source.indexOf(quote);
+  if (start < 0 || source.indexOf(quote, start + 1) >= 0) return false;
+  const roleKey = examTextKey(role), key = examTextKey(quote), groupKey = examTextKey(group);
+  if (groupKey && !key.includes(groupKey)) return false;
+  if (groupKey && groups.some(name => examTextKey(name) !== groupKey && key.includes(examTextKey(name)))) return false;
+  const scoped = examPagesForRole(pages, role)[index];
+  if (!scoped || !examLiteral(scoped.text).includes(quote)) return false;
+  const common = text => /\b(?:para|a) (?:ambos|todos) os cargos\b|\bcomum (?:a|para) (?:ambos|todos) os cargos\b/.test(examTextKey(text));
+  // A quote explicitly headed by a different role must never inherit the
+  // selected role from another paragraph on the same page.
+  for (const match of String(evidence.texto).matchAll(/(?:^|[;\n])\s*([^:;\n]{2,160}):/g)) {
+    const label = examTextKey(match[1]);
+    if (label.includes(roleKey) || label === groupKey || groups.some(g => examTextKey(g) === label) ||
+        /^(?:cargo|disciplinas?|total|numero|quantidade|valor|pontuacao|minimo|percentual|questoes|pontos)\b/.test(label)) continue;
+    return false;
+  }
+  const explicitCargo = quote.match(/(?:^|[;\n])\s*(?:cargo|conte[uú]do program[aá]tico)\s*[:–—-]\s*([^;\n]+)/i);
+  if (explicitCargo && !examTextKey(explicitCargo[1]).startsWith(roleKey)) return false;
+  if (common(quote) || key.includes(roleKey)) return true;
+  const knownGroups = new Set(groups.map(examTextKey));
+  let selected = false, file = '';
+  for (let pageIndex = 0; pageIndex <= index; pageIndex++) {
+    const page = pages[pageIndex];
+    if (page.file !== file) { selected = false; file = page.file; }
+    let cursor = 0;
+    for (const raw of String(page.text || '').split('\n')) {
+      const line = examLiteral(raw); if (!line) continue;
+      const remaining = pageIndex === index ? start - cursor : Infinity;
+      if (remaining < 0) break;
+      const before = line.slice(0, Math.min(line.length, remaining));
+      if (common(before)) selected = true;
+      const heading = before.match(/^(?:cargo|conte[uú]do program[aá]tico)\s*[:–—-]\s*(.+)$/i)?.[1];
+      if (heading) selected = examRoleMatches(heading, role);
+      else if (examRoleMatches(before, role)) selected = true;
+      else if (before.trim().endsWith(':') && !knownGroups.has(examTextKey(before)) && !/^(?:total|numero|quantidade|valor|pontuacao|disciplina|questoes|pontos)\b/.test(examTextKey(before))) selected = false;
+      else if (remaining >= line.length && before && before.length <= 160 && !/[\d.,;!?]/.test(before) &&
+        !knownGroups.has(examTextKey(before)) && !/^(?:modulo|conhecimentos|prova|disciplinas?|total|numero|quantidade|valor|pontuacao|questoes|pontos|anexo)\b/.test(examTextKey(before)) &&
+        (before === before.toLocaleUpperCase('pt-BR') || before.split(/\s+/).every(word => /^(?:e|de|da|do|dos|das|em|para|a|o)$/i.test(word) || /^\p{Lu}[\p{L}\p{M}'’–—-]*$/u.test(word)))) selected = false;
+      if (pageIndex === index && cursor + line.length >= start) break;
+      cursor += line.length + 1;
+    }
+  }
+  return selected;
+}
+function examMeasureValue(record, pages, {role, group = '', groups = [], unit} = {}) {
+  const value = record?.valor;
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || !examEvidenceScope(record.evidencia, pages, role, groups, group)) return null;
+  if (unit === 'questions' && (!Number.isSafeInteger(value) || value <= 0)) return null;
+  if (unit === 'percent' && value > 100) return null;
+  const text = examLiteral(record.evidencia.texto).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const number = '(\\d+(?:[.,]\\d+)?)', written = '(?:\\s*\\([^)]*\\))?';
+  const units = unit === 'questions' ? '(?:questoes|questao)' : unit === 'percent' ? '(?:%|por cento)' : 'pontos?';
+  const matches = [...text.matchAll(new RegExp(number + written + '\\s*' + units + '(?![a-z])', 'g'))];
+  if (unit !== 'perQuestion' && unit !== 'percent') {
+    const label = unit === 'questions' ? '(?:(?:numero|quantidade|total) de )?questoes' : '(?:(?:total|valor) (?:de |em ))?pontos?(?: totais?)?';
+    matches.push(...[...text.matchAll(new RegExp(label + '\\s*(?:[:=–—-]|(?:e|sera) de)\\s*' + number, 'g'))].map(m => Object.assign([m[0],m[1]], {index:m.index})));
+    const totalLabel = unit === 'questions' ? '(?:numero|quantidade|total) de questoes' : '(?:total|valor total) (?:de |em )?pontos?';
+    matches.push(...text.matchAll(new RegExp(totalLabel + '\\s*[:=–—-]?\\s*' + number, 'g')));
+  }
+  const values = matches.filter(match => {
+    if (unit === 'questions' || unit === 'percent') return true;
+    const before = text.slice(Math.max(0, match.index - 70), match.index), after = text.slice(match.index + match[0].length, match.index + match[0].length + 45);
+    const perQuestion = /^\s*[,;:]?\s*(?:(?:por|cada)\s+questao|para cada questao)\b/.test(after) ||
+      /\b(?:cada questao|por questao)\b[^.;\n\d]{0,50}$/.test(before) || /\b(?:questoes|questao)\s*(?:de|valendo|com (?:o )?valor de)\s*$/.test(before);
+    return unit === 'perQuestion' ? perQuestion : !perQuestion;
+  }).map(match => Number(match[1].replace(',', '.')));
+  return values.length && values.every(n => n === value) ? value : null;
+}
 function parseProgrammaticSyllabus(pages, selectedRole = '') {
   if (!Array.isArray(pages) || !pages.length) return null;
   const lines = pages.flatMap((p, pageIndex) => String(p.text || '').replace(/\r/g, '').split('\n')
@@ -159,4 +232,4 @@ function mergeExamParts(parts) {
   }
   return merged;
 }
-if (typeof module !== 'undefined' && module.exports) module.exports = {parseProgrammaticSyllabus, examChunks, examPagesForRole, mergeExamParts, examTextKey, examLiteral, examRoleMatches};
+if (typeof module !== 'undefined' && module.exports) module.exports = {parseProgrammaticSyllabus, examChunks, examPagesForRole, mergeExamParts, examTextKey, examLiteral, examRoleMatches, examEvidenceScope, examMeasureValue};
