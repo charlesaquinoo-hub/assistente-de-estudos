@@ -39,13 +39,16 @@ async function navigate(page,label,mobile=false){
 async function startContext(origin,viewport){
  const context=await browser.newContext({viewport,acceptDownloads:true,timezoneId:'America/Sao_Paulo'});
  await context.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
- await context.addInitScript(seed=>{
+ await context.addInitScript(({seed,origin})=>{
+  // Playwright also evaluates init scripts in the initial about:blank document
+  // and in child frames. Seed storage only in this disposable application origin.
+  if(location.origin!==origin)return;
   if(!localStorage.getItem('study-qa-seeded')){
    localStorage.setItem('assistente-estudos-v1',JSON.stringify(seed));
    localStorage.setItem('study-qa-seeded','1');
    localStorage.setItem('estudos-comemoracoes','off');
   }
- },fixture);
+ },{seed:fixture,origin});
  const errors=[];
  const attach=page=>{page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept())};
  context.on('page',attach);
