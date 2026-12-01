@@ -259,6 +259,12 @@ main > nav button:focus-visible, #screen .focusHero button:focus-visible {
 .deck .back .faceBody:has(.ankiLegacyLayout,.ankiRichPaper,.ankiDetail){max-height:none;overflow:visible;overscroll-behavior-y:auto;touch-action:auto}
 .deck .ankiLegacyNotice{font-size:.875rem;line-height:1.45;opacity:.9;margin:0 0 8px}.deck .ankiLegacyLayout .ankiRichPaper .faceText{font-size:1rem;line-height:1.5;font-weight:400}.deck .ankiDetail>summary{overflow-wrap:anywhere}
 
+/* Flashcards: keep review, local inventory and management distinct. */
+.deckHeading{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.deckHeading h1{margin-bottom:0}.deckHeading button{min-height:44px}
+.deckModes{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}.deckModes button{min-height:44px}.deckModes button[aria-pressed=true]{background:var(--study-blue);border-color:var(--study-blue);color:var(--bg)}
+.deckInventory{margin:14px 0 18px;padding:14px 0;border-block:1px solid var(--edge)}.deckInventory h2{font-size:1rem;letter-spacing:0;margin:0 0 8px}.deckCounts{display:flex;flex-wrap:wrap;gap:10px 24px;margin:0}.deckCounts div{display:flex;align-items:baseline;gap:6px}.deckCounts dt{color:var(--soft);font-size:.875rem;order:1}.deckCounts dd{margin:0;font-size:1.15rem;font-weight:750;font-variant-numeric:tabular-nums}.deckInventory p{font-size:.875rem;color:var(--soft);margin:8px 0 0}.deckSync{display:flex;align-items:center;gap:4px 12px;flex-wrap:wrap;margin-top:8px}.deckSync small{font-size:.8125rem;overflow-wrap:anywhere}.deckSync button{font-size:.8125rem;background:none;border-color:transparent;padding:6px 0;min-height:44px;text-decoration:underline;text-underline-offset:3px}.deckInventory .actions{margin-top:8px}.deckManage{margin-top:20px}.deckManage .actions{margin-top:12px}.catalogCardState{color:var(--soft);font-size:.875rem;margin:4px 0 0}.catalogFlashActions{margin:8px 0 14px}
+@media(max-width:620px){.deckCounts{gap:8px 16px}.deckCounts div{flex-direction:column;gap:0}.deckCounts dd{font-size:1.25rem}.deckCounts dt{font-size:.8125rem}.deckModes{display:grid;grid-template-columns:1fr 1fr}.deckModes button{padding:8px;font-size:.875rem}.deckInventory h2{font-size:.9375rem}.deckManage .actions button{min-height:44px}.deckHeading h1{font-size:clamp(30px,5vw,48px)}}
+
 /* Optional, non-blocking celebration. No permanent character or external assets. */
 .journeyCelebration{position:fixed;z-index:80;bottom:max(16px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:min(360px,calc(100% - 32px));padding:12px;display:flex;align-items:center;gap:12px;background:var(--panel);color:var(--text);border:1px solid var(--edge);border-radius:16px;box-shadow:0 8px 32px #0004;pointer-events:none}
 .journeyCelebration svg{width:88px;flex:none;display:block}.journeyCelebration strong{display:block}.journeyCelebration small{overflow-wrap:anywhere}.journeyFinal{display:block;text-align:center}.journeyFinal svg{width:100%;max-height:160px;margin:0 auto 8px}.journeySubject .journeyWalker{animation:journeyHop .6s ease-in-out 2}.journeyFinal .journeyWalker{animation:journeyClimb 2.6s ease-in-out both}
@@ -268,6 +274,45 @@ main > nav button:focus-visible, #screen .focusHero button:focus-visible {
 #screen summary:focus-visible,#screen button:focus-visible,#weekSamples p:focus{outline:2px solid var(--study-blue);outline-offset:2px}
 @media(max-width:620px){#screen .deckHome button,#screen .switcher button,#screen .sessionLead summary,#weekSamples summary,#screen .box .actions button{min-height:44px}
 .sessionLead .actions button,nav button{min-height:44px}.sessionLead .timerBox{flex-wrap:wrap}}
+/* Quiet setup, useful empty states and concise study feedback. */
+.dashWelcome{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;margin:0 0 20px;padding:4px 0 4px 14px;border-inline-start:3px solid var(--study-blue)}
+.dashWelcome p{margin:0;color:var(--soft);max-width:38em}
+.welcomeStart .actions{gap:10px}.welcomeStart p{max-width:44em}.welcomeReturn{padding:18px 2px 24px}.welcomeReturn h2{font-size:1.25rem}.welcomeReturn p{color:var(--soft);max-width:44em}
+.welcomeModel,.advancedSettings,#screen .studyReason{background:transparent;border:0;border-top:1px solid var(--edge);border-radius:0;padding:14px 0 0;margin:20px 0 0}
+.advancedSettings summary,.welcomeModel summary,#screen .studyReason summary{font-size:.9375rem;color:var(--soft);min-height:32px}.advancedSettings p,.welcomeModel p,#screen .studyReason p{margin-top:10px}
+.settingsPlan label{margin-top:0}.driveSettings>p{max-width:48em}.driveSettings .actions,.storageSummary .actions{gap:10px}.driveSettings input{overflow-wrap:anywhere}
+.studySequence{margin-bottom:14px}.studySequence strong{font-size:1rem;font-weight:650}.studySequence small{margin-top:3px}
+@media(max-width:620px){.welcomeStart .actions>button{flex:1 1 100%;min-height:44px}.welcomeReturn>button,.driveSettings button,.storageSummary button{min-height:44px}.dashWelcome{gap:10px}.dashWelcome button{width:100%;min-height:44px}.dashStrip>.metric-rhythm{display:block}.dashStrip>.metric-rhythm strong{display:block;margin:3px 0}.advancedSettings summary,.welcomeModel summary{min-height:44px}}
+</style><style id="study-navigation-style">
+/* Mobile navigation: presentation only; the same study screens and actions remain available. */
+.studyMobileNav{display:none}
+dialog.studyMoreDialog{width:min(430px,calc(100vw - 24px));max-height:calc(100vh - 32px);max-height:calc(100dvh - 32px);margin:0;inset:auto auto max(12px,env(safe-area-inset-bottom)) 50%;transform:translateX(-50%);padding:20px;border:1px solid var(--edge);background:var(--panel);box-shadow:0 16px 64px #0005;overflow:auto;overscroll-behavior:contain}
+.studyMoreDialog::backdrop{background:#020810a8}
+.studyMoreHeader{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
+.studyMoreHeader h2{margin:0;font-size:1.4rem}
+.studyMoreHeader button{min-height:44px}
+.studyMoreLinks{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.studyMoreLinks button{min-height:56px;text-align:left;padding:12px;overflow-wrap:anywhere}
+.studyMoreLinks button[aria-current=page]{border-color:var(--study-blue);color:var(--study-blue);background:var(--study-blue-wash)}
+.studyMoreDialog button:focus-visible{outline:3px solid var(--study-blue);outline-offset:2px}
+@media(max-width:620px){
+ body{padding-bottom:calc(82px + env(safe-area-inset-bottom))}
+ main>nav{padding:0;gap:0}
+ main>nav .navGroup{display:none}
+ main>nav .studyMobileNav{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;position:fixed;inset:auto 0 0;z-index:60;padding:6px max(6px,env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(6px,env(safe-area-inset-left));border-top:1px solid var(--edge);background:var(--panel);box-shadow:0 -4px 18px #0002}
+ main>nav .studyMobileNav button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-width:0;min-height:58px;padding:5px 2px;border:0;border-radius:10px;background:transparent;color:var(--soft);font-size:.75rem;line-height:1.2;box-shadow:none;overflow-wrap:normal;white-space:nowrap}
+ main>nav .studyMobileNav svg{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+ main>nav .studyMobileNav button[aria-current=page],main>nav .studyMobileNav button[aria-expanded=true]{color:var(--study-blue);background:var(--study-blue-wash)}
+ main>nav .studyMobileNav button:focus-visible{outline:3px solid var(--study-blue);outline-offset:-3px}
+ .journeyCelebration{bottom:calc(88px + env(safe-area-inset-bottom))}
+}
+@media print{body{padding-bottom:0!important}.studyMobileNav,.studyMoreDialog{display:none!important}}
+</style><style id="subject-view-style">
+/* Search and compact controls are limited to the Assuntos view. */
+.topicTools{margin:20px 0 12px}.topicTools>label{font-size:.9375rem;font-weight:600;margin:0 0 6px}.topicSearchControl{display:flex;align-items:center;gap:8px}.topicSearchControl input{margin:0;min-width:0;flex:1;min-height:44px}.topicSearchControl button{min-height:44px;flex:none}.topicTools #topicSearchStatus{font-size:.875rem;min-height:1.55em;margin:6px 0 12px}.topicTools .between{gap:10px}.topicTools .switcher{max-width:100%}.topicTools .switcher button{min-height:44px}
+#topicGroups>details{padding:16px 18px;margin:10px 0}#topicGroups>details>summary{line-height:1.5;overflow-wrap:anywhere}#topicGroups .topicProgress{padding:15px 0}#topicGroups .topicProgress:last-child{padding-bottom:0}#topicGroups .topicRow{display:grid;gap:10px;padding:0;border:0}#topicGroups .topicTitle strong{display:block;line-height:1.45;overflow-wrap:anywhere}#topicGroups .topicTitle small{margin-top:3px}#topicGroups .topicActions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}#topicGroups .topicActions button{padding:8px 12px;font-size:.875rem;min-height:40px}#topicGroups .topicActions .topicSecondary{background:transparent;border-color:transparent;color:var(--soft);font-weight:500;text-decoration:underline;text-underline-offset:3px}#topicGroups .topicActions .topicSecondary:hover{background:var(--panel);border-color:var(--edge);color:var(--text)}#topicGroups .stageLabel{display:flex;align-items:center;gap:10px;margin:10px 0 0;font-size:.875rem}#topicGroups .stageLabel select{margin:0;min-width:145px;max-width:100%;font-size:.875rem}#topicGroups .topicLastActivity{margin-top:10px;font-size:.8125rem}.topicSearchEmpty{padding:18px;margin:14px 0;border:1px solid var(--edge);border-radius:12px;background:var(--panel)}.topicSearchEmpty h2{font-size:1.25rem}.topicSearchEmpty p{margin:0}
+#topicGroups [hidden],#topicSearchEmpty[hidden],#topicSearchClear[hidden],#topicReferences[hidden]{display:none!important}
+@media(max-width:620px){#topicGroups>details{padding:14px}#topicGroups .topicActions button,#topicGroups .stageLabel select{min-height:44px}.topicSearchControl button{padding-inline:10px}.topicTools .switcher button{font-size:.875rem;padding-inline:9px}}
 </style></head><body><header><div class="wrap topline"><strong><i aria-hidden="true">▥</i> Assistente de Estudos</strong><span id="objective"></span><label class="themeSwitch"><input type="checkbox" role="switch" id="themeSwitch">Modo claro</label></div></header><main class="wrap"><nav aria-label="Seções"></nav><section id="sessionReceipt" class="box" role="status" hidden></section><div id="screen"></div><p id="status" role="status"></p></main><dialog><form id="form"><h2 id="dialogTitle"></h2><div id="fields"></div><div class="actions"><button type="button" id="cancel">Cancelar</button><button class="primary">Salvar</button></div></form></dialog><script>const seed=[{"id": "p6r1", "name": "Planejamento estratégico, tático e operacional · BSC", "subject": "Administração Geral", "group": "Administração geral e pública", "inc": 39.64, "source": "Ranking AFRFB · p. 6 · 116 questões"}, {"id": "p6r2", "name": "Direção e liderança", "subject": "Administração Geral", "group": "Administração geral e pública", "inc": 9.49, "source": "Ranking AFRFB · p. 6 · 116 questões"}, {"id": "p6r3", "name": "Gestão de processos", "subject": "Administração Geral", "group": "Administração geral e pública", "inc": 9.48, "source": "Ranking AFRFB · p. 6 · 116 questões"}, {"id": "p7r1", "name": "Governança pública e accountability", "subject": "Administração Pública", "group": "Administração geral e pública", "inc": 24.59, "source": "Ranking AFRFB · p. 7 · 183 questões"}, {"id": "p7r2", "name": "Reformas administrativas", "subject": "Administração Pública", "group": "Administração geral e pública", "inc": 14.21, "source": "Ranking AFRFB · p. 7 · 183 questões"}, {"id": "p7r3", "name": "Ciclo de políticas públicas", "subject": "Administração Pública", "group": "Administração geral e pública", "inc": 13.11, "source": "Ranking AFRFB · p. 7 · 183 questões"}, {"id": "p10r1", "name": "Imobilizado e depreciação", "subject": "Contabilidade Geral", "group": "Contabilidade geral", "inc": 10.24, "source": "Ranking AFRFB · p. 10 · 254 questões"}, {"id": "p10r2", "name": "Demonstração dos fluxos de caixa", "subject": "Contabilidade Geral", "group": "Contabilidade geral", "inc": 7.48, "source": "Ranking AFRFB · p. 10 · 254 questões"}, {"id": "p10r4", "name": "Estoques", "subject": "Contabilidade Geral", "group": "Contabilidade geral", "inc": 6.69, "source": "Ranking AFRFB · p. 10 · 254 questões"}, {"id": "p10r6", "name": "Balanço patrimonial", "subject": "Contabilidade Geral", "group": "Contabilidade geral", "inc": 6.3, "source": "Ranking AFRFB · p. 10 · 254 questões"}, {"id": "p11r1", "name": "Licitações públicas", "subject": "Direito Administrativo", "group": "Direito administrativo", "inc": 19.53, "source": "Ranking AFRFB · p. 11 · 297 questões"}, {"id": "p11r3", "name": "Controle da Administração", "subject": "Direito Administrativo", "group": "Direito administrativo", "inc": 7.74, "source": "Ranking AFRFB · p. 11 · 297 questões"}, {"id": "p11r4", "name": "Atos administrativos", "subject": "Direito Administrativo", "group": "Direito administrativo", "inc": 7.07, "source": "Ranking AFRFB · p. 11 · 297 questões"}, {"id": "p12r1", "name": "Inteligência artificial e aprendizado de máquina", "subject": "Fluência em Dados", "group": "Fluência em dados", "inc": 23.86, "source": "Ranking AFRFB · p. 12 · 373 questões"}, {"id": "p12r2", "name": "Ciência de dados e Big Data", "subject": "Fluência em Dados", "group": "Fluência em dados", "inc": 11.8, "source": "Ranking AFRFB · p. 12 · 373 questões"}, {"id": "p12r7", "name": "Modelo relacional", "subject": "Fluência em Dados", "group": "Fluência em dados", "inc": 6.17, "source": "Ranking AFRFB · p. 12 · 373 questões"}, {"id": "p13r1", "name": "Organização político-administrativa do Estado", "subject": "Direito Constitucional", "group": "Direito constitucional", "inc": 11.17, "source": "Ranking AFRFB · p. 13 · 376 questões"}, {"id": "p13r2", "name": "Direitos e deveres individuais e coletivos", "subject": "Direito Constitucional", "group": "Direito constitucional", "inc": 10.64, "source": "Ranking AFRFB · p. 13 · 376 questões"}, {"id": "p13r7", "name": "Processo legislativo", "subject": "Direito Constitucional", "group": "Direito constitucional", "inc": 7.45, "source": "Ranking AFRFB · p. 13 · 376 questões"}, {"id": "p15r1", "name": "Probabilidade", "subject": "Estatística", "group": "Raciocínio lógico e estatística", "inc": 18.55, "source": "Ranking AFRFB · p. 15 · 194 questões"}, {"id": "p15r2", "name": "Análise combinatória", "subject": "Estatística", "group": "Raciocínio lógico e estatística", "inc": 10.31, "source": "Ranking AFRFB · p. 15 · 194 questões"}, {"id": "p15r6", "name": "Medidas de dispersão", "subject": "Estatística", "group": "Raciocínio lógico e estatística", "inc": 9.28, "source": "Ranking AFRFB · p. 15 · 194 questões"}, {"id": "p16r1", "name": "Interpretação de textos e cognatos", "subject": "Língua Inglesa", "group": "Inglês", "inc": 80.97, "source": "Ranking AFRFB · p. 16 · 268 questões"}, {"id": "p16r2", "name": "Verbos, conjunções e tempos verbais", "subject": "Língua Inglesa", "group": "Inglês", "inc": 10.45, "source": "Ranking AFRFB · p. 16 · 268 questões"}, {"id": "p16r3", "name": "Adjetivos e advérbios", "subject": "Língua Inglesa", "group": "Inglês", "inc": 4.48, "source": "Ranking AFRFB · p. 16 · 268 questões"}, {"id": "p17r1", "name": "Gêneros e interpretação de textos", "subject": "Língua Portuguesa", "group": "Português", "inc": 45.06, "source": "Ranking AFRFB · p. 17 · 142 questões"}, {"id": "p17r2", "name": "Coesão textual", "subject": "Língua Portuguesa", "group": "Português", "inc": 13.38, "source": "Ranking AFRFB · p. 17 · 142 questões"}, {"id": "p17r3", "name": "Semântica", "subject": "Língua Portuguesa", "group": "Português", "inc": 7.74, "source": "Ranking AFRFB · p. 17 · 142 questões"}, {"id": "p17r7", "name": "Pontuação", "subject": "Língua Portuguesa", "group": "Português", "inc": 3.53, "source": "Ranking AFRFB · p. 17 · 142 questões"}, {"id": "p18r1", "name": "Conjuntos numéricos", "subject": "Raciocínio Lógico-Matemático", "group": "Raciocínio lógico e estatística", "inc": 11.76, "source": "Ranking AFRFB · p. 18 · 204 questões"}, {"id": "p18r4", "name": "Porcentagem", "subject": "Raciocínio Lógico-Matemático", "group": "Raciocínio lógico e estatística", "inc": 7.84, "source": "Ranking AFRFB · p. 18 · 204 questões"}, {"id": "p18r5", "name": "Lógica de argumentação", "subject": "Raciocínio Lógico-Matemático", "group": "Raciocínio lógico e estatística", "inc": 6.86, "source": "Ranking AFRFB · p. 18 · 204 questões"}, {"id": "p19r1", "name": "Conceito e classificação dos tributos", "subject": "Direito Tributário", "group": "Direito tributário e previdenciário", "inc": 8.87, "source": "Ranking AFRFB · p. 19 · 248 questões"}, {"id": "p19r4", "name": "Limitações ao poder de tributar", "subject": "Direito Tributário", "group": "Direito tributário e previdenciário", "inc": 6.86, "source": "Ranking AFRFB · p. 19 · 248 questões"}, {"id": "p19r11", "name": "Constituição e lançamento do crédito", "subject": "Direito Tributário", "group": "Direito tributário e previdenciário", "inc": 4.84, "source": "Ranking AFRFB · p. 19 · 248 questões"}, {"id": "p19r13", "name": "Extinção do crédito tributário", "subject": "Direito Tributário", "group": "Direito tributário e previdenciário", "inc": 4.43, "source": "Ranking AFRFB · p. 19 · 248 questões"}, {"id": "p19r17", "name": "Suspensão da exigibilidade", "subject": "Direito Tributário", "group": "Direito tributário e previdenciário", "inc": 2.42, "source": "Ranking AFRFB · p. 19 · 248 questões"}, {"id": "p19r21", "name": "Exclusão do crédito tributário", "subject": "Direito Tributário", "group": "Direito tributário e previdenciário", "inc": 0.81, "source": "Ranking AFRFB · p. 19 · 248 questões"}, {"id": "p20r1", "name": "Seguridade social", "subject": "Direito Previdenciário", "group": "Direito tributário e previdenciário", "inc": 33.09, "source": "Ranking AFRFB · p. 20 · 139 questões"}, {"id": "p20r2", "name": "RGPS e segurados", "subject": "Direito Previdenciário", "group": "Direito tributário e previdenciário", "inc": 30.21, "source": "Ranking AFRFB · p. 20 · 139 questões"}, {"id": "p20r3", "name": "Salário de contribuição", "subject": "Direito Previdenciário", "group": "Direito tributário e previdenciário", "inc": 10.07, "source": "Ranking AFRFB · p. 20 · 139 questões"}, {"id": "p22r1", "name": "Tributação sobre o comércio exterior", "subject": "Legislação Aduaneira", "group": "Legislação aduaneira", "inc": 20.83, "source": "Ranking AFRFB · p. 22 · 48 questões"}, {"id": "p22r2", "name": "Regimes aduaneiros especiais", "subject": "Legislação Aduaneira", "group": "Legislação aduaneira", "inc": 18.75, "source": "Ranking AFRFB · p. 22 · 48 questões"}, {"id": "p22r4", "name": "Controle aduaneiro", "subject": "Legislação Aduaneira", "group": "Legislação aduaneira", "inc": 14.58, "source": "Ranking AFRFB · p. 22 · 48 questões"}, {"id": "p23r1", "name": "IPI · princípios e regras constitucionais", "subject": "Legislação Tributária", "group": "Legislação tributária", "inc": null, "source": "Ranking AFRFB · p. 23 · sem estatística"}, {"id": "p23r2", "name": "IPI · contribuintes", "subject": "Legislação Tributária", "group": "Legislação tributária", "inc": null, "source": "Ranking AFRFB · p. 23 · sem estatística"}, {"id": "p23r3", "name": "IPI · fato gerador e base de cálculo", "subject": "Legislação Tributária", "group": "Legislação tributária", "inc": null, "source": "Ranking AFRFB · p. 23 · sem estatística"}];
 const historical={"Administração geral e pública": 10, "Contabilidade geral": 10, "Direito administrativo": 12, "Fluência em dados": 15, "Direito constitucional": 14, "Raciocínio lógico e estatística": 10, "Inglês": 10, "Português": 15, "Direito tributário e previdenciário": 16, "Legislação aduaneira": 14, "Legislação tributária": 14};
 const programaATRFB = [
@@ -3155,15 +3200,27 @@ function errorGames(){
  for(const [mode,label] of [['conceitos','Conceitos'],['formulas','Fórmulas']])if(pairPool(mode).length>1&&pairPool(mode).some(p=>weak.has(p.topic)))choices.push(btn(label+' dos meus erros','weakPairs',mode));
  return choices.length?'<div class="actions">'+choices.join(' ')+'</div>':''
 }
+function deckSyncText(){return driveMessage|| (driveToken?'Conectado; nenhuma sincronização confirmada nesta sessão.':'Desconectado neste aparelho.')}
+function updateDeckDrive(){const el=document.querySelector('#deckDriveStatus');if(el)el.textContent='Drive: '+deckSyncText()}
+function deckInventorySummary(anki){
+ return '<section class="deckInventory" aria-label="Acervo Anki neste aparelho"><h2>Anki neste aparelho · objetivo atual</h2><dl class="deckCounts"><div><dt>no total</dt><dd>'+fmt(anki.total)+'</dd></div><div><dt>liberados</dt><dd>'+fmt(anki.released)+'</dd></div><div><dt>aguardando liberação</dt><dd>'+fmt(anki.held)+'</dd></div></dl>'+(anki.other?'<p>Há também '+fmt(anki.other)+' cartões Anki de outros objetivos neste aparelho.</p>':'')+(!anki.total?'<p>Se você já tem cartões em outro aparelho, confira a sincronização e o objetivo ativo.</p>':'')+'<div class="deckSync"><small id="deckDriveStatus" role="status">Drive: '+esc(deckSyncText())+'</small>'+btn('Conferir sincronização','driveSetup')+'</div>'+(anki.held?'<div class="actions">'+btn('Liberar cartões ('+fmt(anki.held)+')','releaseAnki')+'</div>':'')+'</section>'
+}
 function deckView(){
  const due=reviewQueue(),starters=starterQueue(),{card,starter}=fsrsSelect(deckMode,due,starters);
  if(shownCard!==card){shownCard=card;faceUp=false}
- const controls='<div class="actions">'+btn('Minha revisão ('+due.length+')','deckPersonal')+' '+btn('Iniciais ('+starters.length+')','deckStarter')+' '+btn('Criar cartão','card')+' '+btn('Importar Anki','ankiImport')+' '+btn('Liberar cartões','releaseAnki')+' '+btn('Gerenciar cartões','myCards')+'</div>'+(ankiNotice?'<p role="status">'+esc(ankiNotice)+'</p>':'');
+ const personal=deckMode==='personal'||deckMode==='auto'&&!starter;
+ const controls='<div class="deckModes" role="group" aria-label="Escolher revisão"><button type="button" data-act="deckPersonal" aria-pressed="'+personal+'">Minha revisão · '+fmt(due.length)+' agora</button><button type="button" data-act="deckStarter" aria-pressed="'+!personal+'">Iniciais · '+fmt(starters.length)+'</button></div>';
  const anki=ankiCounts(state.cards,plan().ids);
- let html='<h1>Flashcards</h1>'+controls+'<p class="sub">Anki neste objetivo: '+fmt(anki.total)+' importados · '+fmt(anki.released)+' liberados · '+fmt(anki.held)+' aguardando liberação'+(anki.other?' · '+fmt(anki.other)+' cartões de outros objetivos':'')+'</p>'+errorGames();
- if(!card)return html+'<section class="box"><h2>'+ (deckMode==='starter'?'Baralho inicial concluído':'Revisão em dia')+'</h2><p>'+ (deckMode==='starter'?'Os cartões avaliados seguem na revisão pessoal.':'Erros em quizzes e associações aparecem aqui. Você também pode incluir dúvidas e conteúdos importantes.')+'</p></section>';
+ const management='<details class="deckManage"><summary>Adicionar e organizar cartões</summary><div class="actions">'+btn('Criar cartão','card')+' '+btn('Importar Anki','ankiImport')+(!anki.held?' '+btn('Liberar cartões','releaseAnki'):'')+'</div><p class="sub">Os cartões do objetivo ficam em “Ver acervo”, inclusive os que aguardam liberação ou têm revisão agendada.</p></details>';
+ let html='<div class="deckHeading"><h1>Flashcards</h1>'+btn('Ver acervo','myCards')+'</div>'+controls+deckInventorySummary(anki)+(ankiNotice?'<p role="status">'+esc(ankiNotice)+'</p>':'');
+ if(!card){
+  const hasPersonal=state.cards.some(c=>plan().ids.includes(c.id)&&!c.removed);
+  const title=deckMode==='starter'?'Nenhum cartão inicial disponível':anki.held?'Há cartões aguardando liberação':hasPersonal?'Nenhuma revisão prevista agora':'Nenhum cartão pessoal disponível neste objetivo';
+  const detail=deckMode==='starter'?'Cartões iniciais já avaliados seguem na Minha revisão. Você também pode consultar o acervo.':anki.held?'Escolha os assuntos em “Liberar cartões” para incluí-los na revisão. Os cartões já liberados continuam com seu agendamento.':hasPersonal?'Os cartões continuam no acervo. Você pode consultar o conteúdo e a data de revisão em “Ver acervo”.':'Confira o objetivo ativo e a sincronização se você já estuda em outro aparelho. Também é possível usar cartões iniciais, criar cartões ou importar Anki.';
+  return html+'<section class="box"><h2>'+title+'</h2><p>'+detail+'</p></section>'+management+errorGames()
+ }
  const topic=topics().find(t=>t.id===card.id);
- return html+'<section class="deck"><div class="between"><strong>'+esc(topic.subject)+'</strong><small>'+ (starter?'Baralho inicial':card.reason==='erro'?'Revisão de erro':'Revisão pessoal')+'</small></div><div class="turnCard'+(faceUp?' turned':'')+'" id="turnCard"><div class="face front" '+(faceUp?'hidden':'')+'><small>'+esc(topic.name)+'</small><div class="faceBody" tabindex="0" role="region" aria-label="Pergunta do cartão">'+ankiCardFace(card,'q')+'</div><button type="button" class="faceFlip" data-act="flip">Virar cartão ↻</button></div><div class="face back" '+(!faceUp?'hidden':'')+'><small>Resposta</small><div class="faceBody" tabindex="0" role="region" aria-label="Resposta do cartão">'+ankiCardFace(card,'a')+(card.why?'<p class="why"><b>Por quê?</b> '+esc(cardText(card,'why'))+'</p>':'')+(card.source?'<small class="faceSource">'+esc(card.source)+'</small>':'')+'</div><button type="button" class="faceFlip" data-act="flip">Voltar à pergunta ↻</button></div></div><div id="deckChoices" '+(!faceUp?'hidden':'')+'>'+fsrsButtons()+'</div><div class="actions">'+btn('Criar quiz com este cartão','cardToQuiz')+' '+(!starter?btn('Editar cartão','editFlash'):'')+' '+tutorButton('card','Ajuda com este cartão')+'</div>'+'</section>'
+ return html+'<section class="deck"><div class="between"><strong>'+esc(topic.subject)+'</strong><small>'+ (starter?'Baralho inicial':card.reason==='erro'?'Revisão de erro':'Revisão pessoal')+'</small></div><div class="turnCard'+(faceUp?' turned':'')+'" id="turnCard"><div class="face front" '+(faceUp?'hidden':'')+'><small>'+esc(topic.name)+'</small><div class="faceBody" tabindex="0" role="region" aria-label="Pergunta do cartão">'+ankiCardFace(card,'q')+'</div><button type="button" class="faceFlip" data-act="flip">Virar cartão ↻</button></div><div class="face back" '+(!faceUp?'hidden':'')+'><small>Resposta</small><div class="faceBody" tabindex="0" role="region" aria-label="Resposta do cartão">'+ankiCardFace(card,'a')+(card.why?'<p class="why"><b>Por quê?</b> '+esc(cardText(card,'why'))+'</p>':'')+(card.source?'<small class="faceSource">'+esc(card.source)+'</small>':'')+'</div><button type="button" class="faceFlip" data-act="flip">Voltar à pergunta ↻</button></div></div><div id="deckChoices" '+(!faceUp?'hidden':'')+'>'+fsrsButtons()+'</div><div class="actions">'+btn('Criar quiz com este cartão','cardToQuiz')+' '+(!starter?btn('Editar cartão','editFlash'):'')+' '+tutorButton('card','Ajuda com este cartão')+'</div>'+'</section>'+management+errorGames()
 }
 function toggleFace(){
  if(!shownCard)return;const box=$('#turnCard');if(!box||box.dataset.flipping)return;
@@ -3460,6 +3517,18 @@ function studyRhythm(){
  const p=plan(),days=new Set([...(p.focusHistory||[]).filter(f=>f.ms>0).map(f=>dayKey(new Date(f.ended))),...state.logs.filter(l=>p.ids.includes(l.id)&&l.n>0).map(l=>dayKey(new Date(l.time))),...state.cards.filter(c=>p.ids.includes(c.id)&&c.lastReview).map(c=>dayKey(new Date(c.lastReview))),...(state.reviewDays||[]).filter(r=>p.ids.includes(r.id)).map(r=>r.day)]);
  let d=new Date(),n=0;if(!days.has(dayKey(d)))d=dayPlus(d,-1);while(days.has(dayKey(d))){n++;d=dayPlus(d,-1)}return n
 }
+// Presentation only: the consecutive-day calculation and qualifying activities stay unchanged.
+function studyRecordedToday(){
+ const p=plan(),today=dayKey(new Date()),active=new Set(p.ids),onDay=time=>dayKey(new Date(time))===today;
+ return (p.focusHistory||[]).some(f=>f.ms>0&&onDay(f.ended))
+  ||state.logs.some(l=>active.has(l.id)&&l.n>0&&onDay(l.time))
+  ||state.cards.some(c=>active.has(c.id)&&c.lastReview&&onDay(c.lastReview))
+  ||(state.reviewDays||[]).some(r=>active.has(r.id)&&r.day===today);
+}
+function studyRhythmLabel(days){return days+(days===1?' dia seguido':' dias seguidos')}
+function studyRhythmMessage(days){
+ return !days?'Comece uma nova sequência hoje.':studyRecordedToday()?'Hoje já conta na sua sequência.':'Estude hoje para continuar a sequência.';
+}
 function focusTimeBySubject(p,items,cutoff=0){
  const ids=new Set(p.ids),byId=new Map(items.filter(t=>ids.has(t.id)).map(t=>[t.id,t.subject])),raw=new Map();
  for(const f of p.focusHistory||[]){const subject=byId.get(f.id);if(subject!==undefined&&f.ended>=cutoff&&Number.isFinite(f.ms)&&f.ms>0)raw.set(subject,(raw.get(subject)||0)+f.ms)}
@@ -3492,14 +3561,14 @@ function dashboardOverview(){
   +goalBar+'<small>'+esc(weekGoal)+'</small><div class="dashTimeTotal"><span>Tempo total</span><strong>'
   +clock(focusTimeBySubject(p,topics()).total)+'</strong><small>Histórico do objetivo ativo</small></div></section>';
  const score=all.n?Math.round(100*all.ok/all.n)+'%':'—';
- const scoreDetail=fmt(all.ok)+(all.ok===1?' acerto em ':' acertos em ')+fmt(all.n)+(all.n===1?' questão inédita':' questões inéditas');
+ const scoreDetail=all.n?fmt(all.ok)+(all.ok===1?' acerto em ':' acertos em ')+fmt(all.n)+(all.n===1?' questão inédita':' questões inéditas'):'Ainda sem questões inéditas registradas.';
  const accuracy='<section class="dashScore"><h2>Aproveitamento geral</h2><strong class="dashScoreValue">'+score+'</strong><p>'+esc(scoreDetail)+'</p><small>Todo o histórico · questões inéditas do programa</small></section>';
  const metric=(style,label,value,detail,flame='')=>'<div class="'+style+'"><small>'+esc(label)+'</small><strong>'
   +(flame?'<span aria-hidden="true">'+esc(flame)+'</span> ':'')+esc(value)+'</strong><small>'+esc(detail)+'</small></div>';
  const strip='<div class="dashStrip">'
   +metric('metric-coverage',onlySubjects?'Matérias iniciadas':'Assuntos iniciados',n?coveragePercent(percent):'—',onlySubjects?seen+' de '+n+' iniciadas · '+closed+' encerradas':seen+' de '+n+' iniciados · '+done+' de '+n+' concluídos')
   +metric('metric-cards','Cartões já revisados',fmt(reviewed),fmt(cards.length)+' no acervo pessoal')
-  +metric('metric-rhythm','Sequência de estudos',String(rhythm)+' dias','Inclui hoje ou até ontem',journeyFlames(rhythm))+'</div>';
+  +metric('metric-rhythm','Sequência de estudos',studyRhythmLabel(rhythm),studyRhythmMessage(rhythm),journeyFlames(rhythm))+'</div>';
  const blocks='<div class="dashOverview">'+time+accuracy+strip+'</div>';
  const series=Array.from({length:6},(_,i)=>{const a=dayKey(dayPlus(monday,(i-5)*7)),b=dayKey(dayPlus(monday,(i-4)*7)),v=sums(logs.filter(l=>{const d=dayKey(new Date(l.time));return d>=a&&d<b}));return {label:a.slice(8)+'/'+a.slice(5,7),v:v.n?Math.round(100*v.ok/v.n):null,n:v.n}});
  const px=i=>44+i*66,py=v=>145-v*1.2;
@@ -3509,7 +3578,10 @@ function dashboardOverview(){
  const evolution='<section class="box dashAccuracy"><h2>Evolução dos acertos</h2><small>Últimas seis semanas · somente inéditas · semana atual parcial</small>'+(series.some(a=>a.v!==null)?'<svg class="dashPlot" viewBox="0 0 410 180" role="img" aria-label="Aproveitamento semanal">'+grid+'<path d="'+path+'" stroke-width="2.5" fill="none"/>'+dots+'</svg><details id="weekSamples"><summary>Questões por semana</summary>'+series.map(a=>'<p>Semana de '+a.label+' · '+(a.n?a.v+'% em '+a.n+' questões inéditas':'Sem questões inéditas')+'</p>').join('')+'</details>':'<p class="dashEmpty">Registre questões inéditas para acompanhar a evolução.</p>')+'</section>';
  const colors=['var(--study-done)','var(--study-blue)','var(--study-pending)'],counts=[done,going,rest],labels=['Concluído','Em estudo','Pendente'];
  const coverage=onlySubjects?'<section class="box"><h2>Matérias cadastradas</h2><p>'+n+' cadastradas · '+closed+' encerradas manualmente</p>'+btn('Ver matérias','nav','Assuntos')+'</section>':'<section class="box dashCoverage"><div class="between"><h2>'+((p.officialATRFB||p.edital)?'Conteúdo programático':'Progresso do plano cadastrado')+'</h2>'+btn('Ver assuntos estudados','studiedTopics')+'</div>'+(n?'<div class="dashSegments" role="img" aria-label="Distribuição do progresso">'+counts.map((v,i)=>'<i style="width:'+100*v/n+'%;background:'+colors[i]+'"></i>').join('')+'</div><div class="dashLegend">'+counts.map((v,i)=>'<span style="--dot:'+colors[i]+'">'+labels[i]+' '+esc(coveragePercent(100*v/n))+' ('+v+')</span>').join('')+'</div>':'<p>Cadastre assuntos para visualizar seu progresso.</p>')+(supplemental?'<small>Prática complementar · '+supplemental+' '+(supplemental===1?'assunto praticado':'assuntos praticados')+'</small>':'')+'</section>';
- return blocks+evolution+coverage
+ const hasActivity=(p.focusHistory||[]).some(f=>f.ms>0)||state.logs.some(l=>p.ids.includes(l.id)&&l.n>0)
+  ||state.cards.some(c=>p.ids.includes(c.id)&&c.lastReview)||(state.reviewDays||[]).some(r=>p.ids.includes(r.id));
+ const welcome=hasActivity?'':'<div class="dashWelcome"><p>Seus resultados aparecerão aqui depois das primeiras atividades.</p>'+btn('Começar pelo estudo de hoje','nav','Hoje',true)+'</div>';
+ return welcome+blocks+evolution+coverage
 }
 function dashboard(){
  const p=plan(),rows=new Map(),cutoff=new Date();cutoff.setHours(0,0,0,0);cutoff.setDate(cutoff.getDate()-6);
@@ -3546,9 +3618,9 @@ function homeLead(){
  const actions=topic&&local?'<div class="actions">'+(!timer?btn('▶ Iniciar','focus',topic.id,true):'')+btn('Registrar questões','study',topic.id)+tutorButton('topic','Pedir tutoria',topic.id)+'</div>':'';
  return '<h1>Seu estudo de hoje</h1><section class="focusHero sessionLead"><div><p class="tag">'+esc(label)+'</p><h2>'+esc(topic?.name||'Configure seu objetivo')+'</h2>'
   +(topic?'<p>'+esc(topic.subject)+(slot?' · Bloco planejado: <strong>'+slot.min+' min</strong>':'')+'</p>':'')
-  +(rationale?'<p class="focusMeta">'+esc(rationale)+'</p>':'')+(topic&&local?'<small>'+esc(pct(topic))+'</small>':'')+(timer?timerView():'')+actions+(reason?'<details><summary>Como este assunto foi escolhido</summary><p>'+esc(reason)+'</p></details>':'')+'</div></section>'
+  +(topic&&local?'<p class="focusReason">'+esc(basis)+'</p>':'')+(timer?timerView():'')+actions+(reason?'<details class="studyReason"><summary>Como este assunto foi escolhido</summary>'+(rationale?'<p>'+esc(rationale)+'</p>':'')+(topic&&local?'<p class="sub">Incidência do assunto: '+esc(pct(topic))+'</p>':'')+'<p>'+esc(reason)+'</p></details>':'')+'</div></section>'
   +'<p class="dayProgress">'+(slots.length?(slots.length-pending.length)+' de '+slots.length+' blocos feitos · '+pending.length+' restantes · '+total+' min no plano de hoje':'Nenhum bloco planejado para hoje')+'</p>'
-  +deckHome()+'<section class="box"><h2>Próximos passos</h2><small>'+journeyFlames(rhythm)+' '+rhythm+' dias seguidos de estudo</small>'
+  +deckHome()+'<section class="box"><h2>Próximos passos</h2><p class="studySequence"><strong>'+(journeyFlames(rhythm)?journeyFlames(rhythm)+' ':'')+studyRhythmLabel(rhythm)+'</strong><small>'+esc(studyRhythmMessage(rhythm))+'</small></p>'
   +(next?'<p>Na sequência: '+esc(topics().find(t=>t.id===next.id)?.name||'Bloco planejado')+'</p>':'')
   +'<div class="actions">'+btn('Praticar questões','nav','Praticar')+btn('Escolher outro assunto','nav','Assuntos')+'</div></section>'
 }
@@ -3699,7 +3771,7 @@ function progressSummary(practiced=questionActivity()){
  const title=plan().officialATRFB?'Programa de Analista-Tributário · edital de 2022':plan().edital?'Progresso do edital importado':plan().own?'Progresso do plano':'Progresso do plano inicial';
  return '<section class="coverage"><div class="donut" style="--pct:'+percent+'%"><strong>'+esc(coveragePercent(percent))+'</strong></div><div><small>'+esc(title)+'</small><h2>'+seen+' de '+n+' assuntos iniciados</h2><p>'+done+' concluídos · '+going+' em estudo · '+(n-seen)+' pendentes</p>'+(plan().officialATRFB?'<small>Itens do Anexo I. <a href="https://www.gov.br/receitafederal/pt-br/acesso-a-informacao/servidores/concurso-publico-2022/20221209-edital-receita-federal-consolidado.pdf" target="_blank" rel="noopener">Consultar edital</a></small>':'')+'</div></section>'
 }
-function stagePicker(t,practiced){return '<label class="stageLabel">Situação de '+esc(t.name)+'<select data-stage="'+esc(t.id)+'">'+stageLabels.map((v,i)=>'<option value="'+i+'" '+(stage(t.id,practiced)===i?'selected':'')+'>'+v+'</option>').join('')+'</select></label>'}
+function stagePicker(t,practiced){return '<label class="stageLabel"><span>Situação</span><select data-stage="'+esc(t.id)+'" aria-label="'+esc('Situação de '+t.name)+'">'+stageLabels.map((v,i)=>'<option value="'+i+'" '+(stage(t.id,practiced)===i?'selected':'')+'>'+v+'</option>').join('')+'</select></label>'}
 function builtinItems(items,prefix){
  const changes=state.catalog||{};return items.map((x,i)=>changes[prefix+i]===null?null:(changes[prefix+i]||x)).filter(Boolean)
 }
@@ -3711,7 +3783,7 @@ function inventory(){
  source('flash','c',starterDeck,c=>c.q);
  source('pair','p',readyPairs,p=>p.left);
  (state.myQuestions||[]).forEach(q=>{if(!q.removed)collect('quiz',q.id,q,q.topic,q.q,false)});
- state.cards.forEach((c,i)=>collect('flash','owncard'+i,c,c.id,c.q,false));
+ state.cards.forEach((c,i)=>{if(!c.removed)collect('flash','owncard'+i,c,c.id,c.q,false)});
  (state.myPairs||[]).forEach((p,i)=>collect('pair','ownpair'+i,p,p.topic,p.left,false));
  return rows
 }
@@ -3722,13 +3794,22 @@ function searchCatalog(){
  render();const next=$('#catalogSearch');next.focus();try{next.setSelectionRange(pos,pos)}catch{}
 }
 document.addEventListener('input',e=>{if(e.target.id==='catalogSearch')searchCatalog()});
+function openCardInventory(){tab='Praticar';collectionKind='flash';practiceTab='library';collectionSubject='';catalogSearch='';catalogPage=0}
+function catalogCardStatus(row){
+ if(row.base)return 'Baralho inicial';
+ const c=row.item,origin=c.ankiKey?'Anki':'Pessoal';
+ if(c.ankiHeld)return origin+' · Aguardando liberação';
+ const label=origin+(c.ankiKey?' · Liberado':'');
+ return label+' · '+(c.due<=Date.now()?'Para revisar agora':Number.isFinite(c.due)?'Revisão em '+new Date(c.due).toLocaleDateString('pt-BR'):'Agendamento não informado')
+}
 function acervo(){
  const types={quiz:'Quizzes',flash:'Flashcards',conceitos:'Conceitos',formulas:'Fórmulas'},ts=topics(),subjects=[...new Set(ts.map(t=>t.subject))];
  if(!subjects.includes(collectionSubject))collectionSubject='';
  const lookup=new Map(ts.map(t=>[t.id,t])),query=normal(catalogSearch);const list=inventory().filter(r=>(r.type===collectionKind||r.type==='pair'&&r.item.mode===collectionKind)&&(!collectionSubject||lookup.get(r.topic)?.subject===collectionSubject)).filter(r=>!query||normal([r.title,r.item.why,r.item.a,...(r.item.answers||[]),...(r.item.forms||[]).flatMap(f=>[f.q,...f.options]),r.item.right,lookup.get(r.topic)?.name].filter(Boolean).join(' ')).includes(query));
  catalogPage=Math.min(catalogPage,Math.max(0,Math.ceil(list.length/50)-1));
+ const flash=collectionKind==='flash',anki=flash?ankiCounts(state.cards,plan().ids):null;
  const add=collectionKind==='quiz'?'newQuestion':collectionKind==='flash'?'card':'catalogPair';
- return '<section class="box"><div class="between"><h2>Meu acervo</h2>'+btn('Adicionar '+({quiz:'pergunta',flash:'flashcard',conceitos:'conceito',formulas:'fórmula'})[collectionKind],add,'',true)+'</div><div class="catalogFilters"><label>Material<select id="catalogKind">'+Object.entries(types).map(([k,v])=>'<option value="'+k+'" '+(k===collectionKind?'selected':'')+'>'+v+'</option>').join('')+'</select></label><label>Matéria<select id="catalogSubject"><option value="">Todas as matérias</option>'+subjects.map(s=>'<option '+(s===collectionSubject?'selected':'')+'>'+esc(s)+'</option>').join('')+'</select></label></div><label>Buscar no acervo<input id="catalogSearch" type="search" value="'+esc(catalogSearch)+'"></label><p class="sub" id="catalogCount">'+list.length+' itens</p>'+list.slice(catalogPage*50,(catalogPage+1)*50).map(r=>'<article class="assetRow"><div><small>'+esc(ts.find(t=>t.id===r.topic).name)+' · '+(r.base?'Inicial':'Pessoal')+'</small><strong>'+esc(r.title)+'</strong></div><div>'+(r.type==='flash'?btn('Criar quiz','cardToQuiz',r.key)+' ':'')+btn('Editar','assetEdit',r.key)+' '+btn('Excluir','assetDelete',r.key)+'</div></article>').join('')+(list.length>50?'<div class="actions">'+(catalogPage?btn('Anterior','catalogPrev'):'')+' '+(catalogPage+1)+' / '+Math.ceil(list.length/50)+' '+((catalogPage+1)*50<list.length?btn('Próxima','catalogNext'):'')+'</div>':'')+'</section>'
+ return '<section class="box"><div class="between"><h2>Meu acervo</h2>'+btn('Adicionar '+({quiz:'pergunta',flash:'flashcard',conceitos:'conceito',formulas:'fórmula'})[collectionKind],add,'',true)+'</div>'+(flash?'<div class="actions catalogFlashActions">'+btn('Voltar à revisão','deckOpen')+'</div>'+deckInventorySummary(anki)+'<p class="sub">Todos os cartões do objetivo, independentemente da data de revisão. Use a matéria e a busca para encontrar um assunto.</p>':'')+'<div class="catalogFilters"><label>Material<select id="catalogKind">'+Object.entries(types).map(([k,v])=>'<option value="'+k+'" '+(k===collectionKind?'selected':'')+'>'+v+'</option>').join('')+'</select></label><label>Matéria<select id="catalogSubject"><option value="">Todas as matérias</option>'+subjects.map(s=>'<option '+(s===collectionSubject?'selected':'')+'>'+esc(s)+'</option>').join('')+'</select></label></div><label>Buscar no acervo<input id="catalogSearch" type="search" value="'+esc(catalogSearch)+'"></label><p class="sub" id="catalogCount">'+list.length+' itens</p>'+(flash&&!list.length?'<p class="sub">'+(query||collectionSubject?'Nenhum cartão corresponde aos filtros atuais. Limpe a busca ou selecione todas as matérias.':'Nenhum cartão deste objetivo encontrado neste aparelho. Confira a sincronização e o objetivo selecionado.')+'</p>':'')+list.slice(catalogPage*50,(catalogPage+1)*50).map(r=>'<article class="assetRow"><div><small>'+esc((r.type==='flash'?lookup.get(r.topic)?.subject+' · ':'')+lookup.get(r.topic)?.name)+(r.type==='flash'?'':' · '+(r.base?'Inicial':'Pessoal'))+'</small><strong>'+esc(r.title)+'</strong>'+(r.type==='flash'?'<p class="catalogCardState">'+esc(catalogCardStatus(r))+'</p>':'')+'</div><div>'+(r.type==='flash'?btn('Criar quiz','cardToQuiz',r.key)+' ':'')+btn('Editar','assetEdit',r.key)+' '+btn('Excluir','assetDelete',r.key)+'</div></article>').join('')+(list.length>50?'<div class="actions">'+(catalogPage?btn('Anterior','catalogPrev'):'')+' '+(catalogPage+1)+' / '+Math.ceil(list.length/50)+' '+((catalogPage+1)*50<list.length?btn('Próxima','catalogNext'):'')+'</div>':'')+'</section>'
 }
 function practiceScreen(){return '<h1>Praticar</h1><div class="switcher">'+['play','library'].map((x,i)=>'<button data-act="practiceTab" data-id="'+x+'" aria-pressed="'+(x===practiceTab)+'">'+['Jogar','Meu acervo'][i]+'</button>').join('')+'</div>'+(practiceTab==='library'?acervo():quizView())}
 function manageAsset(key,remove){
@@ -3880,9 +3961,15 @@ function updateReceiptDrive(){
  const el=document.querySelector('#sessionDrive');
  if(el)el.textContent=driveToken&&driveMessage?' · Drive: '+driveMessage:'';
 }
-function driveStatus(s){driveMessage=s;updateReceiptDrive();const label=document.querySelector('#driveStatus');if(label)label.textContent=s}
+function driveStatus(s){driveMessage=s;updateReceiptDrive();const label=document.querySelector('#driveStatus');if(label)label.textContent=s;updateDeckDrive()}
+// Keep an open form/menu intact, then show any history received meanwhile.
+let driveViewPending=false;
+function refreshDriveView(){driveViewPending=!!document.querySelector('dialog[open]');if(!driveViewPending)render()}
+function flushDriveView(event){if(driveViewPending&&event.target?.tagName==='DIALOG')refreshDriveView()}
+document.addEventListener('close',flushDriveView,true);
+
 function drivePanel(){
- return '<section class="box"><h2>Google Drive · Estudos</h2><p id="driveStatus" role="status">'+esc(driveMessage||'Desconectado')+'</p><details '+(!smallGet('estudos-oauth')?'open':'')+'><summary>Configuração da conta</summary><label>ID público OAuth do Estudos<input id="driveClient" value="'+esc(smallGet('estudos-oauth')||'')+'" placeholder="….apps.googleusercontent.com"></label></details><div class="actions">'+(driveToken?btn('Sincronizar agora','driveSync')+btn('Desconectar','driveOff'):btn('Conectar ao Drive','driveConnect'))+'</div></section>';
+ return '<section class="box driveSettings" id="drivePanel"><h2>Seus estudos em outros aparelhos</h2><p>Conecte ao Google Drive para sincronizar seu histórico e seu acervo. Use a mesma conta e configuração nos seus aparelhos.</p><p id="driveStatus" role="status">'+esc(driveMessage||'Desconectado')+'</p><div class="actions">'+(driveToken?btn('Sincronizar agora','driveSync','',true)+btn('Desconectar','driveOff'):btn('Conectar ao Drive','driveConnect','',true))+'</div><details class="advancedSettings"><summary>Configuração avançada da conexão</summary><p class="sub">Necessária na primeira conexão deste navegador. Se já usa o aplicativo em outro aparelho, utilize o mesmo ID público da configuração de lá.</p><label>ID público OAuth do Estudos<input id="driveClient" value="'+esc(smallGet('estudos-oauth')||'')+'" placeholder="….apps.googleusercontent.com" autocomplete="off" spellcheck="false"></label></details></section>';
 }
 function loadDriveSDK(){
  if(window.google?.accounts?.oauth2)return Promise.resolve();
@@ -3891,8 +3978,13 @@ function loadDriveSDK(){
 }
 async function driveConnect(){
  try{
- const id=document.querySelector('#driveClient').value.trim();
- if(!/^[\w-]+\.apps\.googleusercontent\.com$/.test(id))throw Error('Informe o ID público OAuth do Estudos.');
+ const field=document.querySelector('#driveClient');
+ if(!field){openDriveSettings();return}
+ const id=field.value.trim();
+ if(!/^[\w-]+\.apps\.googleusercontent\.com$/.test(id)){
+  field.closest('details').open=true;field.focus();
+  driveStatus('Confira o ID público na configuração avançada para conectar este aparelho.');return;
+ }
  if(location.protocol!=='https:')throw Error('Abra o endereço HTTPS publicado para conectar.');
  smallSet('estudos-oauth',id);
  if(!window.google?.accounts?.oauth2){await loadDriveSDK();driveStatus('Login pronto. Toque novamente em Conectar ao Drive.');return}
@@ -3984,7 +4076,7 @@ async function driveSync(){
  const committedEdit=driveEdit;
  if(localChanged)state=current;
  if(localChanged||driveBase!==head)await scheduleSave(state,head);
- if(localChanged&&!document.querySelector('dialog[open]'))render();
+ if(localChanged)refreshDriveView();
  if(needsUpload||committedEdit!==driveEdit){queueDrive();return}
  const checked=heads(await driveFiles());if(checked.length!==1||checked[0]!==head){queueDrive();return}
  if(committedEdit!==driveEdit){queueDrive();return}
@@ -4101,56 +4193,168 @@ function startContest(p,created,replaceDefault){
  else{state.plans.push(p);state.active=state.plans.length-1}
 }
 function welcomeScreen(){
- return '<h1>Assistente de Estudos</h1><section class="box"><h2>Qual é seu objetivo?</h2><p>Comece com as matérias ou importe um edital. Se já usa o aplicativo, conecte ao Drive para recuperar seus estudos.</p><div class="actions">'+btn('Informar matérias','newPlan','',true)+' '+btn('Importar edital ou JSON','nav','Edital e IA')+' '+btn('Recuperar do Drive','nav','Objetivos')+' '+btn('Usar modelo Receita Federal','chooseDefault')+'</div></section>'+drivePanel();
+ return '<h1>Comece pelo seu objetivo</h1><section class="box welcomeStart"><h2>O que você quer estudar?</h2><p>Informe suas matérias para montar o plano. Se tiver um edital, você pode começar por ele.</p><div class="actions">'+btn('Informar matérias','newPlan','',true)+' '+btn('Importar edital ou JSON','nav','Edital e IA')+'</div><details class="welcomeModel"><summary>Começar com um modelo</summary><p class="sub">Receita Federal · Analista-Tributário. O modelo usa o edital de 2022 como referência.</p>'+btn('Usar modelo Receita Federal','chooseDefault')+'</details></section><section class="welcomeReturn"><h2>Já estuda em outro aparelho?</h2><p>Recupere seu histórico e seus cartões pela mesma conta do Google Drive.</p>'+btn('Recuperar estudos do Drive','driveSetup')+'</section>';
 }
-// Keep open subjects while moving between screens, separately for each plan and filter.
-const subjectViews=new WeakMap();
-let displayedGroups=null;
-function render(){
- if(displayedGroups){
-  for(const item of document.querySelectorAll('#screen details[data-subject-group]'))displayedGroups.set(item.dataset.subjectGroup,item.open);
-  displayedGroups=null;
- }
- journeyCancel();const ts=topics(),p=plan(),welcome=pristineDefault();$('#objective').textContent=welcome?'Configure seu objetivo':p.name;
- const nav=$('nav');
+function openDriveSettings(){
+ navigateStudy('Objetivos');
+ const panel=document.querySelector('#drivePanel');
+ panel?.scrollIntoView({block:'start'});
+ panel?.querySelector('[data-act="driveConnect"],[data-act="driveSync"]')?.focus({preventScroll:true});
+}
+// Navigation state stays in memory and is independent of study records and synchronization.
+const studyNavPrimary=['Hoje','Flashcards','Praticar','Painel'];
+const studyNavSecondary=['Semana','Assuntos','PDF e resumo','Edital e IA','Objetivos','Acompanhamento'];
+const studyNavPositions=new WeakMap();
+function studyNavIcon(name){
+ const paths={
+  'Hoje':'<path d="M8 3v4m8-4v4M4 10h16"/><rect x="4" y="5" width="16" height="16" rx="3"/><path d="m9 15 2 2 4-4"/>',
+  'Flashcards':'<rect x="7" y="7" width="13" height="14" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h2"/>',
+  'Praticar':'<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>',
+  'Painel':'<path d="M4 20h16M6 16v-4m6 4V5m6 11V9"/>',
+  'Mais':'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>'
+ };
+ return '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">'+paths[name]+'</svg>';
+}
+function renderStudyNavigation(){
+ const nav=document.querySelector('main > nav');
  if(!nav.firstElementChild){
   const group=(label,names,style)=>'<div class="navGroup '+style+'" role="group" aria-label="'+label+'">'+names.map(v=>'<button type="button" data-act="nav" data-id="'+v+'">'+v+'</button>').join('')+'</div>';
-  nav.innerHTML=group('Estudo',['Painel','Hoje','Semana','PDF e resumo','Flashcards','Assuntos','Praticar'],'')+group('Configuração e acompanhamento',['Edital e IA','Objetivos','Acompanhamento'],'navSettings');
+  const mobile='<div class="studyMobileNav" role="group" aria-label="Acesso rápido">'+studyNavPrimary.map(v=>'<button type="button" data-act="nav" data-id="'+v+'">'+studyNavIcon(v)+'<span>'+v+'</span></button>').join('')+'<button type="button" id="studyMoreButton" data-act="navMore" aria-haspopup="dialog" aria-controls="studyMoreDialog" aria-expanded="false">'+studyNavIcon('Mais')+'<span>Mais</span></button></div>';
+  nav.innerHTML=group('Estudo',['Painel','Hoje','Semana','PDF e resumo','Flashcards','Assuntos','Praticar'],'')+group('Configuração e acompanhamento',['Edital e IA','Objetivos','Acompanhamento'],'navSettings')+mobile;
+  if(window.matchMedia)window.matchMedia('(min-width:621px)').addEventListener('change',e=>{
+   const dialog=document.getElementById('studyMoreDialog'),active=document.activeElement;
+   if(e.matches){
+    const restore=dialog?.open||active?.closest('.studyMobileNav');
+    if(dialog?.open)closeStudyMore(false);
+    if(restore)nav.querySelector('.navGroup button[aria-current="page"]')?.focus({preventScroll:true});
+   }else if(active?.closest('.navGroup'))nav.querySelector('.studyMobileNav button[aria-current="page"]')?.focus({preventScroll:true});
+  });
  }
- for(const button of nav.querySelectorAll('button')){
-  if(button.dataset.id===tab)button.setAttribute('aria-current','page');
-  else button.removeAttribute('aria-current');
+ for(const button of nav.querySelectorAll('[data-act="nav"]')){
+  if(button.dataset.id===tab)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');
  }
+ const more=document.getElementById('studyMoreButton');
+ if(studyNavSecondary.includes(tab))more.setAttribute('aria-current','page');else more.removeAttribute('aria-current');
+ const dialog=document.getElementById('studyMoreDialog');
+ more.setAttribute('aria-expanded',String(!!dialog?.open));
+ if(dialog)for(const button of dialog.querySelectorAll('[data-act="nav"]')){
+  if(button.dataset.id===tab)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');
+ }
+}
+function openStudyMore(){
+ if(document.querySelector('dialog[open]'))return;
+ journeyCancel();
+ let dialog=document.getElementById('studyMoreDialog');
+ if(!dialog){
+  dialog=document.createElement('dialog');dialog.id='studyMoreDialog';dialog.className='studyMoreDialog';dialog.setAttribute('aria-labelledby','studyMoreTitle');
+  dialog.innerHTML='<div class="studyMoreHeader"><h2 id="studyMoreTitle">Mais opções</h2><button type="button" data-act="navMoreClose" aria-label="Fechar menu">Fechar</button></div><div class="studyMoreLinks">'+studyNavSecondary.map(v=>btn(v,'nav',v)).join('')+'</div>';
+  document.body.append(dialog);
+  dialog.addEventListener('close',()=>{
+   const trigger=document.getElementById('studyMoreButton');trigger?.setAttribute('aria-expanded','false');
+   if(dialog.dataset.restoreFocus!=='false'&&trigger?.getClientRects().length)trigger.focus({preventScroll:true});
+  });
+  dialog.addEventListener('click',e=>{
+   if(e.target!==dialog)return;const r=dialog.getBoundingClientRect();
+   if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)closeStudyMore();
+  });
+ }
+ dialog.dataset.restoreFocus='true';
+ for(const button of dialog.querySelectorAll('[data-act="nav"]')){
+  if(button.dataset.id===tab)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');
+ }
+ dialog.showModal();document.getElementById('studyMoreButton').setAttribute('aria-expanded','true');
+ (dialog.querySelector('[aria-current="page"]')||dialog.querySelector('[data-act="nav"]')).focus();
+}
+function closeStudyMore(restoreFocus=true){
+ const dialog=document.getElementById('studyMoreDialog');
+ if(dialog?.open){dialog.dataset.restoreFocus=String(restoreFocus);dialog.close()}
+ document.getElementById('studyMoreButton')?.setAttribute('aria-expanded','false');
+}
+function navigateStudy(destination){
+ if(!studyNavPrimary.includes(destination)&&!studyNavSecondary.includes(destination))return;
+ if(destination===tab){closeStudyMore();return}
+ const p=plan();if(!studyNavPositions.has(p))studyNavPositions.set(p,new Map());
+ const positions=studyNavPositions.get(p);positions.set(tab,window.scrollY);
+ closeStudyMore(false);tab=destination;render();
+ window.scrollTo({top:positions.get(destination)||0,left:0,behavior:'instant'});
+ const heading=document.querySelector('#screen h1');
+ if(heading){heading.tabIndex=-1;heading.focus({preventScroll:true})}
+}
+
+// View-only state: searches, filters and open groups never enter the study backup.
+const subjectViews=new WeakMap();
+let displayedGroups=null;
+function subjectView(p=plan()){
+ if(!subjectViews.has(p))subjectViews.set(p,{all:new Map(),studied:new Map(),scope:'all',query:''});
+ return subjectViews.get(p);
+}
+function rememberSubjectGroups(){
+ if(displayedGroups)for(const item of document.querySelectorAll('#topicGroups details[data-subject-group]'))displayedGroups.set(item.dataset.subjectGroup,item.open);
+ displayedGroups=null;
+}
+function topicSearchMatches(text,query){
+ const haystack=normal(text),terms=normal(query).split(' ').filter(Boolean);
+ return terms.every(term=>haystack.includes(term));
+}
+function applyTopicSearch(){
+ const root=document.querySelector('#topicGroups');if(!root)return;
+ const view=subjectView(),query=view.query,searching=!!normal(query),groups=view[view.scope],studied=view.scope==='studied';
+ rememberSubjectGroups();
+ let found=0,total=0;
+ for(const group of root.querySelectorAll('details[data-subject-group]')){
+  let matches=0;
+  for(const row of group.querySelectorAll('.topicProgress[data-topic-search]')){
+   const match=topicSearchMatches(row.dataset.topicSearch,query);row.hidden=!match;total++;if(match)matches++;
+  }
+  found+=matches;group.hidden=matches===0;
+  group.open=searching?matches>0:(groups.get(group.dataset.subjectGroup)??studied);
+ }
+ // Forced expansion during a search must not replace the user's normal open groups.
+ displayedGroups=searching?null:groups;
+ const status=document.querySelector('#topicSearchStatus');
+ if(status)status.textContent=searching?fmt(found)+(found===1?' resultado neste filtro.':' resultados neste filtro.'):fmt(total)+(total===1?' assunto neste filtro.':' assuntos neste filtro.');
+ const empty=document.querySelector('#topicSearchEmpty');if(empty)empty.hidden=!searching||found>0;
+ const clear=document.querySelector('#topicSearchClear');if(clear)clear.hidden=!query;
+ const references=document.querySelector('#topicReferences');if(references)references.hidden=searching;
+}
+document.addEventListener('input',e=>{
+ if(e.target.id!=='topicSearch')return;
+ subjectView().query=e.target.value;applyTopicSearch();
+});
+function render(){
+ rememberSubjectGroups();
+ journeyCancel();const ts=topics(),p=plan(),welcome=pristineDefault();$('#objective').textContent=welcome?'Configure seu objetivo':p.name;
+ renderStudyNavigation();
  $('#status').textContent=storageError;
  let html='';
  if(welcome&&!['Objetivos','Edital e IA'].includes(tab)){html=welcomeScreen()}
  else if(tab==='Hoje'){
  html=homeLead();
  }else if(tab==='Assuntos'){
- const items=syllabusTopics(),practiced=questionActivity(items),studied=topicScope==='studied',journey=journeyGroups(p,items);
+ const view=subjectView(p),items=syllabusTopics(),practiced=questionActivity(items),studied=view.scope==='studied',journey=journeyGroups(p,items);
+ topicScope=view.scope;displayedGroups=view[view.scope];
  const visible=t=>!studied||practiced.has(t.id)||stage(t.id,practiced)>0;
  const topicProgress=t=>{
   const activity=practiced.get(t.id);
-  const last=activity?'<small>Última sessão de questões '+new Date(activity.last).toLocaleDateString('pt-BR')+' · Total de '+fmt(activity.ok)+' acertos em '+fmt(activity.n)+' questões</small>':'';
-  return '<div class="topicProgress">'+topicRow(t)+last+stagePicker(t,practiced)+'</div>';
+  const last=activity?'<small class="topicLastActivity">Última sessão de questões '+new Date(activity.last).toLocaleDateString('pt-BR')+' · Total de '+fmt(activity.ok)+' acertos em '+fmt(activity.n)+' questões</small>':'';
+  return '<div class="topicProgress" data-topic-search="'+esc(t.name+' '+t.subject+' '+t.group)+'">'+topicRow(t)+last+stagePicker(t,practiced)+'</div>';
  };
- if(!subjectViews.has(p))subjectViews.set(p,{all:new Map(),studied:new Map()});
- displayedGroups=subjectViews.get(p)[topicScope];
  const byGroup=Object.keys(p.weights).map(g=>{
-  const group=items.filter(t=>t.group===g),shown=group.filter(visible);
+  const group=items.filter(t=>t.group===g),shown=group.filter(visible),key=JSON.stringify(['group',g]);
   if(!shown.length)return '';
   const {done,going,n}=syllabusProgress(group,practiced);
-  return '<details data-subject-group="'+esc(g)+'" '+((displayedGroups.get(g)??studied)?'open':'')+'><summary>'+esc(g)+' · '+done+'/'+n+' concluídos'+(going?' · '+going+' em estudo':'')+' · '+(p.unknown?.includes(g)?'peso a conferir':fmt(p.weights[g])+' pontos')+'</summary>'
+  return '<details data-subject-group="'+esc(key)+'" '+((displayedGroups.get(key)??studied)?'open':'')+'><summary>'+esc(g)+' · '+done+'/'+n+' concluídos'+(going?' · '+going+' em estudo':'')+' · '+(p.unknown?.includes(g)?'peso a conferir':fmt(p.weights[g])+' pontos')+'</summary>'
    +(p.edital?.notes?.[g]?'<p class="sub">'+esc(p.edital.notes[g])+'</p>':'')
    +(p.officialATRFB&&g==='Português'?'<p>O edital orienta estudar estes itens sob o ponto de vista textual e de sua participação na construção do sentido dos textos.</p>':'')
    +shown.map(topicProgress).join('')+journeyGroupControls(journey,g)+'</details>';
  }).join('');
  const scope='<div class="switcher"><button data-act="topicScope" data-id="all" aria-pressed="'+!studied+'">Todos os assuntos</button><button data-act="topicScope" data-id="studied" aria-pressed="'+studied+'">Já estudados</button></div>';
- html='<h1>Assuntos do plano</h1>'+progressSummary(practiced)+'<p class="sub">'+esc(p.ref)+' · '+items.length+(p.officialATRFB?' itens do programa':' assuntos cadastrados')+'</p><div class="between">'+scope+btn('Adicionar assunto','add')+'</div>'+byGroup;
- const extra=ts.filter(t=>(isPractice(t.id)||p.officialATRFB&&!officialIds.has(t.id))&&visible(t));
- if(extra.length)html+='<details class="box" '+(studied?'open':'')+'><summary>Prática complementar · '+extra.length+' assuntos</summary>'+extra.map(topicProgress).join('')+'</details>';
+ const search='<section class="topicTools" aria-label="Buscar e filtrar assuntos"><label for="topicSearch">Buscar assunto ou matéria</label><div class="topicSearchControl"><input id="topicSearch" type="search" placeholder="Ex.: crase, português…" autocomplete="off" value="'+esc(view.query)+'" aria-describedby="topicSearchStatus"><button type="button" id="topicSearchClear" data-act="topicSearchClear" '+(!view.query?'hidden':'')+'>Limpar busca</button></div><p id="topicSearchStatus" class="sub" role="status" aria-live="polite"></p><div class="between">'+scope+btn('Adicionar assunto','add')+'</div></section>';
+ const extra=ts.filter(t=>(isPractice(t.id)||p.officialATRFB&&!officialIds.has(t.id))&&visible(t)),extraKey=JSON.stringify(['extra']);
+ const extraHTML=extra.length?'<details data-subject-group="'+esc(extraKey)+'" '+((displayedGroups.get(extraKey)??studied)?'open':'')+'><summary>Prática complementar · '+extra.length+' assuntos</summary>'+extra.map(topicProgress).join('')+'</details>':'';
+ html='<h1>Assuntos do plano</h1>'+progressSummary(practiced)+'<p class="sub">'+esc(p.ref)+' · '+items.length+(p.officialATRFB?' itens do programa':' assuntos cadastrados')+'</p>'+search+'<section id="topicSearchEmpty" class="topicSearchEmpty" hidden><h2>Nenhum assunto encontrado</h2><p>Tente outro termo ou limpe a busca. Confira também o filtro de assuntos selecionado.</p></section><div id="topicGroups">'+byGroup+extraHTML+'</div>';
  if(studied&&!byGroup&&!extra.length)html+='<p class="sub">Os assuntos aparecem aqui quando você registra questões ou atualiza a situação.</p>';
- if(!studied)html+=viewPriorityRanking()+referenceRanking();
+ if(!studied)html+='<div id="topicReferences">'+viewPriorityRanking()+referenceRanking()+'</div>';
  }
  else if(tab==='Painel'){html='<h1>Painel de desempenho</h1>'+dashboardOverview()+dashboard()}
  else if(tab==='Semana'){html=weekView()}
@@ -4159,7 +4363,7 @@ function render(){
  else if(tab==='Flashcards'){html=deckView()}
  else if(tab==='Edital e IA'){html=progressSummary()+editalScreen()}
  else if(tab==='Acompanhamento'){html=followScreen()}
- else{html='<h1>Objetivos de estudo</h1>'+drivePanel()+'<section class="box"><label>Plano atual<select id="plans">'+state.plans.map((p,i)=>'<option value="'+i+'" '+(state.active===i?'selected':'')+'>'+esc(p.name)+'</option>').join('')+'</select></label>'+btn('Novo objetivo','newPlan')+'</section><section class="box"><h2>Pesos do plano</h2><p>'+esc(p.ref)+'</p>'+btn('Revisar pesos','weights')+'</section>'+priorityPanel()+displayPreferences()+'<section class="box"><h2>Histórico portátil</h2><p>Aplicativo offline neste aparelho.</p><p>Armazenamento: '+esc(storageMode)+'. Exporte uma cópia para restaurar em outro aparelho.</p>'+btn('Exportar cópia','backup')+' '+btn('Restaurar cópia','restore')+'<input hidden type="file" accept=".json" id="file"></section>'}
+ else{html='<h1>Objetivos de estudo</h1><section class="box settingsPlan"><label>Objetivo atual<select id="plans">'+state.plans.map((p,i)=>'<option value="'+i+'" '+(state.active===i?'selected':'')+'>'+esc(p.name)+'</option>').join('')+'</select></label>'+btn('Novo objetivo','newPlan')+'</section>'+drivePanel()+'<section class="box"><h2>Pesos do plano</h2><p>'+esc(p.ref)+'</p>'+btn('Revisar pesos','weights')+'</section>'+priorityPanel()+displayPreferences()+'<section class="box storageSummary"><h2>Cópia dos seus estudos</h2><p>Seu histórico é guardado neste aparelho. Exporte uma cópia para guardar ou restaurar em outro navegador.</p><div class="actions">'+btn('Exportar cópia','backup')+' '+btn('Restaurar cópia','restore')+'</div><details class="advancedSettings"><summary>Detalhes do armazenamento</summary><p>'+esc(storageMode)+(storageBlocked?' · Gravação bloqueada. Confira a mensagem de armazenamento.':'')+'</p></details><input hidden type="file" accept=".json" id="file"></section>'}
  if(tab==='Hoje'&&state.logs.some(l=>p.ids.includes(l.id))){
  const recent=state.logs.filter(l=>p.ids.includes(l.id)).slice(-5).reverse();
  html+='<details><summary>Últimas sessões</summary>'+recent.map(l=>'<div class="row">'+esc(state.topics.find(t=>t.id===l.id).name)+'<small>'+new Date(l.time).toLocaleDateString('pt-BR')+' · '+l.ok+'/'+l.n+' · '+(l.fresh?'Inéditas':'Revisão')+'</small></div>').join('')+btn('Ver assuntos estudados','studiedTopics')+'</details>'
@@ -4167,10 +4371,11 @@ function render(){
  if(tab!=='Hoje'&&state.plans.some(p=>p.timer))html=timerView()+html;
  const receipt=document.querySelector('#sessionReceipt');
  if(receipt&&!receipt.hidden){receipt.hidden=true;receipt.replaceChildren()}
- $('#screen').innerHTML=html;
+ $('#screen').innerHTML=html;driveViewPending=false;
+ if(tab==='Assuntos')applyTopicSearch();
  if(tab==='PDF e resumo')void renderStudyPdf();
 }
-function topicRow(t){return '<div class="row between"><div><strong>'+esc(t.name)+'</strong><small>'+esc(t.subject)+' · '+pct(t)+'</small></div>'+(state.plans.some(p=>p.timer)?'':btn('▶ Iniciar','focus',t.id))+' '+btn('Registrar questões','study',t.id)+(isPractice(t.id)?'':' '+btn('Incidência','incidenceEdit',t.id))+'</div>'}
+function topicRow(t){return '<div class="row topicRow"><div class="topicTitle"><strong>'+esc(t.name)+'</strong><small>'+esc(t.subject)+' · '+pct(t)+'</small></div><div class="topicActions">'+(state.plans.some(p=>p.timer)?'':btn('▶ Iniciar','focus',t.id))+' '+btn('Registrar questões','study',t.id)+(isPractice(t.id)?'':' <button type="button" class="topicSecondary" data-act="incidenceEdit" data-id="'+esc(t.id)+'">Incidência</button>')+'</div></div>'}
 function modal(title,html,save){journeyCancel();$('#dialogTitle').textContent=title;$('#fields').innerHTML=html;onSave=save;$('dialog').showModal()}
 const input=(name,label,type='text',extra='')=>'<label>'+esc(label)+'<input required name="'+name+'" type="'+type+'" '+extra+'></label>';
 const opts=arr=>arr.map(t=>'<option value="'+esc(t.id)+'">'+esc(t.subject+' · '+t.name)+'</option>').join('');
@@ -4240,9 +4445,11 @@ document.onclick=e=>{const b=e.target.closest('[data-act]');if(!b)return;const i
   return;
  }
  case 'journeyClose':journeyCloseSubject(id);return;
- case 'studiedTopics':tab='Assuntos';topicScope='studied';break;
- case 'topicScope':topicScope=id;break;
- case 'practiceTab':practiceTab=id;break;case 'assetEdit':manageAsset(id,false);return;case 'assetDelete':manageAsset(id,true);return;case 'catalogPair':createPair();$('#form [name="mode"]').value=collectionKind;return;case 'period':period=id;break;case 'nav':tab=id;break;case 'study':study(id);return;case 'add':addTopic();return;case 'newPlan':newPlan();return;case 'chooseDefault':state.onboarded=true;tab='Painel';persist();return;case 'weights':weights();return;case 'priorityEdit':priorityEditor();return;case 'contestExport':exportContest();return;case 'incidenceEdit':incidenceEditor(id);return;
+ case 'studiedTopics':topicScope='studied';subjectView().scope='studied';navigateStudy('Assuntos');return;
+ case 'topicScope':if(!['all','studied'].includes(id))return;topicScope=id;subjectView().scope=id;render();document.querySelector('#screen [data-act="topicScope"][data-id="'+id+'"]')?.focus({preventScroll:true});return;
+ case 'topicSearchClear':{subjectView().query='';const field=$('#topicSearch');if(field)field.value='';applyTopicSearch();field?.focus({preventScroll:true});return}
+ case 'practiceTab':practiceTab=id;break;case 'assetEdit':manageAsset(id,false);return;case 'assetDelete':manageAsset(id,true);return;case 'catalogPair':createPair();$('#form [name="mode"]').value=collectionKind;return;case 'period':period=id;break;case 'nav':navigateStudy(id);return;case 'navMore':openStudyMore();return;case 'navMoreClose':closeStudyMore();return;case 'study':study(id);return;case 'add':addTopic();return;case 'newPlan':newPlan();return;case 'chooseDefault':state.onboarded=true;tab='Painel';persist();return;case 'weights':weights();return;case 'priorityEdit':priorityEditor();return;case 'contestExport':exportContest();return;case 'incidenceEdit':incidenceEditor(id);return;
+ case 'driveSetup':openDriveSettings();return;
  case 'driveSync':driveSync();return;case 'driveConnect':driveConnect();return;case 'driveOff':if(!driveBusy&&!followBusy){followReady='';followGranted=false;followView=null;driveToken='';driveCache.clear();clearTimeout(driveClock);driveStatus('Desconectado');render()}return;case 'backup':backup();return;case 'restore':$('#file').click();return;
  case 'quickQuiz':tab='Praticar';playQuiz('');render();return;case 'play':playQuiz(id);return;
  case 'revenge':playQuiz('',true);return;
@@ -4250,7 +4457,7 @@ document.onclick=e=>{const b=e.target.closest('[data-act]');if(!b)return;const i
  case 'quizCard':quizCard();return;
  case 'quizNext':quizNext();return;
  case 'cardToQuiz':{const c=id?inventory().find(r=>r.key===id&&r.type==='flash')?.item:shownCard;if(c)createQuestion(c);return}case 'newQuestion':createQuestion();return;case 'newPair':createPair();return;case 'pairs':startPairs(id);return;case 'pairleft':pickPair('left',+id);return;case 'pairright':pickPair('right',+id);return;case 'lobby':pairing=null;practice=null;break;
- case 'releaseAnki':releaseAnki();return;case 'ankiImport':ankiImport();return;case 'catalogPrev':catalogPage=Math.max(0,catalogPage-1);break;case 'catalogNext':catalogPage++;break;case 'myCards':tab='Praticar';collectionKind='flash';practiceTab='library';break;case 'card':flashEditor(null);return;
+ case 'releaseAnki':releaseAnki();return;case 'ankiImport':ankiImport();return;case 'catalogPrev':catalogPage=Math.max(0,catalogPage-1);break;case 'catalogNext':catalogPage++;break;case 'myCards':openCardInventory();break;case 'card':flashEditor(null);return;
  case 'editFlash':flashEditor(shownCard);return;
  case 'weakQuiz':playQuiz('',false,true);return;
  case 'weakPairs':startPairs(id,true);return;

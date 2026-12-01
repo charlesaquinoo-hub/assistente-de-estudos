@@ -229,6 +229,28 @@ test('ritmo: objetivo e prática complementar preservam seu escopo; consulta nã
   h.context.state.plans[1].ids.push('extra'); assert.equal(h.run('studyRhythm()'), 2, 'Tópicos reutilizados mantêm o comportamento compartilhado atual.');
 });
 
+test('sequência: mensagem acompanha hoje, mantém folgas como dias corridos e não altera registros', () => {
+  const h = reviewHarness().load('studyRecordedToday', 'studyRhythmLabel', 'studyRhythmMessage');
+  h.context.state.logs = [];
+  h.context.state.reviewDays = [{id:'tax',day:'2026-11-28'}];
+  const caption = () => h.run('studyRhythmMessage(studyRhythm())');
+  assert.equal(h.run('studyRhythm()'), 1);
+  assert.equal(caption(), 'Estude hoje para continuar a sequência.');
+  assert.equal(h.run('studyRhythmLabel(1)'), '1 dia seguido');
+  h.context.state.logs.push({id:'other',n:1,ok:0,fresh:true,time:time('2026-11-29T12:00:00Z')});
+  assert.equal(h.run('studyRecordedToday()'), false, 'Atividade exclusiva de outro objetivo não muda a mensagem.');
+  h.context.state.plans[0].focusHistory = [{id:'tax',ms:1000,ended:time('2026-11-29T12:00:00Z')}];
+  assert.equal(h.run('studyRhythm()'), 2);
+  assert.equal(caption(), 'Hoje já conta na sua sequência.');
+  assert.equal(h.run('studyRhythmLabel(2)'), '2 dias seguidos');
+  const before = h.state();
+  h.setTime('2026-12-01T12:00:00Z');
+  assert.equal(h.run('studyRhythm()'), 0, 'Um dia sem atividade interrompe a sequência, sem congelamento por disponibilidade.');
+  assert.equal(caption(), 'Comece uma nova sequência hoje.');
+  assert.deepEqual(h.state(), before);
+  assert.equal(h.calls.persist, 0);
+});
+
 test('ritmo: encerrar cronômetro mantém o proprietário ao trocar o objetivo ativo', () => {
   const h = reviewHarness().load('timerAction', 'watch', 'elapsed');
   h.run('let latestReceipt=0;');
@@ -398,6 +420,121 @@ test('Anki: totais distinguem pendentes, liberados e outros objetivos', () => {
   const h=createHarness().load('ankiCounts');
   h.context.state.cards=[{id:'tax',ankiKey:'1',ankiHeld:true},{id:'tax',ankiKey:'2'},{id:'other',ankiKey:'3'},{id:'tax',ankiKey:'4',removed:true}];
   assert.deepEqual(json(h.run('ankiCounts(state.cards,plan().ids)')),{total:2,held:1,released:1,other:1});
+});
+function flashcardsHarness(cards = []) {
+  const h=createHarness({globals:{
+    deckMode:'personal',deckScope:'all',ankiNotice:'',driveMessage:'Sincronização pendente',
+    readyPairs:[],collectionKind:'flash',collectionSubject:'',catalogSearch:'',catalogPage:0,
+    deckSyllabusIds:()=>new Set(['tax']),starterQueue:()=>[],errorGames:()=>'',
+    ankiCardFace:(card,key)=>card[key]||'',tutorButton:()=>'',
+  }}).load('ankiCounts','deckMatches','reviewQueue','fsrsQueueOrder','fsrsSelect','fsrsButtons',
+    'deckSyncText','deckInventorySummary','deckView','openCardInventory','catalogCardStatus','inventory','acervo');
+  h.context.state.cards=cards;
+  return h;
+}
+test('Flashcards: totais locais permanecem visíveis com fila vazia, cartões retidos ou de outro objetivo', () => {
+  const future=time('2026-12-15T00:00:00Z');
+  for(const sample of [
+    {cards:[],total:0,released:0,held:0,other:0,queue:0},
+    {cards:[{id:'other',ankiKey:'outro',q:'Outro objetivo',due:0}],total:0,released:0,held:0,other:1,queue:0},
+    {cards:[{id:'tax',ankiKey:'retido',q:'Retido',ankiHeld:true,due:0},{id:'tax',ankiKey:'futuro',q:'Futuro',due:future}],total:2,released:1,held:1,other:0,queue:0},
+    {cards:[{id:'tax',ankiKey:'futuro',q:'Futuro',due:future}],total:1,released:1,held:0,other:0,queue:0},
+    {cards:[{id:'tax',ankiKey:'agora',q:'Agora',a:'Resposta',due:0}],total:1,released:1,held:0,other:0,queue:1},
+  ]){
+    const h=flashcardsHarness(sample.cards),before=h.state();
+    const html=h.run('deckView()');
+    for(const [label,count] of [['no total',sample.total],['liberados',sample.released],['aguardando liberação',sample.held]])
+      assert.ok(html.includes('<dt>'+label+'</dt><dd>'+count+'</dd>'),label+' deve estar visível, inclusive quando zero.');
+    assert.ok(html.includes('Minha revisão · '+sample.queue+' agora'));
+    assert.ok(html.includes('>Ver acervo</button>'));
+    assert.ok(html.includes('Drive: Sincronização pendente'));
+    assert.equal(html.includes('cartões Anki de outros objetivos neste aparelho.'),!!sample.other);
+    if(sample.held)assert.ok(html.includes('Há cartões aguardando liberação'));
+    if(sample.total&&!sample.queue&&!sample.held)assert.ok(html.includes('Nenhuma revisão prevista agora'));
+    assert.deepEqual(h.state(),before,'Consultar a tela não muda o acervo nem seus agendamentos.');
+  }
+});
+test('Flashcards: Ver acervo elimina filtros antigos e encontra retidos, liberados e revisões futuras', () => {
+  const h=flashcardsHarness([
+    {id:'tax',ankiKey:'retido',q:'Cartão aguardando',ankiHeld:true,due:0},
+    {id:'extra',ankiKey:'futuro',q:'Cartão agendado',due:time('2026-12-15T00:00:00Z')},
+    {id:'tax',ankiKey:'agora',q:'Cartão para hoje',due:0},
+    {id:'other',ankiKey:'outro',q:'Cartão de outro objetivo',due:0},
+    {id:'tax',ankiKey:'excluido',q:'Cartão removido',removed:true,due:0},
+  ]);
+  h.run("collectionKind='quiz';collectionSubject='Inglês';catalogSearch='busca anterior';catalogPage=7;openCardInventory()");
+  const before=h.state(),html=h.run('acervo()');
+  assert.equal(h.run('tab'),'Praticar');assert.equal(h.run('practiceTab'),'library');
+  assert.equal(h.run('collectionKind'),'flash');assert.equal(h.run('collectionSubject'),'');
+  assert.equal(h.run('catalogSearch'),'');assert.equal(h.run('catalogPage'),0);
+  assert.ok(html.includes('Cartão aguardando'));assert.ok(html.includes('Anki · Aguardando liberação'));
+  assert.ok(html.includes('Cartão agendado'));assert.ok(html.includes('Anki · Liberado · Revisão em 15/12/2026'));
+  assert.ok(html.includes('Cartão para hoje'));assert.ok(html.includes('Anki · Liberado · Para revisar agora'));
+  assert.ok(html.includes('data-act="releaseAnki"'));assert.ok(html.includes('data-act="deckOpen"'));
+  assert.ok(!html.includes('Cartão de outro objetivo'));assert.ok(!html.includes('Cartão removido'));
+  h.run("collectionSubject='Tributário';catalogSearch='agendado'");
+  const filtered=h.run('acervo()');
+  assert.ok(filtered.includes('Cartão agendado'));assert.ok(!filtered.includes('Cartão aguardando'));
+  assert.equal(h.run('catalogSearch'),'agendado','Renderizações normais preservam a busca do usuário.');
+  assert.deepEqual(h.state(),before);
+});
+test('Flashcards: estado do Drive acompanha as notificações reais sem depender dos totais', () => {
+  const nodes={ '#deckDriveStatus':{textContent:''}, '#driveStatus':{textContent:''}, '#sessionDrive':{textContent:''} };
+  const h=flashcardsHarness([{id:'tax',ankiKey:'um',due:0}]);
+  h.context.document={querySelector:selector=>nodes[selector]||null};
+  h.load('updateDeckDrive','updateReceiptDrive','driveStatus');
+  for(const message of ['Sincronizando…','Alterações pendentes','Falha ao sincronizar. Tente novamente.','Sincronizado às 12:00']){
+    h.context.nextDriveMessage=message;h.run('driveStatus(nextDriveMessage)');
+    assert.equal(nodes['#deckDriveStatus'].textContent,'Drive: '+message);
+    assert.equal(nodes['#driveStatus'].textContent,message);
+  }
+  assert.equal(h.calls.persist,0);assert.equal(h.calls.fetch.length,0);
+});
+test('Drive: histórico recebido com diálogo aberto aparece uma vez ao fechar o formulário ou Mais', async () => {
+  for(const id of ['', 'studyMoreDialog']){
+    const h=flashcardsHarness(),dialog={id,tagName:'DIALOG',open:false};
+    const nodes={'#objective':{textContent:''},'#status':{textContent:''},'#screen':{innerHTML:''},'#deckDriveStatus':{textContent:''}};
+    let closeListener=null,closeCapture=false;
+    let cloud=structuredClone(h.context.state);
+    cloud.cards=[{id:'tax',ankiKey:'recebido',q:'Recebido do outro aparelho',a:'Resposta',due:time('2026-12-15T00:00:00Z'),step:0}];
+    Object.assign(h.context,{
+      tab:'Flashcards',driveBusy:false,driveClock:0,driveBase:'remote',driveEdit:0,
+      storageBlocked:false,storageError:'',followReady:'',studyQueue:Promise.resolve(),
+      window:{CompressionStream:true,Worker:true},navigator:{onLine:true},
+      document:{querySelector:selector=>selector==='dialog[open]'?(dialog.open?dialog:null):nodes[selector]||null,
+        addEventListener(type,listener,capture){if(type==='close'){closeListener=listener;closeCapture=capture}}},
+      rememberSubjectGroups(){},journeyCancel(){},pristineDefault:()=>false,renderStudyNavigation(){},
+      driveFiles:async()=>[{id:'remote'}],heads:()=>['remote'],readRevision:async()=>cloud,validate:x=>x,
+      openDriveWorker:()=>({run:async()=>({merged:cloud,sameRemote:true,sameLocal:false}),close(){}}),
+      scheduleSave:async()=>{},followCan:()=>false,updateReceiptDrive(){},queueDrive(){throw Error('Unexpected queued sync');},
+    });
+    h.declare('driveViewPending').load('refreshDriveView','flushDriveView','updateDeckDrive','driveStatus','driveSync','render');
+    const registration=APP_SOURCE.match(/^document\.addEventListener\('close',flushDriveView,true\);$/m);
+    assert.ok(registration,'O fechamento precisa ser observado em captura: close não borbulha.');
+    h.run(registration[0]);assert.equal(closeCapture,true);
+    const realRender=h.context.render;
+    h.context.render=()=>{h.calls.render++;return realRender()};
+    h.run('render()');h.calls.render=0;
+    assert.ok(nodes['#screen'].innerHTML.includes('<dt>no total</dt><dd>0</dd>'));
+    dialog.open=true;
+    await h.run('driveSync()');
+    assert.equal(h.context.state.cards.length,1);
+    assert.equal(h.calls.render,0,'Sincronizar preserva o diálogo aberto e seu conteúdo.');
+    assert.ok(nodes['#screen'].innerHTML.includes('<dt>no total</dt><dd>0</dd>'));
+    assert.match(nodes['#deckDriveStatus'].textContent,/Sincronizado às/);
+    closeListener({target:dialog});assert.equal(h.calls.render,0,'Não atualiza enquanto ainda houver diálogo aberto.');
+    dialog.open=false;closeListener({target:dialog});
+    assert.equal(h.calls.render,1);assert.ok(nodes['#screen'].innerHTML.includes('<dt>no total</dt><dd>1</dd>'));
+    closeListener({target:dialog});assert.equal(h.calls.render,1,'Fechamentos seguintes não repetem a atualização.');
+    cloud=structuredClone(cloud);cloud.cards.push({...cloud.cards[0],ankiKey:'segundo'});
+    dialog.open=true;await h.run('driveSync()');
+    assert.equal(h.calls.render,1);
+    dialog.open=false;h.run('render()'); // Navegar ou salvar pode renderizar antes do evento close nativo.
+    closeListener({target:dialog});
+    assert.equal(h.calls.render,2,'Uma renderização normal já consome a atualização pendente.');
+    assert.ok(nodes['#screen'].innerHTML.includes('<dt>no total</dt><dd>2</dd>'));
+    assert.equal(h.calls.persist,0);assert.equal(h.calls.fetch.length,0);
+  }
 });
 test('objetivos: atualizar preserva sessões, cartões vinculados e parâmetros do plano antigo', () => {
   const h=createHarness().load('contestSignature','existingContest','updateContestPlan');

@@ -8,13 +8,27 @@ Aplicativo publicado: https://charlesaquinoo-hub.github.io/assistente-de-estudos
 
 ## Constância nos estudos
 
-O indicador de dias seguidos reúne as atividades que já contavam para a sequência: sessões de foco concluídas, registros de questões e revisões de flashcards. O símbolo 🔥 acompanha o número de dias.
+O indicador de dias seguidos reúne as atividades que já contavam para a sequência: sessões de foco salvas, registros de questões e revisões de flashcards avaliadas.
+
+A sequência considera dias corridos, inclusive dias livres do planejamento. Uma atividade curta registrada pode manter a sequência; apenas abrir o aplicativo não conta. Enquanto hoje não tiver registro, a sequência de ontem continua visível. Um dia inteiro sem atividade a interrompe, sem apagar o histórico. O foguinho aparece a partir de 15 dias (🔥) e passa a duas chamas a partir de 100 dias (🔥🔥).
 
 As revisões passam a guardar uma presença por assunto e dia local, separada da data da última revisão usada pelo agendamento. Assim, revisar novamente ou excluir o cartão não apaga a presença anterior. Várias revisões do mesmo assunto no mesmo dia continuam contando como um único dia.
 
 Backups anteriores continuam aceitos. Ao carregá-los, o aplicativo preserva os dias que ainda puder comprovar pelas datas de última revisão; não inventa revisões que já foram sobrescritas. A coleção opcional `reviewDays` participa do backup e da conciliação do Drive, incluindo adições simultâneas e remoções relativas à base. Assuntos compartilhados entre objetivos mantêm o escopo compartilhado existente.
 
 As datas continuam seguindo o fuso local do aparelho. Mudar de fuso pode reinterpretar datas legadas baseadas em timestamp; este ajuste não introduz um fuso fixo nem reconstrói esse histórico.
+
+## Navegação e acervo
+
+Em telas de até 620 px, a barra inferior mantém **Hoje, Flashcards, Praticar, Painel e Mais** acessíveis. **Mais** reúne Semana, Assuntos, PDF e resumo, Edital e IA, Objetivos e Acompanhamento. O menu superior continua no desktop, e a entrada padrão permanece no Painel.
+
+Em **Flashcards**, a fila de revisão é separada dos totais de Anki guardados neste aparelho: total do objetivo atual, liberados e aguardando liberação. Cartões de outros objetivos são informados separadamente. Os totais aparecem mesmo quando são zero; não representam uma confirmação de sincronização. O estado do Drive acompanha as notificações reais da conexão. **Ver acervo** encontra os cartões do objetivo, inclusive os retidos e os que têm revisão futura, e limpa filtros antigos ao entrar por esse atalho.
+
+Se uma sincronização receber alterações enquanto uma janela estiver aberta, a tela atualiza ao fechar a janela. O formulário em uso é preservado. Essa atualização de interface não altera a conciliação nem a gravação dos dados.
+
+Em **Assuntos**, a busca aceita nomes de matérias e assuntos, sem exigir acentos. Busca, filtro e grupos abertos ficam separados por objetivo durante a navegação. A expansão temporária dos resultados não substitui os grupos que estavam abertos antes da busca. Esses estados de interface não entram no backup.
+
+A configuração técnica da conexão fica em **Objetivos → Configuração avançada da conexão**. As comemorações mantêm os dois momentos já existentes e a preferência **Objetivos → Preferências de exibição → Mostrar comemorações**, salva neste navegador.
 
 ## Tutoria sob demanda
 
@@ -36,13 +50,15 @@ A resposta aparece como texto e não é aplicada ao plano, notas, revisões ou p
 Requer Node.js 20 ou superior, sem instalar pacotes:
 
 ```sh
-node --test tests/regression.test.cjs
+node --test tests/*.test.cjs
 ```
 
-A suíte verifica conservação e validação de dias, migração de backups, agendamento FSRS, escopo dos objetivos, propriedade do cronômetro, conciliação no worker do Drive e isolamento da tutoria. As chamadas de IA são simuladas; os testes não usam contas nem dados pessoais. A apresentação visual, autenticação real e disponibilidade dos provedores precisam de verificação própria.
+A suíte verifica conservação e validação de dias, migração de backups, agendamento FSRS, escopo dos objetivos, propriedade do cronômetro, conciliação no worker do Drive, isolamento da tutoria, contagens do acervo e busca de assuntos. Inclui o recebimento de alterações do Drive com uma janela aberta e a atualização após seu fechamento. As operações externas são simuladas; os testes não usam contas nem dados pessoais. A apresentação visual, autenticação real e disponibilidade dos provedores precisam de verificação própria.
 
 ## Atualização e retorno de versão
 
 O cache do aplicativo tem versão própria. A atualização não força o recarregamento de uma sessão aberta: feche as abas antigas e reabra o aplicativo para a nova versão assumir o cache offline.
+
+Referência de recuperação anterior aos ajustes de interface de 30/11/2026: commit `adcedd30b79a55824d26f5681439fa3a11cd7052`, preservado na branch `backup/interface-20261130-adcedd3`.
 
 Antes de publicar uma atualização, mantenha um backup dos estudos. Para retornar o código, reverta o commit da atualização e publique novamente, usando uma nova versão de cache. O campo adicional de presenças não altera o banco local nem as estruturas de agendamento existentes. Restaurar um backup substitui os dados conforme o fluxo já existente e deve ser uma decisão separada do retorno do código.
