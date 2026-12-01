@@ -110,6 +110,9 @@ function createHarness(options = {}) {
     fetch(...args) { calls.fetch.push(args); throw new Error('Unexpected network request in an offline test'); },
     persist() { calls.persist++; },
     render() { calls.render++; },
+    // Recovery controls have their own protocol harness; these fixtures are unpaused.
+    updateDriveRecovery() {}, driveRecoveryBlocked: () => false, driveConflictMessage: () => '',
+    driveSyncPaused: false, driveConflict: false,
     alert(message) { calls.alerts.push(message); },
     confirm() { return true; },
     ...options.globals,
