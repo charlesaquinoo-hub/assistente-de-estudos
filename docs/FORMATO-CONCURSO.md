@@ -1,0 +1,66 @@
+# Configuração portátil de concurso
+
+Formato público: `assistente-concurso-v1`. Referência executável: `validateContestPreset` em `index.html`; validador local `scripts/validar-concurso.cjs`; exemplo fictício em `examples/concurso-modelo.json`.
+
+Esse arquivo descreve um concurso. Ele não é uma cópia dos estudos e não contém cartões, revisões, sessões ou credenciais. Para preservar/restaurar dados pessoais, use **Cópia dos seus estudos**.
+
+## Campos
+
+| Campo | Tipo e significado |
+| --- | --- |
+| `format` | Texto obrigatório, exatamente `assistente-concurso-v1`. |
+| `name` | Nome do objetivo e cargo; obrigatório, até 240 caracteres. Atualizar exige o mesmo nome normalizado do objetivo ativo. |
+| `source` | Origem do programa: título, ano, endereço e/ou páginas. Se ausente, o nome do JSON é usado como referência. |
+| `examDay` | Texto opcional com orientações verificadas para o dia da prova. Não é a data usada para o prazo da estratégia. |
+| `groups` | Lista obrigatória de 1 a 200 disciplinas. Nomes sem duplicatas após normalização. |
+| `groups[].name` | Nome da disciplina ou bloco oficial. |
+| `groups[].body` | Assuntos em texto, um por linha. Preserve a redação e a numeração do documento. Pode ser vazio para uma matéria sem assuntos cadastrados. |
+| `groups[].weight` | Pontos totais oficiais/informados do bloco, número não negativo. Use `null` quando desconhecido; não use zero para representar ausência. |
+| `groups[].questions` | Quantidade de questões no documento atual: inteiro positivo ou `null`. |
+| `groups[].historicalQuestions` | Quantidade histórica: inteiro positivo ou `null`. Exige `historicalSource`. |
+| `groups[].historicalSource` | Fonte e ano da quantidade histórica. Não transforma esse número em peso do próximo concurso. |
+| `groups[].source`, `note` | Fonte da disciplina e observações para conferência. |
+| `groups[].basis` | `pontos` para pontos informados; `historico` para uma referência histórica. Pode ser omitido. |
+| `groups[].category` | Classificação opcional `exatas` ou `humanas`. |
+| `groups[].parts` | Divisões de um bloco: objetos com `name`, `share` e `source`. Proporções só devem ser informadas com fonte. |
+| `incidences` | Lista opcional de percentuais por assunto; veja abaixo. |
+| `strategy` | `{mode,deadline,coverage,unknownShare}`: modo `original`, `adaptive` ou `intensive`; data `YYYY-MM-DD` ou vazia; cobertura de 1 a 100; reserva para desconhecidos de 0 a 100. |
+| `capacity` | `{auto,minutes,block}`: sete minutos diários na ordem domingo–sábado (0 a 720 cada), bloco de 1 a 180 minutos. |
+| `minimums` | Objeto nome exato da disciplina → mínimo percentual de 0 a 100. |
+| `startingLevels` | Objeto nome exato da disciplina → `novo`, `basico`, `intermediario` ou `avancado`. |
+| `examRules` | Regras opcionais: `nonZero`, `modules:[{groups,minimum}]`, `discursive:{groups,points,minimum}`. Use somente regras verificadas para o cargo/documento indicado. |
+
+## Incidências
+
+Cada registro contém `group`, `topic`, `value`, `source`. `group` e `topic` devem corresponder a uma disciplina e a uma linha do programa; diferenças apenas de acentos/maiúsculas são normalizadas. Cada assunto aceita um registro.
+
+`value` é um número entre 0 e 100 ou `null`. Um número, inclusive zero, exige fonte não vazia. `null` significa dado ausente. O campo `scope` explicita a base: `materia`, `bloco` ou `prova`. `sampleGroup` identifica a matéria/categoria da amostra. `priority` admite 0.5, 1 ou 2 e `prerequisites` é uma lista de nomes de assuntos.
+
+Não divida nem copie o mesmo percentual para vários tópicos apenas porque parecem semelhantes. Não transfira percentuais entre cargos automaticamente. O catálogo histórico incorporado ao app permite selecionar explicitamente a correspondência para Auditor-Fiscal RFB.
+
+## Conversão de PDF por uma IA ou skill
+
+1. Identifique cargo e edição. Não misture programas de cargos diferentes.
+2. Transcreva todos os assuntos sem resumir; preserve itens que atravessem páginas.
+3. Mantenha matérias agrupadas no quadro oficial. Não invente a divisão de questões/pontos.
+4. Quando o edital atual não informar peso ou quantidade, use `null`. Coloque referências antigas somente nos campos históricos, com a fonte.
+5. Informe incidências somente com correspondência conferida, percentual, escopo e fonte.
+6. Gere UTF-8 e execute o validador. Compare também a totalidade do conteúdo com o documento; validação estrutural não prova fidelidade.
+7. Importe por **Criar objetivo** para conservar o objetivo anterior. A tela permite conferir o nome, as disciplinas e as opções de reaproveitamento antes de aplicar.
+
+```sh
+node scripts/validar-concurso.cjs examples/concurso-modelo.json
+node scripts/validar-concurso.cjs /caminho/concurso.json
+```
+
+## Reaproveitamento e preservação
+
+Cartões e registros de questões permanecem globais por ID de assunto. A importação reaproveita IDs apenas quando título e disciplina correspondem; não copia nem reinicia revisões. Marcar reaproveitamento também conserva, no novo objetivo, os estágios de assuntos idênticos e uma cópia identificada das sessões anteriores desses assuntos. Esse reaproveitamento de tempo é uma fotografia da importação; novas sessões continuam pertencendo ao objetivo em que foram realizadas.
+
+Materiais de disciplinas em comum com títulos diferentes são prática complementar, fora da cobertura do novo edital. Uma matéria sem tópicos não herda automaticamente a conclusão de uma matéria inteira. A opção de reutilizar incidências é separada e exige conferir a aplicabilidade da fonte/banca.
+
+A importação faz uma cópia recuperável antes da mudança e espera a confirmação de gravação. Atualizar outro objetivo por engano é bloqueado. O objetivo antigo é preservado ao criar outro; seu histórico e acervo não são removidos.
+
+## Arquivo de Auditor-Fiscal citado na conversa
+
+O JSON provisório de 14 disciplinas e 880 tópicos e seu PDF original não estavam entre os arquivos recuperados. O exemplo deste repositório é fictício e não o substitui. A suíte usa configuração fictícia com 14 disciplinas/880 tópicos e 4.415 cartões sintéticos para verificar escala e preservação, sem afirmar fidelidade de um edital não disponível.

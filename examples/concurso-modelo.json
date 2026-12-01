@@ -1,0 +1,22 @@
+{
+  "format": "assistente-concurso-v1",
+  "name": "Exemplo de concurso — cargo fictício",
+  "source": "Exemplo de formato; não é o programa da Receita Federal",
+  "examDay": "",
+  "groups": [
+    {
+      "name": "Língua Portuguesa",
+      "weight": null,
+      "questions": null,
+      "historicalQuestions": null,
+      "historicalSource": "",
+      "source": "Exemplo fictício · página 1",
+      "body": "1. Compreensão de textos.\n2. Ortografia.",
+      "note": "Peso oficial não informado"
+    },
+    {"name": "Matemática", "weight": null, "body": "", "note": "Matéria cadastrada sem assuntos; conclusão manual"}
+  ],
+  "incidences": [],
+  "strategy": {"mode": "original", "deadline": "", "coverage": 85, "unknownShare": 20},
+  "capacity": {"auto": false, "minutes": [0, 60, 60, 60, 60, 60, 0], "block": 30}
+}

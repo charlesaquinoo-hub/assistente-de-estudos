@@ -55,6 +55,11 @@ function harness(options = {}) {
     document: { querySelector() { return null; } },
     equalStudy: (a, b) => JSON.stringify(a) === JSON.stringify(b),
     validate(value) { return value; },
+    async createStudyCheckpoint(reason, snapshot) {
+      events.push({ kind: 'checkpoint', reason, state: clone(snapshot) });
+      if (hooks.checkpoint) await hooks.checkpoint(reason, snapshot, api);
+      return 'checkpoint-before-restore';
+    },
     localStorage: {
       getItem(key) { if (hooks.readStorage) hooks.readStorage(key); return storage.get(key) ?? null; },
       setItem(key, value) {
@@ -383,4 +388,25 @@ test('troca da conexão durante encode impede POST da revisão para outra conta'
   assert.equal(h.requests.length, 0, 'The upload cannot use credentials different from those checked before encode');
   assert.equal(h.uploads.length, 0); assert.equal(h.saves.length, 0);
   assert.deepEqual(clone(h.context.state), before); assert.deepEqual(h.files(), files);
+});
+
+
+test('falha na cópia de segurança impede restaurar e conserva a pausa', async () => {
+  const h = harness({ hooks: { checkpoint() { throw Error('sem espaço para segurança'); } } });
+  const before = clone(h.context.state); h.context.imported = { ...fixture(), cards: [] };
+  await assert.rejects(h.run('restoreStudyBackup(imported)'), /sem espaço/);
+  assert.deepEqual(clone(h.context.state), before); assert.equal(h.saves.length, 0);
+  assert.equal(h.context.driveSyncPaused, true); assert.equal(h.requests.length, 0);
+});
+
+test('alteração durante checkpoint impede substituir histórico recém-editado', async () => {
+  const h = harness({ hooks: { checkpoint(reason, snapshot, api) {
+    assert.equal(reason, 'antes-restauracao');
+    api.context.state.cards.push({ ...api.context.state.cards[0], q: 'Editado durante a cópia' });
+    api.context.driveEdit++;
+  } } });
+  h.context.imported = { ...fixture(), cards: [] };
+  await assert.rejects(h.run('restoreStudyBackup(imported)'), /mudou durante a cópia/);
+  assert.equal(h.context.state.cards.length, 2); assert.equal(h.saves.length, 0);
+  assert.equal(h.requests.length, 0);
 });
