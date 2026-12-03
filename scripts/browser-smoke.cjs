@@ -167,36 +167,61 @@ async function checkMobileMissions(page){
  assert.equal(await page.evaluate(async()=>JSON.stringify((await dbRead()).state)),before);
  checks.push('celular 390×844: Quiz cria cartões, Missões usa IDs exatos, cronômetro encerra uma vez, controles estáveis e dados preservados');
 }
-function sampleReadingPdf(){
+function sampleReadingPdf(first='Texto de teste para grifar.'){
  const stream=text=>'BT /F1 18 Tf 55 750 Td ('+text+') Tj ET';
- const a=stream('Texto de teste para grifar.'),b=stream('Segunda pagina do material.');
- const objects=['<< /Type /Catalog /Pages 2 0 R >>','<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>','<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 5 0 R >> >> /Contents 6 0 R >>','<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 5 0 R >> >> /Contents 7 0 R >>','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',...([a,b].map(s=>'<< /Length '+Buffer.byteLength(s)+' >>\nstream\n'+s+'\nendstream'))];
+ const a=stream(first)+' BT /F1 18 Tf 55 700 Td (Outra linha para revisao.) Tj ET',b=stream('Segunda pagina do material.');
+ const objects=['<< /Type /Catalog /Pages 2 0 R >>','<< /Type /Pages /Kids [3 0 R 4 0 R 8 0 R] /Count 3 >>','<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 5 0 R >> >> /Contents 6 0 R >>','<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 5 0 R >> >> /Contents 7 0 R >>','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',...([a,b].map(s=>'<< /Length '+Buffer.byteLength(s)+' >>\nstream\n'+s+'\nendstream')),'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << >> /Contents 9 0 R >>','<< /Length 0 >>\nstream\nendstream'];
  let pdf='%PDF-1.4\n',offsets=[0];objects.forEach((obj,i)=>{offsets.push(Buffer.byteLength(pdf));pdf+=(i+1)+' 0 obj\n'+obj+'\nendobj\n'});
  const start=Buffer.byteLength(pdf);pdf+='xref\n0 '+offsets.length+'\n0000000000 65535 f \n'+offsets.slice(1).map(n=>String(n).padStart(10,'0')+' 00000 n \n').join('')+'trailer\n<< /Size '+offsets.length+' /Root 1 0 R >>\nstartxref\n'+start+'\n%%EOF\n';return Buffer.from(pdf);
 }
 async function checkReading(page,mobile=false){
  await navigate(page,'PDF e resumo',mobile);
  const file={name:'leitura-ficticia.pdf',mimeType:'application/pdf',buffer:sampleReadingPdf()};
- const open=async()=>{await page.locator('#readingFile').setInputFiles(file);await page.waitForFunction(()=>!reader.loading&&!!document.querySelector('#studyPdfPage .textLayer span')&&document.querySelector('#studyPdfStatus').textContent==='')};
+ const open=async(pdf=file)=>{await page.locator('#readingFile').setInputFiles(pdf);await page.waitForFunction(()=>!reader.loading&&!!document.querySelector('#studyPdfPage canvas')&&document.querySelector('#studyPdfStatus').textContent==='')};
+ const select=async(partial=false)=>page.evaluate(partial=>{const el=[...document.querySelectorAll('#studyPdfPage .textLayer span')].find(x=>x.textContent.includes('Texto de teste'));const range=document.createRange();if(partial){range.setStart(el.firstChild,0);range.setEnd(el.firstChild,5)}else range.selectNodeContents(el);const sel=getSelection();sel.removeAllRanges();sel.addRange(range);keepSelection()},partial);
+ const waitMarks=()=>page.waitForFunction(()=>document.querySelectorAll('.studyMarkLayer i').length>0&&document.querySelector('#studyPdfStatus').textContent==='');
  await open();
- await page.evaluate(()=>{const el=[...document.querySelectorAll('#studyPdfPage .textLayer span')].find(x=>x.textContent.includes('Texto de teste'));const range=document.createRange();range.selectNodeContents(el);const sel=getSelection();sel.removeAllRanges();sel.addRange(range);keepSelection()});
- await page.locator('[data-reading-mark=yellow]').click();await saved(page);
- await page.waitForFunction(()=>document.querySelectorAll('.studyMarkLayer i').length>0);
+ assert.equal(await page.evaluate(()=>reader.pages[1].text),null,'Páginas seguintes ainda não extraídas');
+ await select(true);await page.locator('[data-reading-mark=yellow]').click();await saved(page);await waitMarks();
  assert.equal(await page.evaluate(()=>state.notes.length),1);
- assert.equal(await page.evaluate(()=>state.notes[0].mark.color),'yellow');
- assert.equal(await page.evaluate(()=>state.notes[0].quote),'Texto de teste para grifar.');
- await page.locator('#pdfZoomIn').click();await page.waitForFunction(()=>document.querySelectorAll('.studyMarkLayer i').length>0);
+ assert.equal(await page.evaluate(()=>state.notes[0].quote),'Texto');
+ assert.deepEqual(await page.evaluate(()=>state.notes[0].mark.anchor),[0,5]);
+ await page.locator('#pdfZoomIn').click();await waitMarks();
+ await select(true);await page.locator('[data-reading-mark=blue]').click();await saved(page);await waitMarks();
+ assert.equal(await page.evaluate(()=>state.notes.length),1,'Mesmo trecho em zoom diferente não duplica');
+ assert.equal(await page.evaluate(()=>state.notes[0].mark.color),'blue');
+ await select();await page.locator('#readingClearSelection').click();
+ assert.ok(await page.locator('[data-reading-mark=green]').isDisabled());
+ await select();await page.locator('#readingTopic').selectOption('t2');
+ await page.waitForFunction(()=>document.querySelector('#studyPdfStatus').textContent==='');
+ assert.ok(await page.locator('[data-reading-mark=green]').isDisabled());
+ assert.equal(await page.locator('.studyMarkLayer i').count(),0);
+ await page.locator('#readingTopic').selectOption('t1');await waitMarks();
  await page.locator('[data-act=editNote]').click();await page.locator('[name=markColor]').selectOption('green');await page.locator('[name=body]').fill('Minha observação de teste');await page.locator('#form button[type=submit],#form button.primary').click();await saved(page);
  assert.equal(await page.evaluate(()=>state.notes[0].mark.color),'green');
+ await page.evaluate(()=>{state.notes.push({id:'legado-teste',topic:'t1',file:'antigo.pdf',page:1,hash:'legado',quote:'Trecho antigo',body:'Nota antiga'});persist()});await saved(page);await waitMarks();
+ assert.ok(await page.getByText('Nota antiga',{exact:true}).isVisible());
  await page.locator('[data-act=readNext]').click();await page.waitForFunction(()=>document.querySelector('#studyPdfPage .textLayer span')?.textContent.includes('Segunda'));
- await page.reload();await ready(page);await navigate(page,'PDF e resumo',mobile);await open();
+ await page.locator('[data-act=readNext]').click();await page.waitForFunction(()=>!document.querySelector('#studyPdfNoText').hidden&&document.querySelector('#studyPdfStatus').textContent==='');
+ assert.ok(await page.locator('[data-reading-mark=green]').isDisabled());
+ await page.locator('[data-act=readPrev]').click();await page.waitForFunction(()=>document.querySelector('#studyPdfPage .textLayer span')?.textContent.includes('Segunda'));
+ await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
+ await page.context().setOffline(true);
+ await page.reload({waitUntil:'domcontentloaded'});await ready(page);await navigate(page,'PDF e resumo',mobile);await open();
  assert.equal(await page.locator('#readingPage').inputValue(),'2');
- await page.locator('[data-act=readPrev]').click();await page.waitForFunction(()=>document.querySelectorAll('.studyMarkLayer i').length>0);
- assert.equal(await page.evaluate(()=>state.notes[0].body),'Minha observação de teste');
- await page.locator('[data-act=deleteNote]').click();await saved(page);
+ await page.locator('[data-act=readPrev]').click();await waitMarks();
+ assert.equal(await page.evaluate(()=>state.notes.find(n=>n.mark).body),'Minha observação de teste');
+ await page.context().setOffline(false);
+ await open({...file,buffer:sampleReadingPdf('Outro PDF com nome igual.')});
+ assert.equal(await page.locator('.studyMarkLayer i').count(),0,'Arquivo diferente com mesmo nome não herda grifos');
+ await open(file);await waitMarks();
+ await page.locator('[data-act=deleteNote]').first().click();await saved(page);
  await page.waitForFunction(()=>!!document.querySelector('.studyMarkLayer')&&!document.querySelector('.studyMarkLayer i'));
+ assert.equal(await page.evaluate(()=>state.notes.length),1);
+ assert.equal(await page.evaluate(()=>state.notes[0].id),'legado-teste');
+ await page.locator('[data-act=deleteNote]').click();await saved(page);
  assert.equal(await page.evaluate(()=>state.notes.length),0);
- checks.push('PDF real: grifo, resumo, zoom, edição, posição, reabertura e exclusão '+(mobile?'móvel':'desktop'));
+ checks.push('PDF real: seleção parcial, âncora em zoom, notas antigas, assunto, página sem texto, offline, hash e exclusão '+(mobile?'móvel':'desktop'));
 }
 async function run(){
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
