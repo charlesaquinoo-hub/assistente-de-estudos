@@ -172,3 +172,5 @@
 @media(prefers-reduced-motion:reduce){
  .missionStage--chefe[data-hit=boss] .shot,.missionStage--chefe[data-hit=player] .shot{opacity:1;transform:none}
 }
+
+.missionArena .missionHead .missionClockEmphasis{display:inline-block;vertical-align:middle;margin-inline:4px;padding:3px 10px;border:2px solid currentColor;border-radius:8px;font-size:clamp(1.5rem,5vw,2rem);font-weight:800;line-height:1.15;font-variant-numeric:tabular-nums;color:var(--text,inherit)}
