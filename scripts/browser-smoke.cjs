@@ -207,7 +207,10 @@ async function checkReading(page,mobile=false){
  await page.locator('[data-act=readPrev]').click();await page.waitForFunction(()=>document.querySelector('#studyPdfPage .textLayer span')?.textContent.includes('Segunda'));
  await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
  await page.context().setOffline(true);
- await page.reload({waitUntil:'domcontentloaded'});await ready(page);await navigate(page,'PDF e resumo',mobile);await open();
+ await page.locator('#readingPin').check();await page.waitForFunction(()=>reader.pinned&&!reader.pinBusy);
+ await page.reload({waitUntil:'domcontentloaded'});await ready(page);await navigate(page,'PDF e resumo',mobile);
+ await page.waitForFunction(()=>reader.pinned&&!reader.loading&&document.querySelector('#studyPdfStatus')?.textContent==='');
+ assert.ok(await page.locator('#readingPin').isChecked());
  assert.equal(await page.locator('#readingPage').inputValue(),'2');
  await page.locator('[data-act=readPrev]').click();await waitMarks();
  assert.equal(await page.evaluate(()=>state.notes.find(n=>n.mark).body),'Minha observação de teste');
@@ -221,6 +224,8 @@ async function checkReading(page,mobile=false){
  assert.equal(await page.evaluate(()=>state.notes[0].id),'legado-teste');
  await page.locator('[data-act=deleteNote]').click();await saved(page);
  assert.equal(await page.evaluate(()=>state.notes.length),0);
+ await navigate(page,'Hoje',mobile);await navigate(page,'PDF e resumo',mobile);
+ assert.equal(await page.locator('#studyPdfPage').count(),0);
  checks.push('PDF real: seleção parcial, âncora em zoom, notas antigas, assunto, página sem texto, offline, hash e exclusão '+(mobile?'móvel':'desktop'));
 }
 // Extended stress: real PDF.js text layer, long document, actual pointer selection,
@@ -297,7 +302,11 @@ async function checkReadingStress(page){
  await stylePicker.selectOption('stripe');
  assert.ok(await page.locator('blockquote.readingQuote').first().evaluate(el=>parseFloat(getComputedStyle(el).borderLeftWidth)>0));
  const notesBeforeClose=await page.evaluate(()=>JSON.stringify(state.notes));
+ await page.locator('#readingPin').check();await page.waitForFunction(()=>reader.pinned&&!reader.pinBusy);
  await page.getByRole('button',{name:'Limpar tela',exact:true}).click();
+ await page.waitForFunction(()=>!reader.doc&&!reader.pinBusy);
+ await navigate(page,'Hoje');await navigate(page,'PDF e resumo');
+ assert.equal(await page.evaluate(()=>localReadingFile(readingFileKey(),'get')),undefined);
  assert.equal(await page.locator('#studyPdfPage,#bookFile,[data-act=deleteNote]').count(),0);
  assert.equal(await page.evaluate(()=>reader.doc),null);
  await page.getByRole('button',{name:'Ver resumo salvo'}).click();
