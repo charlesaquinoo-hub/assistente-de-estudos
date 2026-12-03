@@ -3587,7 +3587,9 @@ function readingRangeForAnchor(layer,anchor,quote){
  }
  if(!start||!end)return null;
  const range=document.createRange();range.setStart(...start);range.setEnd(...end);
- return range.toString().trim()===quote?range:null;
+ // A seleção visual pode conter quebras de linha que Range.toString não reproduz.
+ const compact=s=>s.replace(/\s+/gu,'');
+ return compact(range.toString())===compact(quote)?range:null;
 }
 function sameReadingMark(a,b){
  if(validReadingAnchor(a.anchor)&&validReadingAnchor(b.anchor))return a.anchor[0]===b.anchor[0]&&a.anchor[1]===b.anchor[1];
@@ -3761,6 +3763,51 @@ function readerAction(action,id){
  if(action==='sourcePage'&&existing&&existing.hash===reader.hash)return readPage(existing.page-1);
  const note=selectedNote();if(note){if(action==='readNote')editReadingNote(note,false);if(action==='readCard')readingCard(note)}
 }
+// O Chromium pode avançar para outros parágrafos ao soltar o mouse no branco
+// ao lado de uma linha de texto absoluta. Corrige apenas o extremo do arraste
+// com mouse; o gesto nativo por toque e o teclado permanecem intactos.
+let readingMouseDrag=null;
+function readingClosestLineEdge(layer,x,y){
+ const walker=document.createTreeWalker(layer,NodeFilter.SHOW_TEXT);
+ let best=null;
+ for(let node=walker.nextNode();node;node=walker.nextNode()){
+  if(!node.textContent.trim())continue;
+  const r=document.createRange();r.selectNodeContents(node);
+  for(const rect of r.getClientRects()){
+   if(rect.width<=0||rect.height<=0)continue;
+   const vertical=Math.max(rect.top-y,y-rect.bottom,0);
+   if(vertical>Math.min(6,rect.height*.45))continue;
+   // Não substituir o caret nativo quando o ponteiro está dentro de texto.
+   if(vertical===0&&x>=rect.left&&x<=rect.right)return null;
+   const atStart=x<rect.left,edge=atStart?rect.left:rect.right;
+   const score=vertical*8+Math.abs(x-edge);
+   if(!best||score<best.score)best={node,offset:atStart?0:node.length,score};
+  }
+ }
+ return best;
+}
+document.addEventListener('pointerdown',e=>{
+ readingMouseDrag=null;
+ if(tab!=='PDF e resumo'||e.pointerType!=='mouse'||e.button!==0||e.shiftKey||e.detail>1)return;
+ const layer=e.target.closest('#studyPdfPage .textLayer');
+ if(layer&&e.target.closest('span'))readingMouseDrag={layer,id:e.pointerId,x:e.clientX,y:e.clientY};
+});
+document.addEventListener('pointercancel',()=>{readingMouseDrag=null});
+document.addEventListener('pointerup',e=>{
+ const drag=readingMouseDrag;readingMouseDrag=null;
+ if(!drag||e.pointerId!==drag.id||Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<4)return;
+ const {layer}=drag,x=e.clientX,y=e.clientY,bounds=layer.getBoundingClientRect();
+ if(!layer.isConnected||x<bounds.left||x>bounds.right||y<bounds.top||y>bounds.bottom)return;
+ const hit=document.elementFromPoint(x,y);
+ if(!hit||!layer.contains(hit))return;
+ const edge=readingClosestLineEdge(layer,x,y);if(!edge)return;
+ requestAnimationFrame(()=>{
+  if(tab!=='PDF e resumo'||!layer.isConnected)return;
+  const sel=window.getSelection();
+  if(!sel||sel.isCollapsed||!layer.contains(sel.anchorNode))return;
+  try{sel.setBaseAndExtent(sel.anchorNode,sel.anchorOffset,edge.node,edge.offset);keepSelection()}catch{}
+ });
+});
 document.addEventListener('selectionchange',()=>{if(tab==='PDF e resumo')keepSelection()});
 document.addEventListener('pointerdown',e=>{if(tab==='PDF e resumo'&&e.target.closest('[data-act=readNote],[data-act=readCard],[data-reading-mark]'))keepSelection()});
 document.addEventListener('pointerdown',e=>{
