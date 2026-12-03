@@ -38,8 +38,7 @@ function missionTick(){
  const left=Math.max(0,mission.deadline-Date.now());
  const clockNode=document.getElementById('missionClock');
  if(clockNode)clockNode.textContent=missionClockText(left);
- const fill=document.getElementById('missionStageFill');
- if(fill&&missionScene()==='agua')fill.style.height=Math.min(100,100*(1-left/150000))+'%';
+ missionDrawStage(mission,left);
  if(!left)missionPick(MISSION_TIMEOUT);
 }
 function missionSyncTimer(){
@@ -47,10 +46,11 @@ function missionSyncTimer(){
   mission.owner===plan()&&tab==='Praticar'&&practiceTab==='play'&&!document.hidden;
  if(!ready){
   missionPauseTimer();
+  if(mission?.owner===plan()&&mission.pick===null&&mission.i<mission.items.length&&document.getElementById('missionStage'))missionDrawStage(mission,mission.remainingMs);
   if(mission?.owner===plan()&&mission.i<mission.items.length&&mission.pick!==null&&document.getElementById('missionChoices'))missionShowAnswer(mission);
   return;
  }
- if(missionClockHandle)return;
+ if(missionClockHandle){missionTick();return;}
  mission.deadline=Date.now()+(mission.remainingMs??150000);
  missionClockHandle=setInterval(missionTick,250);
  missionTick();
@@ -66,8 +66,12 @@ function missionStart(mode){
  if(!items.length)return;
  const timed=!!document.getElementById('missionTimed')?.checked;
  missionPauseTimer();
- mission={owner:plan(),mode,items,i:0,pick:null,ok:0,timed,remainingMs:150000,deadline:null};
+ mission={owner:plan(),mode,items,i:0,pick:null,ok:0,streak:0,water:20,timed,remainingMs:150000,deadline:null};
  missionScreen=true;practice=null;pairing=null;practiceTab='play';tab='Praticar';render();
+}
+function missionWaterLevel(s,left){
+ const elapsed=s.timed?Math.max(0,1-left/150000):0;
+ return s.water+(96-s.water)*elapsed;
 }
 function missionPick(value){
  const s=mission;
@@ -76,11 +80,19 @@ function missionPick(value){
  if(value!==MISSION_TIMEOUT&&!item.order.includes(value))return;
  if(s.deadline!==null&&Date.now()>=s.deadline)value=MISSION_TIMEOUT;
  s.pick=value;missionPauseTimer();
- if(value===item.q.forms[item.form].options[0])s.ok++;
+ const correct=value===item.q.forms[item.form].options[0];
+ if(correct)s.ok++;
+ s.streak=correct?s.streak+1:0;
+ if(missionScene()==='agua'){
+  const level=missionWaterLevel(s,s.remainingMs);
+  s.water=Math.max(8,Math.min(96,level+(correct?-34:40)));
+ }
  missionShowAnswer(s);
 }
 function missionShowAnswer(s){
  const item=s.items[s.i],right=item.q.forms[item.form].options[0],value=s.pick,won=value===right;
+ const streak=document.getElementById('missionStreak');
+ if(streak)streak.textContent=s.streak;
  const clock=document.getElementById('missionClock');
  if(clock)clock.textContent=missionClockText(s.remainingMs);
  const box=document.getElementById('missionChoices');
@@ -90,7 +102,10 @@ function missionShowAnswer(s){
   if(b.dataset.id===value&&!won)b.classList.add('isWrong');
  });
  const stage=document.getElementById('missionStage');
- if(stage)stage.classList.add(won?'missionStage--win':'missionStage--loss');
+ if(stage){
+  stage.classList.add(won?'missionStage--win':'missionStage--loss');
+  missionDrawStage(s,s.remainingMs);
+ }
  const note=document.getElementById('missionFeedback');
  if(note)note.innerHTML=(won?'✓ Acertou!':value===MISSION_TIMEOUT?'Tempo encerrado. Resposta: '+esc(right):'Resposta correta: '+esc(right))+
   (item.q.why?'<details><summary>Explicação</summary><p>'+esc(item.q.why)+'</p></details>':'');
@@ -99,30 +114,86 @@ function missionShowAnswer(s){
 }
 function missionNext(){
  const s=mission;if(!s||s.owner!==plan()||s.pick===null)return;
- missionPauseTimer();missionQuestionCount++;s.i++;s.pick=null;s.remainingMs=150000;s.deadline=null;render();
+ s.lastScene=missionScene();missionPauseTimer();missionQuestionCount++;s.i++;s.pick=null;s.remainingMs=150000;s.deadline=null;render();
 }
 function missionExit(){
  missionPauseTimer();mission=null;missionScreen=false;practice=null;pairing=null;render();
+}
+// These gauges are derived from this round only. A missed answer costs one shield.
+function missionStageView(s,scene){
+ const target=missionResult(s.ok,s.items.length).target;
+ const robot='<div class="rescueBot"><i></i></div>';
+ const scenes={
+  agua:'<div class="tankGauge"></div><div class="swimmer"><span class="missionFace">🙂</span><i class="waterSplash"></i></div><div class="waterline"><i class="airBubble"></i></div><div class="lifering"></div>',
+  bomba:'<div class="charge"><b id="chargeTime">'+(s.timed?missionClockText(s.remainingMs):'∞')+'</b></div><div class="fuseTrack"><i class="fuse"></i></div><div class="bombWitness"><span class="missionFace">🙂</span></div><div class="burst">✴</div>',
+  chefe:'<div class="duelHud"><span>Escudo <b id="shieldHp">'+(s.items.length-target+1)+'</b></span><span>Chefe <b id="bossHp">'+(target-s.ok)+'</b> PV</span></div>'+robot+'<div class="shot"></div><span class="damageMark">−1</span><div class="sentinel"><i></i></div><div class="bossMeter"><i style="width:'+Math.max(0,100*(target-s.ok)/target)+'%"></i></div>'
+ };
+ return '<div id="missionStage" class="missionStage missionStage--'+scene+'" data-pressure="calm" aria-label="'+({agua:'Poço de resgate',bomba:'Bancada de desarme',chefe:'Duelo de sentinelas'}[scene])+'"><div class="missionArt" aria-hidden="true">'+scenes[scene]+'</div><span class="stageCaption" id="sceneStatus"></span></div>';
+}
+function missionFace(stage,mood){
+  if(stage.dataset.mood!==mood){
+   stage.dataset.mood=mood;
+   stage.querySelector('.missionFace').textContent={calm:'🙂',worried:'😟',frightened:'😰',startled:'😱',breathless:'😵‍💫',relieved:'😌'}[mood];
+  }
+}
+function missionDrawStage(s,left){
+ const stage=document.getElementById('missionStage');
+ if(!stage)return;
+ const scene=missionScene(),spent=s.timed?1-Math.min(1,left/150000):0;
+ const answered=s.pick!==null;
+ const correct=answered&&s.pick===s.items[s.i].q.forms[s.items[s.i].form].options[0];
+ const pressure=spent>=.8?'critical':spent>=.45?'alert':'calm';
+ stage.dataset.pressure=pressure;
+
+ stage.style.setProperty('--fuse',(answered&&!correct?0:100*(1-spent))+'%');
+ let caption;
+ if(scene==='chefe'){
+  const target=missionResult(s.ok,s.items.length).target;
+  const hp=Math.max(0,target-s.ok);
+  const shield=Math.max(0,s.items.length-target+1-(s.i+Number(answered)-s.ok));
+  document.getElementById('bossHp').textContent=hp;
+  document.getElementById('shieldHp').textContent=shield;
+  stage.querySelector('.bossMeter i').style.width=100*hp/target+'%';
+  stage.dataset.defeated=String(hp===0);
+  const losesHp=correct&&s.ok<=target;
+  const losesShield=!correct&&s.i+1-s.ok<=s.items.length-target+1;
+  stage.dataset.hit=answered?(losesHp?'boss':losesShield?'player':''):'';
+
+  caption=hp===0?'Chefe derrotado':shield===0?'Escudo esgotado':answered?(correct?'Ataque certeiro · −1 PV':'Contra-ataque · −1 escudo'):'Acerte para atacar';
+ }else if(scene==='bomba'){
+  const mood=answered?(correct?'relieved':'startled'):pressure==='critical'?'frightened':pressure==='alert'?'worried':'calm';
+  missionFace(stage,mood);
+  document.getElementById('chargeTime').textContent=answered?(correct?'OFF':'00:00'):(s.timed?missionClockText(left):'∞');
+  caption=answered?(correct?'Circuito desarmado':'Carga detonada'):s.timed?(pressure==='critical'?'Pavio no fim!':'Pavio aceso'):'Desarme livre';
+ }else{
+  const level=answered?s.water:missionWaterLevel(s,left);
+  stage.style.setProperty('--water',level+'%');
+  stage.dataset.pressure=level>=70?'critical':level>=45?'alert':'calm';
+  const mood=answered?(correct?'relieved':s.pick===MISSION_TIMEOUT?'breathless':'startled'):
+   level>=70?'frightened':level>=45?'worried':'calm';
+  missionFace(stage,mood);
+  caption=answered?(correct?'Água baixando!':'Água subindo!'):level>=70?'Quase submerso!':level>=45?'Nível alto':s.timed?'Água subindo':'Resgate livre';
+ }
+ const status=document.getElementById('sceneStatus');
+ if(status.textContent!==caption)status.textContent=caption;
 }
 function missionView(){
  const s=mission;
  if(!s||s.owner!==plan()){
   const count=quizMissedItems().length;
   return '<section class="arena missionArena"><div class="missionHead"><strong>Missões · erros do Quiz</strong><span>'+count+' questões</span></div>'+
-   (count?'<div class="missionChoices">'+btn('Automático','missionStart','auto',true)+btn('Água','missionStart','agua')+btn('Bomba','missionStart','bomba')+btn('Chefe','missionStart','chefe')+'</div><label class="missionTimerChoice"><input id="missionTimed" type="checkbox"> Cronômetro de 2min30s (opcional)</label>':'<p>Nenhum erro de rodada concluída do Quiz.</p>')+
+   (count?'<div class="missionChoices">'+btn('Automático','missionStart','auto',true)+btn('Água','missionStart','agua')+btn('Bomba','missionStart','bomba')+btn('Chefe','missionStart','chefe')+'</div><label class="missionTimerChoice"><input id="missionTimed" type="checkbox" checked> Cronômetro de 2min30s (opcional)</label>':'<p>Nenhum erro de rodada concluída do Quiz.</p>')+
    '<div class="actions">'+btn('Voltar ao Quiz','missionExit')+'</div></section>';
  }
  if(s.i>=s.items.length){
   const result=missionResult(s.ok,s.items.length);
-  return '<section class="arena missionArena"><p class="tag">Missão concluída</p><h2>'+(result.won?'Chefe derrotado!':'Chefe escapou')+'</h2>'+
+  return '<section class="arena missionArena"><p class="tag">Missão concluída</p><h2>'+({agua:result.won?'Resgate concluído!':'Resgate incompleto',bomba:result.won?'Bancada desarmada!':'Desarme incompleto',chefe:result.won?'Chefe derrotado!':'O chefe resistiu'}[s.lastScene])+'</h2>'+
    '<p>'+s.ok+'/'+s.items.length+' acertos · Meta: '+result.target+'</p><div class="actions">'+btn('Nova missão','missionLobby','',true)+btn('Voltar ao Quiz','missionExit')+'</div></section>';
  }
  const item=s.items[s.i],form=item.q.forms[item.form],scene=missionScene();
- const icons={agua:['🧑‍🚀','🚪'],bomba:['🧑‍🔧','💣'],chefe:['🛡️','👾']};
  const label={agua:'Água subindo',bomba:'Desarme a bomba',chefe:'Derrote o chefe'}[scene];
- const pct=Math.round(100*s.i/s.items.length);
- return '<section class="arena missionArena"><div class="missionHead"><strong>'+label+'</strong><span>'+(s.i+1)+'/'+s.items.length+' · '+s.ok+' acertos'+(s.timed?' · <span id="missionClock">02:30</span>':'')+'</span></div>'+
-  '<div id="missionStage" class="missionStage missionStage--'+scene+'" role="img" aria-label="'+label+'"><div id="missionStageFill" class="missionStageFill" style="height:'+pct+'%"></div><span class="missionStageIcon" aria-hidden="true">'+icons[scene][0]+'</span><span class="missionStageOther" aria-hidden="true">'+icons[scene][1]+'</span></div>'+
+ return '<section class="arena missionArena '+(scene==='agua'?'waterRound':'')+'"><div class="missionHead"><strong>'+label+'</strong><span>'+(s.i+1)+'/'+s.items.length+' · '+s.ok+' acertos'+(s.timed?' · <span id="missionClock">02:30</span>':'')+'</span></div>'+
+  '<div class="streakPanel"><span aria-hidden="true">🔥</span> <strong id="missionStreak">'+s.streak+'</strong> acertos seguidos</div>'+missionStageView(s,scene)+
   '<h2 class="quizPrompt">'+esc(form.q)+'</h2><div id="missionChoices" class="missionOptions">'+item.order.map((v,i)=>'<button type="button" data-act="missionPick" data-id="'+esc(v)+'" class="choice c'+i+'">'+esc(v)+'</button>').join('')+'</div>'+
   '<div id="missionFeedback" class="missionResponse" role="status" aria-live="polite"></div><div class="actions"><button id="missionNext" type="button" data-act="missionNext" disabled>'+(s.i===s.items.length-1?'Concluir':'Próxima questão')+'</button>'+btn('Sair','missionExit')+'</div></section>';
 }

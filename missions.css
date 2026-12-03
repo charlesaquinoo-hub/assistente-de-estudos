@@ -3,12 +3,90 @@
 .missionArena{padding:clamp(14px,3vw,24px);overflow:visible}
 .missionArena .missionHead{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px;margin:0 0 10px}
 .missionArena .missionHead strong{font-size:1rem}.missionArena .missionHead span{color:var(--soft);font-variant-numeric:tabular-nums;font-size:.875rem}
-.missionStage{position:relative;isolation:isolate;height:112px;overflow:hidden;display:flex;align-items:center;justify-content:space-around;border:1px solid var(--edge);border-radius:12px;background:linear-gradient(120deg,#17263a,#244661);margin:8px 0 14px}
-.missionStageFill{position:absolute;inset:auto 0 0;height:0;background:#2e9ee28a;transition:height .25s linear;z-index:-1}
-.missionStage--bomba{background:linear-gradient(115deg,#493a2f,#36273c)}.missionStage--bomba .missionStageFill{background:#d87b5480}
-.missionStage--chefe{background:linear-gradient(115deg,#35244c,#202a43)}.missionStage--chefe .missionStageFill{background:#9c6cd080}
-.missionStageIcon{font-size:2.85rem;line-height:1;display:block}.missionStageOther{font-size:2.2rem;line-height:1;display:block}
+.missionStage{position:relative;isolation:isolate;height:128px;overflow:hidden;border:1px solid #526578;border-radius:12px;background:#142a36;margin:8px 0 14px;color:#f1f8f7;--water:12%;--fuse:100%;--pace:2.5s}
+.missionArt{position:absolute;inset:0;overflow:hidden}
+.stageCaption{position:absolute;top:8px;left:10px;background:#10202de6;color:#fff;border-radius:5px;padding:3px 8px;font:600 12px/1.4 system-ui}
+.missionStage[data-pressure=alert]{--pace:1.1s}
+.missionStage[data-pressure=critical]{--pace:.55s;border-color:#e7a163}
+.rescueBot,.sentinel{position:absolute;width:38px;height:33px;left:23%;bottom:22%;border:3px solid #cad8ca;border-radius:10px 10px 7px 7px;background:#679b9d;box-shadow:inset 0 -5px #487376,0 5px 0 -2px #193942;animation:botIdle var(--pace) ease-in-out infinite alternate}
+.rescueBot:before,.sentinel:before{content:"";position:absolute;inset:5px 2px 7px;border-radius:5px;background:#102d38}
+.rescueBot i,.sentinel i{position:absolute;left:8px;top:10px;width:4px;height:5px;border-radius:2px;background:#a6ffea;box-shadow:12px 0 #a6ffea}
+[data-pressure=alert] .rescueBot i,[data-pressure=critical] .rescueBot i{top:8px;height:9px;background:#ffcd7d;box-shadow:12px 0 #ffcd7d}
+[data-pressure=critical] .rescueBot:after{content:"!";position:absolute;left:100%;top:-14px;color:#ffe6a8;font:bold 20px/1 monospace}
+.missionStage--agua{background:radial-gradient(ellipse at 50% 15%,#204961,#0b192a 80%);--water:20%}
+.tankGauge{position:absolute;inset:12px 10px 12px auto;width:10px;background:repeating-linear-gradient(to top,#c8faff85 0 2px,transparent 2px 14px)}
+.swimmer{position:absolute;left:50%;top:49%;width:82px;height:82px;transform:translate(-50%,-50%);pointer-events:none}
+.missionFace{display:block;text-align:center;font:72px/82px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif;filter:drop-shadow(0 3px 3px #07202f77);transform-origin:50% 80%;animation:waterBob 2.6s ease-in-out infinite}
+[data-mood=worried] .missionFace{animation:waterGlance 1.3s ease-in-out infinite}
+[data-mood=frightened] .missionFace{animation:waterPaddle .64s ease-in-out infinite}
+[data-mood=startled] .missionFace{animation:waterJolt .55s ease-out both}
+[data-mood=breathless] .missionFace{animation:waterSink .9s ease-out both}
+[data-mood=relieved] .missionFace{animation:waterSigh .95s ease-out both}
+.waterSplash{position:absolute;inset:0;opacity:0;background:radial-gradient(ellipse 3px 6px at 8% 54%,#a9f5ff 80%,transparent),radial-gradient(ellipse 3px 5px at 92% 48%,#8eddec 80%,transparent)}
+[data-mood=frightened] .waterSplash{animation:waterSpray .7s ease-out infinite}
+[data-mood=startled] .waterSplash{animation:waterSpray .6s ease-out 2}
+@keyframes waterBob{50%{transform:translateY(-3px)}}
+@keyframes waterGlance{30%{transform:rotate(-8deg) translateY(-2px)}75%{transform:rotate(6deg)}}
+@keyframes waterPaddle{25%{transform:translate(-3px,-6px) rotate(-8deg)}75%{transform:translate(3px,1px) rotate(8deg)}}
+@keyframes waterSpray{15%{opacity:.95}to{opacity:0;transform:translateY(-12px) scale(1.23)}}
+@keyframes waterJolt{22%{transform:translateY(-12px) scale(1.12)}58%{transform:translateY(3px) rotate(-7deg)}}
+@keyframes waterSink{to{transform:translateY(11px) rotate(12deg)}}
+@keyframes waterSigh{30%{transform:translateY(-7px) scale(1.07)}to{transform:translateY(2px) rotate(-6deg)}}
+.waterRound .waterline{background:linear-gradient(#31c7eb45,#007faea6);transition:height .55s ease-out}
+.airBubble{position:absolute;left:53%;bottom:12%;width:7px;height:7px;border:1px solid #cff7ff;border-radius:50%;box-shadow:10px -13px 0 -2px #c2f5ff;animation:bubbleUp 1.5s ease-out infinite}
+@keyframes bubbleUp{from{transform:translateY(12px);opacity:0}35%{opacity:.8}to{transform:translateY(-32px);opacity:0}}
+@media(min-width:800px){.waterRound{display:grid;grid-template-columns:minmax(140px,23%) minmax(0,1fr);column-gap:20px}.waterRound>.missionHead{grid-column:1/-1}.waterRound>.streakPanel{grid-column:1/-1}.waterRound>.missionStage{grid-column:1;grid-row:3/7;height:100%;min-height:215px;max-height:360px;margin:0}.waterRound>.quizPrompt,.waterRound>.missionOptions,.waterRound>.missionResponse,.waterRound>.actions{grid-column:2}}
+.waterline{position:absolute;inset:auto -10% 0;height:var(--water);background:linear-gradient(#409dc38c,#227eadd9);border-top:2px solid #95e8ff;transition:height .28s linear}
+.waterline:before{content:"";position:absolute;inset:-5px 0 auto;height:8px;background:radial-gradient(ellipse at 50% 100%,#9de6ed 47%,transparent 52%) repeat-x;background-size:26px 8px;animation:ripple 2s linear infinite}
+.lifering{position:absolute;bottom:30%;left:63%;width:25px;aspect-ratio:1;border:6px dashed #f69c64;border-radius:50%;box-shadow:inset 0 0 0 2px white,0 0 0 2px white;opacity:0}
+.missionStage--agua.missionStage--win .lifering{opacity:1;left:35%;animation:toss .55s ease-out}
+.missionStage--bomba{background:repeating-linear-gradient(90deg,transparent 0 38px,#e1ae6420 39px 40px),linear-gradient(150deg,#443d32,#1f242b)}
+.streakPanel{display:flex;align-items:center;gap:7px;min-height:32px;padding:3px 10px;margin-bottom:7px;border-radius:8px;background:#352b2a;color:#ffe5ba;font:600 13px/1.3 system-ui}
+.streakPanel strong{font:700 18px/1.2 system-ui;font-variant-numeric:tabular-nums}
+.charge{position:absolute;left:16%;bottom:7%;width:73px;height:73px;box-sizing:border-box;border-radius:50%;border:3px solid #0c1017;background:radial-gradient(ellipse at 29% 23%,#abb6c1 0%,#5e6775 15%,#252c35 40%,#11151d 71%);box-shadow:inset -3px -4px 3px #05090d,1px 5px 4px #100e10aa;display:grid;place-items:center;z-index:1}
+.charge:before{content:"";position:absolute;bottom:90%;left:55%;height:13px;width:20px;transform:rotate(22deg);border:2px solid #241e1c;border-radius:3px;background:linear-gradient(90deg,#796756,#e0bc80,#725644)}
+.charge b{position:relative;top:7px;background:#170f12;color:#ffab7e;padding:2px 4px;border:1px solid #75615b;border-radius:4px;font:700 15px/1 monospace}
+.fuseTrack{position:absolute;left:calc(16% + 47px);right:26%;bottom:calc(7% + 74px);height:5px;transform:rotate(-6deg);transform-origin:left}
+.fuse{position:absolute;left:0;width:var(--fuse);height:5px;background:repeating-linear-gradient(55deg,#a98153 0 4px,#f5d394 5px 8px);transition:width .25s linear}
+.fuse:after{content:"✷";position:absolute;right:-10px;top:-10px;color:#ffd477;font:24px/1 monospace;text-shadow:0 0 8px #fb924d;animation:spark .42s ease-in-out infinite alternate}
+.bombWitness{position:absolute;right:6%;bottom:9%;pointer-events:none}
+.bombWitness .missionFace{font-size:clamp(44px,13vw,62px);line-height:1.15}
+.missionStage--bomba[data-mood=startled] .missionFace{animation:bombFlinch .65s ease-out both}
+@keyframes bombFlinch{25%{transform:translate(6px,-12px) rotate(15deg)}65%{transform:translate(2px,1px) rotate(-4deg)}to{transform:rotate(6deg)}}
+.burst{position:absolute;left:15%;bottom:7%;opacity:0;color:#ffca6e;font:76px/.9 monospace;z-index:2}
+.missionStage--win .charge b{color:#95f6cc}
+.missionStage--win .fuse:after,.missionStage--loss .fuse:after{display:none}
+.missionStage--bomba.missionStage--loss .burst{opacity:1;animation:impact .4s ease-out}
+.missionStage--chefe{background:linear-gradient(0deg,#473954 0 13%,transparent 14%),radial-gradient(at 78% 72%,#66436e,#252239 75%)}
+.duelHud{position:absolute;inset:8px 10px auto;display:flex;justify-content:space-between;font:600 12px/1.4 system-ui;color:#fff}
+.missionStage--chefe .stageCaption{top:auto;bottom:3px;left:50%;transform:translateX(-50%);white-space:nowrap}
+.sentinel{left:auto;right:13%;bottom:26%;width:49px;height:40px;border-color:#e6abb4;background:#895972;box-shadow:inset 0 -6px #61394e}
+.sentinel:before{clip-path:polygon(0 0,50% 35%,100% 0,100% 100%,0 100%)}
+.sentinel i{top:15px;left:11px;background:#ffc6a4;box-shadow:15px 0 #ffc6a4}
+.bossMeter{position:absolute;right:10%;bottom:18%;height:5px;width:72px;background:#221828}
+.bossMeter i{display:block;height:100%;background:#ffae90;transition:width .3s}
+.shot{position:absolute;left:32%;right:29%;bottom:40%;height:4px;border-radius:50%;opacity:0}
+.missionStage--chefe.missionStage--win .shot{background:#9bffe8;animation:blast .45s ease-out}
+.missionStage--chefe.missionStage--loss .shot{background:#ffac95;animation:blast .45s ease-out;transform-origin:right}
+.damageMark{display:none;position:absolute;bottom:60%;z-index:2;color:#fff1bd;text-shadow:1px 2px #491a22;font:900 22px/1 system-ui}
+[data-hit=boss] .damageMark,[data-hit=player] .damageMark{display:block;animation:damageRise .6s ease-out both}
+[data-hit=boss] .damageMark{right:15%}[data-hit=player] .damageMark{left:25%}
+[data-hit=boss] .sentinel,[data-hit=player] .rescueBot{--direction:1;animation:duelRecoil .7s ease-out both;background:#ac5f65;border-color:#ffb198}
+[data-hit=player] .rescueBot{--direction:-1}
+[data-hit=boss] .sentinel i,[data-hit=player] .rescueBot i{width:auto;height:auto;inset:5px 0 auto;box-shadow:none;background:none;text-align:center}
+[data-hit=boss] .sentinel i:after,[data-hit=player] .rescueBot i:after{content:"× ×";color:#ffcab5;font:bold 14px/1 monospace}
+@keyframes damageRise{from{opacity:.25;translate:0 9px}to{opacity:1;translate:0 -2px}}
+@keyframes duelRecoil{20%{transform:translate(calc(var(--direction)*12px),-7px) rotate(calc(var(--direction)*16deg))}48%{transform:translateX(calc(var(--direction)*-4px))}to{transform:rotate(calc(var(--direction)*7deg))}}
+.missionStage[data-defeated=true] .sentinel{opacity:.45;transform:rotate(15deg)}
 .missionStage--win{border-color:#77d7aa}.missionStage--loss{border-color:#ea8b8b}
+@keyframes botIdle{to{transform:translateY(-3px) rotate(-3deg)}}
+@keyframes ripple{to{background-position-x:26px}}
+@keyframes spark{to{transform:rotate(55deg) scale(.7)}}
+@keyframes toss{from{transform:translate(90px,-20px) rotate(90deg)}}
+@keyframes impact{from{transform:scale(.3) rotate(-20deg)}}
+
+@keyframes blast{0%{opacity:1;scale:.1 1}75%{opacity:1;scale:1 1}100%{opacity:0}}
+@media(prefers-reduced-motion:reduce){.missionStage *,.missionStage :before,.missionStage :after{animation:none!important;transition:none!important}}
 .missionArena .missionOptions{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
 .missionArena .missionOptions .choice{min-height:48px;padding:11px 12px;font-size:.95rem;overflow-wrap:anywhere;white-space:normal}
 .missionArena .missionOptions .choice.isRight{outline:2px solid #78dda5;outline-offset:-2px}
@@ -19,5 +97,4 @@
 .missionArena #missionNext{min-height:44px}.missionArena .missionChoices{display:flex;flex-wrap:wrap;gap:8px}.missionArena .missionChoices button{min-height:44px}
 .missionArena .missionTimerChoice{display:flex;align-items:center;gap:8px;margin:10px 0}
 .missionArena .missionTimerChoice input{width:18px;height:18px;margin:0}
-@media(max-width:620px){.missionArena .missionHead{gap:5px}.missionStage{height:92px}.missionStageIcon{font-size:2.4rem}.missionArena .missionChoices button{flex:1 1 44%}}
-@media(prefers-reduced-motion:reduce){.missionStageFill{transition:none}}
+@media(max-width:620px){.missionArena .missionHead{gap:5px}.missionStage{height:116px}.missionArena .missionChoices button{flex:1 1 44%}}

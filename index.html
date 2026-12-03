@@ -3271,16 +3271,16 @@ function quizHistory(){return (plan().quizHistory||[])}
 function quizLobby(){
  const pool=quizPool();if(!pool.length)return '<section class="box"><h2>Desafio por assunto</h2><p>Os assuntos deste plano ainda não têm quiz pronto.</p>'+matchMenu()+'</section>';
  const tracks=[...new Set(pool.map(q=>q.track))],history=quizHistory(),wrong=quizMissedItems().length;
- return '<section class="arena lobby"><div class="tiles" aria-hidden="true"><i>◆</i><i>●</i><i>▲</i><i>✦</i></div><p class="tag">Quiz de revisão</p><h2>Desafio de conceitos</h2><p>Escolha uma trilha. Cada acerto vale 100 pontos.</p><div class="actions">'+btn('Jogar rodada mista','play','',true)+tracks.map(t=>btn(t,'play',t)).join(' ')+'</div><small>'+Math.min(5,pool.length)+' perguntas por rodada mista'+(history.length?' · Última rodada: '+history.at(-1).ok+'/'+history.at(-1).total:'')+'</small>'+matchMenu()+'<div class="actions">'+(wrong?btn('Meus erros ('+wrong+')','quizErrors'):'')+btn('Missões ('+wrong+')','missionLobby')+'</div></section>';
+ return '<section class="arena lobby"><div class="tiles" aria-hidden="true"><i>◆</i><i>●</i><i>▲</i><i>✦</i></div><p class="tag">Quiz de revisão</p><h2>Desafio de conceitos</h2><p>Escolha uma trilha. Cada acerto vale 100 pontos.</p><div class="actions">'+btn('Jogar rodada mista','play','',true)+tracks.map(t=>btn(t,'play',t)).join(' ')+'</div><small>'+Math.min(5,pool.length)+' perguntas por rodada mista'+(history.length?' · Última rodada: '+history.at(-1).ok+'/'+history.at(-1).total:'')+'</small>'+matchMenu()+'<div class="actions">'+btn('Missões ('+wrong+')','missionLobby')+'</div></section>';
 }
-function playQuiz(track='',retry=false,weakOnly=false,errorOnly=false){
- practiceTab='play';pairing=null;missionPauseTimer();mission=null;missionScreen=false;const weak=new Set(reviewQueue().filter(c=>c.reason==='erro').map(c=>c.id)),missed=errorOnly?new Set(quizMissedItems().map(x=>x.q.id)):null;const available=quizPool().filter(q=>(!weakOnly||weak.has(q.topic))&&(!missed||missed.has(q.id))),past=quizHistory(),last=past.at(-1);
+function playQuiz(track='',retry=false,weakOnly=false){
+ practiceTab='play';pairing=null;missionPauseTimer();mission=null;missionScreen=false;const weak=new Set(reviewQueue().filter(c=>c.reason==='erro').map(c=>c.id));const available=quizPool().filter(q=>(!weakOnly||weak.has(q.topic))),past=quizHistory(),last=past.at(-1);
  let selected,form=0;
  if(retry){if(!last)return;selected=available.filter(q=>last.missed.includes(q.id));form=1-last.form}
  else{const seen=new Map();past.forEach(r=>r.ids.forEach(i=>seen.set(i,(seen.get(i)||0)+1)));
- selected=shuffled(available.filter(q=>!track||q.track===track)).sort((a,b)=>(seen.get(a.id)||0)-(seen.get(b.id)||0)).slice(0,errorOnly?10:5)}
+ selected=shuffled(available.filter(q=>!track||q.track===track)).sort((a,b)=>(seen.get(a.id)||0)-(seen.get(b.id)||0)).slice(0,5)}
  if(!selected.length)return;
- practice={owner:plan(),items:selected.map(q=>({q,order:shuffled(q.forms[form].options)})),i:0,pick:null,missed:[],ok:0,streak:0,best:0,form,track:retry?'Revanche':errorOnly?'Meus erros':weakOnly?'Quiz de assuntos com erros':track||'Rodada mista'};
+ practice={owner:plan(),items:selected.map(q=>({q,order:shuffled(q.forms[form].options)})),i:0,pick:null,missed:[],ok:0,streak:0,best:0,form,track:retry?'Revanche':weakOnly?'Quiz de assuntos com erros':track||'Rodada mista'};
  tab='Praticar';render()
 }
 function quizPick(value){
@@ -5085,7 +5085,6 @@ document.onclick=e=>{const b=e.target.closest('[data-act]');if(!b)return;const i
  case 'driveSetup':openDriveSettings();return;
  case 'driveSync':driveSync();return;case 'driveRecover':void driveRecoverLocal();return;case 'driveConnect':driveConnect();return;case 'driveOff':if(!driveBusy&&!followBusy){followReady='';followGranted=false;followView=null;driveToken='';driveCache.clear();clearTimeout(driveClock);driveStatus('Desconectado');render()}return;case 'backup':backup();return;case 'studyCheckpoints':void openStudyCheckpoints();return;case 'restore':$('#file').click();return;
  case 'play':playQuiz(id);return;
-  case 'quizErrors':playQuiz('',false,false,true);return;
   case 'missionLobby':missionLobby();return;
   case 'missionStart':missionStart(id);return;
   case 'missionPick':missionPick(id);return;
