@@ -108,7 +108,7 @@ function missionShowAnswer(s){
  }
  const note=document.getElementById('missionFeedback');
  if(note)note.innerHTML=(won?'✓ Acertou!':value===MISSION_TIMEOUT?'Tempo encerrado. Resposta: '+esc(right):'Resposta correta: '+esc(right))+
-  (item.q.why?'<details><summary>Explicação</summary><p>'+esc(item.q.why)+'</p></details>':'');
+  (item.q.why?'<details'+(!won&&missionScene()!=='agua'?' open':'')+'><summary>Explicação</summary><p>'+esc(item.q.why)+'</p></details>':'');
  const next=document.getElementById('missionNext');if(next)next.disabled=false;
  // No recordQuizError, fsrsGrade, persist, quizHistory write, or streak update.
 }
@@ -119,16 +119,39 @@ function missionNext(){
 function missionExit(){
  missionPauseTimer();mission=null;missionScreen=false;practice=null;pairing=null;render();
 }
+// Presentation only: gauges reflect the existing 70% target, never study records.
+function missionDuelState(s){
+ const target=missionResult(s.ok,s.items.length).target;
+ const maxShield=s.items.length-target+1;
+ const answered=s.pick!==null;
+ const errors=Math.max(0,s.i+Number(answered)-s.ok);
+ const hp=Math.max(0,target-s.ok),shield=Math.max(0,maxShield-errors);
+ return {target,maxShield,hp,shield,hpPercent:target?100*hp/target:0,shieldPercent:100*shield/maxShield,phase:hp===0?'defeated':hp/target<=.25?'critical':hp/target<=.6?'alert':'calm'};
+}
+function missionDuelSpeech(s,d,answered,correct){
+ const lines=d.hp===0?['Você superou minhas defesas!','Combate vencido. Consolide o que aprendeu.']:
+ d.shield===0?['Escudo esgotado. Continue a revisão.','Aprenda com os erros e conclua a missão.']:
+ answered&&s.pick===MISSION_TIMEOUT?['Tempo esgotado. Confira a resposta.','Analise a solução antes de prosseguir.']:
+ answered&&!correct?['Contra-ataque! Atenção aos detalhes.','Revise a explicação e prepare seu próximo ataque.','Identifique a pegadinha antes de continuar.']:
+ answered&&s.streak>=5?['Sequência impressionante!','Sua precisão está fazendo a diferença!']:
+ answered&&s.streak>=3?['Sua precisão está aumentando!','Bela sequência de ataques!']:
+ d.phase==='critical'?['Alerta! Minhas defesas estão comprometidas!','Integridade estrutural em estado crítico!']:
+ d.shield/d.maxShield<=.3?['Seu escudo está baixo. Leia com atenção.','Proteja-se com uma resposta bem analisada.']:
+ d.phase==='alert'?['Minhas defesas estão enfraquecendo!','Estou registrando seus avanços.']:
+ answered?['Impacto detectado!','Ataque certeiro!','Você encontrou a resposta correta.']:
+ ['Mostre o que aprendeu com seus erros!','Analise a questão e prepare seu ataque.','Sistemas operacionais. Vamos ao desafio.'];
+ return lines[s.i%lines.length];
+}
 // These gauges are derived from this round only. A missed answer costs one shield.
 function missionStageView(s,scene){
- const target=missionResult(s.ok,s.items.length).target;
+ const d=missionDuelState(s);
  const robot='<div class="rescueBot"><i></i></div>';
  const scenes={
   agua:'<div class="tankGauge"></div><div class="swimmer"><span class="missionFace">🙂</span><i class="waterSplash"></i></div><div class="waterline"><i class="airBubble"></i></div><div class="lifering"></div>',
   bomba:'<div class="charge"><b id="chargeTime">'+(s.timed?missionClockText(s.remainingMs):'∞')+'</b></div><div class="fuseTrack"><i class="fuse"></i></div><div class="bombWitness"><span class="missionFace">🙂</span></div><div class="burst">✴</div>',
-  chefe:'<div class="duelHud"><span>Escudo <b id="shieldHp">'+(s.items.length-target+1)+'</b></span><span>Chefe <b id="bossHp">'+(target-s.ok)+'</b> PV</span></div>'+robot+'<div class="shot"></div><span class="damageMark">−1</span><div class="sentinel"><i></i></div><div class="bossMeter"><i style="width:'+Math.max(0,100*(target-s.ok)/target)+'%"></i></div>'
+  chefe:'<div class="duelHud"><div class="duelGauge"><span>Seu escudo <b id="shieldHp">'+d.shield+'</b>/'+d.maxShield+'</span><div class="shieldMeter"><i style="width:'+d.shieldPercent+'%"></i></div></div><div class="duelGauge"><span>Chefe <b id="bossHp">'+d.hp+'</b>/'+d.target+' PV</span><div class="bossMeter"><i style="width:'+d.hpPercent+'%"></i></div></div></div>'+robot+'<div class="shot"></div><span class="damageMark">−1</span><div class="sentinel"><i></i></div>'
  };
- return '<div id="missionStage" class="missionStage missionStage--'+scene+'" data-pressure="calm" aria-label="'+({agua:'Poço de resgate',bomba:'Bancada de desarme',chefe:'Duelo de sentinelas'}[scene])+'"><div class="missionArt" aria-hidden="true">'+scenes[scene]+'</div><span class="stageCaption" id="sceneStatus"></span></div>';
+ return '<div id="missionStage" class="missionStage missionStage--'+scene+'" data-pressure="calm" aria-label="'+({agua:'Poço de resgate',bomba:'Bancada de desarme',chefe:'Duelo de sentinelas'}[scene])+'"><div class="missionArt" aria-hidden="true">'+scenes[scene]+'</div><span class="stageCaption" id="sceneStatus"></span>'+(scene==='chefe'?'<div class="missionDialogue"><small>SENTINELA</small><span id="missionSpeech"></span></div>':'')+'</div>';
 }
 function missionFace(stage,mood){
   if(stage.dataset.mood!==mood){
@@ -148,18 +171,23 @@ function missionDrawStage(s,left){
  stage.style.setProperty('--fuse',(answered&&!correct?0:100*(1-spent))+'%');
  let caption;
  if(scene==='chefe'){
-  const target=missionResult(s.ok,s.items.length).target;
-  const hp=Math.max(0,target-s.ok);
-  const shield=Math.max(0,s.items.length-target+1-(s.i+Number(answered)-s.ok));
+  const d=missionDuelState(s),{hp,shield,target,maxShield}=d;
   document.getElementById('bossHp').textContent=hp;
   document.getElementById('shieldHp').textContent=shield;
-  stage.querySelector('.bossMeter i').style.width=100*hp/target+'%';
+  stage.querySelector('.bossMeter i').style.width=d.hpPercent+'%';
+  stage.querySelector('.shieldMeter i').style.width=d.shieldPercent+'%';
   stage.dataset.defeated=String(hp===0);
+  stage.dataset.shieldEmpty=String(shield===0);
+  stage.dataset.bossPhase=d.phase;
   const losesHp=correct&&s.ok<=target;
-  const losesShield=!correct&&s.i+1-s.ok<=s.items.length-target+1;
+  const losesShield=!correct&&s.i+1-s.ok<=maxShield;
   stage.dataset.hit=answered?(losesHp?'boss':losesShield?'player':''):'';
+  const speech=document.getElementById('missionSpeech'),line=missionDuelSpeech(s,d,answered,correct);
+  if(speech.textContent!==line)speech.textContent=line;
+  const accessible='Duelo de sentinelas. Escudo '+shield+' de '+maxShield+'. Chefe '+hp+' de '+target+' PV.';
+  if(stage.getAttribute('aria-label')!==accessible)stage.setAttribute('aria-label',accessible);
 
-  caption=hp===0?'Chefe derrotado':shield===0?'Escudo esgotado':answered?(correct?'Ataque certeiro · −1 PV':'Contra-ataque · −1 escudo'):'Acerte para atacar';
+  caption=hp===0?'Chefe derrotado · conclua a revisão':shield===0?'Escudo esgotado · continue a revisão':answered?(correct?'Ataque certeiro · −1 PV':'Contra-ataque · −1 escudo'):'Acerte para atacar';
  }else if(scene==='bomba'){
   const mood=answered?(correct?'relieved':'startled'):pressure==='critical'?'frightened':pressure==='alert'?'worried':'calm';
   missionFace(stage,mood);
