@@ -62,4 +62,4 @@
 
 **Bomba, duelo e sequência.** Bomba esférica com pavio ligado ao corpo e mostrador. No duelo, o alvo que perde um ponto recua, muda de expressão e recebe um indicador −1. O painel 🔥 conta os acertos consecutivos na missão atual. Erro e tempo esgotado zeram a sequência, mantida apenas em memória.
 
-**Interruptor Missões.** Preferência local por navegador, ligada no primeiro uso. Desligar oculta o atalho e encerra a missão em andamento. Religar disponibiliza os erros das rodadas concluídas no objetivo atual. O atalho mostra somente “Missões”.
+**Interruptor Missões.** Preferência local por navegador, ligada no primeiro uso. O interruptor fica dentro de Missões. Desligar encerra a rodada e oculta os cenários. O atalho continua acessível para reativação. Religar disponibiliza os erros das rodadas concluídas no objetivo atual. O atalho mostra somente “Missões”.

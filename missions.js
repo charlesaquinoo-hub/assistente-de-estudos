@@ -57,7 +57,6 @@ function missionSyncTimer(){
 }
 document.addEventListener('visibilitychange',missionSyncTimer);
 function missionLobby(){
- if(!missionsEnabled)return;
  missionPauseTimer();mission=null;missionScreen=true;practice=null;pairing=null;
  practiceTab='play';tab='Praticar';render();
 }
@@ -179,21 +178,23 @@ function missionDrawStage(s,left){
  if(status.textContent!==caption)status.textContent=caption;
 }
 function missionView(){
+ const toggle='<label class="themeSwitch"><input id="missionsSwitch" type="checkbox" role="switch" '+(missionsEnabled?'checked':'')+'>Ativar Missões</label>';
+ if(!missionsEnabled)return '<section class="arena missionArena"><div class="missionHead"><strong>Missões</strong>'+toggle+'</div><div class="actions">'+btn('Voltar ao Quiz','missionExit')+'</div></section>';
  const s=mission;
  if(!s||s.owner!==plan()){
   const count=quizMissedItems().length;
-  return '<section class="arena missionArena"><div class="missionHead"><strong>Missões · erros do Quiz</strong><span>'+count+' questões</span></div>'+
+  return '<section class="arena missionArena"><div class="missionHead"><strong>Missões · erros do Quiz</strong><span>'+count+' questões</span>'+toggle+'</div>'+
    (count?'<div class="missionChoices">'+btn('Automático','missionStart','auto',true)+btn('Água','missionStart','agua')+btn('Bomba','missionStart','bomba')+btn('Chefe','missionStart','chefe')+'</div><label class="missionTimerChoice"><input id="missionTimed" type="checkbox" checked> Cronômetro de 2min30s (opcional)</label>':'<p>Nenhum erro de rodada concluída do Quiz.</p>')+
    '<div class="actions">'+btn('Voltar ao Quiz','missionExit')+'</div></section>';
  }
  if(s.i>=s.items.length){
   const result=missionResult(s.ok,s.items.length);
-  return '<section class="arena missionArena"><p class="tag">Missão concluída</p><h2>'+({agua:result.won?'Resgate concluído!':'Resgate incompleto',bomba:result.won?'Bancada desarmada!':'Desarme incompleto',chefe:result.won?'Chefe derrotado!':'O chefe resistiu'}[s.lastScene])+'</h2>'+
+  return '<section class="arena missionArena">'+toggle+'<p class="tag">Missão concluída</p><h2>'+({agua:result.won?'Resgate concluído!':'Resgate incompleto',bomba:result.won?'Bancada desarmada!':'Desarme incompleto',chefe:result.won?'Chefe derrotado!':'O chefe resistiu'}[s.lastScene])+'</h2>'+
    '<p>'+s.ok+'/'+s.items.length+' acertos · Meta: '+result.target+'</p><div class="actions">'+btn('Nova missão','missionLobby','',true)+btn('Voltar ao Quiz','missionExit')+'</div></section>';
  }
  const item=s.items[s.i],form=item.q.forms[item.form],scene=missionScene();
  const label={agua:'Água subindo',bomba:'Desarme a bomba',chefe:'Derrote o chefe'}[scene];
- return '<section class="arena missionArena '+(scene==='agua'?'waterRound':'')+'"><div class="missionHead"><strong>'+label+'</strong><span>'+(s.i+1)+'/'+s.items.length+' · '+s.ok+' acertos'+(s.timed?' · <span id="missionClock">02:30</span>':'')+'</span></div>'+
+ return '<section class="arena missionArena '+(scene==='agua'?'waterRound':'')+'"><div class="missionHead"><strong>'+label+'</strong><span>'+(s.i+1)+'/'+s.items.length+' · '+s.ok+' acertos'+(s.timed?' · <span id="missionClock">02:30</span>' :'')+'</span>'+toggle+'</div>'+
   '<div class="streakPanel"><span aria-hidden="true">🔥</span> <strong id="missionStreak">'+s.streak+'</strong> acertos seguidos</div>'+missionStageView(s,scene)+
   '<h2 class="quizPrompt">'+esc(form.q)+'</h2><div id="missionChoices" class="missionOptions">'+item.order.map((v,i)=>'<button type="button" data-act="missionPick" data-id="'+esc(v)+'" class="choice c'+i+'">'+esc(v)+'</button>').join('')+'</div>'+
   '<div id="missionFeedback" class="missionResponse" role="status" aria-live="polite"></div><div class="actions"><button id="missionNext" type="button" data-act="missionNext" disabled>'+(s.i===s.items.length-1?'Concluir':'Próxima questão')+'</button>'+btn('Sair','missionExit')+'</div></section>';

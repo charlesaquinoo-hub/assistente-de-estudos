@@ -59,10 +59,13 @@ async function startContext(origin,viewport){
 async function checkMobileMissions(page){
  await navigate(page,'Praticar',true);
  const action=name=>page.locator('[data-act="'+name+'"]');
- const toggle=page.getByRole('switch',{name:'Missões',exact:true});
+ const toggle=page.getByRole('switch',{name:'Ativar Missões',exact:true});
+ assert.equal(await toggle.count(),0);
+ await action('missionLobby').click();
  assert.ok(await toggle.isChecked());
  await toggle.uncheck();
- assert.equal(await action('missionLobby').count(),0);
+ assert.equal(await action('missionStart').count(),0);
+ await action('missionExit').click();
  await action('play').filter({hasText:'Meus quizzes'}).click();
  for(let i=0;i<3;i++){
   const prompt=await page.locator('.quizPrompt').innerText();
@@ -76,11 +79,12 @@ async function checkMobileMissions(page){
  await action('lobby').click();
  assert.equal(await action('quizErrors').count(),0);
  await page.reload();await ready(page);await navigate(page,'Praticar',true);
+ assert.equal(await toggle.count(),0);
+ assert.equal(await action('missionLobby').innerText(),'Missões');
+ await action('missionLobby').click();
  assert.equal(await toggle.isChecked(),false);
  assert.equal(await action('missionLobby').count(),0);
  await toggle.check();
- assert.equal(await action('missionLobby').innerText(),'Missões');
- await action('missionLobby').click();
  assert.ok(await page.locator('#missionTimed').isChecked());
  await action('missionStart').filter({hasText:'Água'}).click();
  assert.deepEqual(await page.evaluate(()=>mission.items.map(x=>x.q.id).sort()),['A','C']);
@@ -150,7 +154,7 @@ async function checkMobileMissions(page){
  assert.equal(await action('missionLobby').count(),0);
  assert.ok(await page.evaluate(()=>mission===null&&missionClockHandle===null));
  await toggle.check();
- assert.equal(await action('missionLobby').innerText(),'Missões');
+ assert.equal(await action('missionStart').count(),4);
  await saved(page);
  assert.equal(await page.evaluate(()=>JSON.stringify(state)),before);
  assert.equal(await page.evaluate(async()=>JSON.stringify((await dbRead()).state)),before);
