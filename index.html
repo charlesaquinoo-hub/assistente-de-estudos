@@ -3624,10 +3624,17 @@ function readingSelectionRects(range,layer){
  }
  return rects;
 }
+function lastVisibleReadingMark(){
+ return noteList().findLast(n=>n.topic===reader.topic&&n.hash===reader.hash&&n.page===reader.index+1&&validReadingMark(n.mark));
+}
 function updateReadingToolbar(){
  const available=reader.selection&&reader.selection.hash===reader.hash&&reader.selection.page===reader.index+1&&reader.selection.topic===reader.topic&&reader.owner===plan()&&reader.selection.rects.length>0;
  const preview=$('#readingSelection');if(preview)preview.textContent=available?reader.selection.quote:'Selecione um trecho no PDF para habilitar as cores.';
- const clear=$('#readingClearSelection');if(clear)clear.disabled=!reader.snippet;
+ const clear=$('#readingClearSelection');if(clear){
+  const undo=!reader.snippet&&!!lastVisibleReadingMark();
+  clear.disabled=!reader.snippet&&(!undo||storageBlocked||studyReplacementBusy);
+  clear.textContent=reader.snippet?'Cancelar seleção':undo?'Desfazer último grifo':'Cancelar seleção';
+ }
  document.querySelectorAll('[data-reading-mark]').forEach(b=>b.disabled=!available||storageBlocked||studyReplacementBusy);
 }
 function paintReadingMarks(host){
@@ -3672,7 +3679,7 @@ function readingView(){
  const options=ts.map(t=>'<option value="'+esc(t.id)+'" '+(t.id===reader.topic?'selected':'')+'>'+esc(t.subject+' · '+t.name)+'</option>').join('');
  const list=notes.filter(n=>n.topic===reader.topic);
  return '<h1>Leitura e resumo</h1><section class="box"><label>Assunto<select id="readingTopic">'+options+'</select></label><label>Abrir PDF de estudo<input type="file" accept=".pdf,application/pdf" id="readingFile" '+(reader.loading?'disabled':'')+'></label><small id="readingMessage" role="status">'+esc(reader.message)+'</small>'+((p||reader.showSaved)?'<button type="button" data-act="closeReading" '+(reader.loading?'disabled':'')+'>Limpar tela</button>':notes.length?btn('Ver resumo salvo','showReadingNotes'):'')+'</section>'+
- (p?'<section class="box"><h2>'+esc(p.file)+'</h2><label>Página de '+reader.pages.length+'<input id="readingPage" type="number" min="1" max="'+reader.pages.length+'" value="'+(reader.index+1)+'"></label><div class="actions">'+btn('Anterior','readPrev')+btn('Próxima','readNext')+'</div><div class="actions"><button type="button" id="pdfZoomOut">−</button><span>'+Math.round(reader.zoom*100)+'%</span><button type="button" id="pdfZoomIn">+</button></div><div class="readingToolbar"><strong>Grifar e resumir</strong><p id="readingSelection" role="status">Selecione um trecho no PDF para habilitar as cores.</p><div class="readingColors">'+Object.entries(readingColors).map(([key,c])=>'<button type="button" data-reading-mark="'+key+'" disabled><i aria-hidden="true" style="--mark:'+c.hex+'"></i>'+c.name+'</button>').join('')+'</div><div class="actions"><button type="button" id="readingClearSelection" disabled>Limpar seleção</button></div><small>Escolha uma cor para guardar o trecho automaticamente. Edite a anotação no Resumo Vivo.</small></div><div id="studyPdfScroll" data-reader-key="'+reader.hash+':'+reader.index+':'+reader.zoom+'"><div id="studyPdfPage" aria-label="Página original do PDF"></div></div><p id="studyPdfStatus" role="status"></p><details><summary>Texto extraído (alternativa)</summary><textarea id="readingText" readonly rows="13">'+esc(p.text??'')+'</textarea></details>'+'<p id="studyPdfNoText" '+(p.text!==null&&!p.text.trim()?'':'hidden')+'>Página sem texto selecionável. Um PDF com OCR permite selecionar o trecho.</p>'+'<div class="actions">'+btn('Adicionar ao resumo','readNote')+btn('Criar flashcard do trecho','readCard')+tutorButton('reading','Ajuda com o trecho')+'</div></section>':'')+
+ (p?'<section class="box"><h2>'+esc(p.file)+'</h2><label>Página de '+reader.pages.length+'<input id="readingPage" type="number" min="1" max="'+reader.pages.length+'" value="'+(reader.index+1)+'"></label><div class="actions">'+btn('Anterior','readPrev')+btn('Próxima','readNext')+'</div><div class="actions"><button type="button" id="pdfZoomOut">−</button><span>'+Math.round(reader.zoom*100)+'%</span><button type="button" id="pdfZoomIn">+</button></div><div class="readingToolbar"><strong>Grifar e resumir</strong><p id="readingSelection" role="status">Selecione um trecho no PDF para habilitar as cores.</p><div class="readingColors">'+Object.entries(readingColors).map(([key,c])=>'<button type="button" data-reading-mark="'+key+'" disabled><i aria-hidden="true" style="--mark:'+c.hex+'"></i>'+c.name+'</button>').join('')+'</div><div class="actions"><button type="button" id="readingClearSelection" disabled>Cancelar seleção</button></div><small>Escolha uma cor para guardar o trecho automaticamente. Edite a anotação no Resumo Vivo.</small></div><div id="studyPdfScroll" data-reader-key="'+reader.hash+':'+reader.index+':'+reader.zoom+'"><div id="studyPdfPage" aria-label="Página original do PDF"></div></div>'+(reader.pages.length>1?'<label>Deslizar entre páginas · <output id="readingSlideNumber">'+(reader.index+1)+' / '+reader.pages.length+'</output><input type="range" id="readingPageSlider" min="1" max="'+reader.pages.length+'" value="'+(reader.index+1)+'" style="width:100%"></label>':'')+'<p id="studyPdfStatus" role="status"></p><details><summary>Texto extraído (alternativa)</summary><textarea id="readingText" readonly rows="13">'+esc(p.text??'')+'</textarea></details>'+'<p id="studyPdfNoText" '+(p.text!==null&&!p.text.trim()?'':'hidden')+'>Página sem texto selecionável. Um PDF com OCR permite selecionar o trecho.</p>'+'<div class="actions">'+btn('Adicionar ao resumo','readNote')+btn('Criar flashcard do trecho','readCard')+tutorButton('reading','Ajuda com o trecho')+'</div></section>':'')+
  ((p||reader.showSaved)?'<section class="box"><h2>Resumo vivo</h2>'+readingStyleControl()+'<small>'+list.length+' trecho(s) neste assunto</small>'+list.map(readingNoteView).join('')+'</section>'+bookletControls():'')
 }
 async function openReading(file){
@@ -3855,13 +3862,30 @@ document.addEventListener('pointerdown',e=>{
 });
 document.addEventListener('click',e=>{
  if(tab!=='PDF e resumo')return;
- if(e.target.id==='readingClearSelection'){window.getSelection()?.removeAllRanges();clearReadingSelection();return}
+ if(e.target.id==='readingClearSelection'){
+  if(reader.snippet){
+   window.getSelection()?.removeAllRanges();
+   const box=$('#readingText');if(box)box.setSelectionRange(box.selectionStart,box.selectionStart);
+   clearReadingSelection();return;
+  }
+  const note=lastVisibleReadingMark();
+  if(!note||reader.owner!==plan()||storageBlocked||studyReplacementBusy)return;
+  const annotated=note.body!==note.quote;
+  const message=annotated?'Retirar este grifo e manter sua anotação no resumo?':'Remover este grifo da página e o trecho correspondente do resumo?';
+  if(!confirm(message+'\n\n'+note.quote))return;
+  if(annotated)delete note.mark;else state.notes=state.notes.filter(n=>n.id!==note.id);
+  persist();return;
+ }
  const b=e.target.closest('[data-reading-mark]');if(b&&!b.disabled)saveReadingMark(b.dataset.readingMark);
 });
 document.addEventListener('change',e=>{if(e.target.id==='readingFile')openReading(e.target.files[0]);
  if(e.target.id==='readingTopic'){reader.topic=e.target.value;clearReadingSelection();render()}
+ if(e.target.id==='readingPageSlider'){const i=Number(e.target.value)-1;if(i!==reader.index){readPage(i);$('#readingPageSlider')?.focus({preventScroll:true})}}
  if(e.target.id==='readingPage'){const i=Number(e.target.value)-1;if(i<0||i>=reader.pages.length||!Number.isInteger(i))e.target.value=reader.index+1;else readPage(i)}});
 
+document.addEventListener('input',e=>{
+ if(e.target.id==='readingPageSlider')$('#readingSlideNumber').textContent=e.target.value+' / '+reader.pages.length;
+});
 const bookletFilter={subject:'',file:''};
 function bookletEntries(){
  const byId=new Map(topics().map(t=>[t.id,t]));
