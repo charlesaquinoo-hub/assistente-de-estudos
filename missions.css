@@ -1,0 +1,23 @@
+/* 35% reduction only for Quiz/Missions question headers (original 26–42px). */
+.arena h2.quizPrompt{font-size:clamp(17px,2.6vw,27px);line-height:1.45;letter-spacing:normal;max-width:none;overflow-wrap:anywhere}
+.missionArena{padding:clamp(14px,3vw,24px);overflow:visible}
+.missionArena .missionHead{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px;margin:0 0 10px}
+.missionArena .missionHead strong{font-size:1rem}.missionArena .missionHead span{color:var(--soft);font-variant-numeric:tabular-nums;font-size:.875rem}
+.missionStage{position:relative;isolation:isolate;height:112px;overflow:hidden;display:flex;align-items:center;justify-content:space-around;border:1px solid var(--edge);border-radius:12px;background:linear-gradient(120deg,#17263a,#244661);margin:8px 0 14px}
+.missionStageFill{position:absolute;inset:auto 0 0;height:0;background:#2e9ee28a;transition:height .25s linear;z-index:-1}
+.missionStage--bomba{background:linear-gradient(115deg,#493a2f,#36273c)}.missionStage--bomba .missionStageFill{background:#d87b5480}
+.missionStage--chefe{background:linear-gradient(115deg,#35244c,#202a43)}.missionStage--chefe .missionStageFill{background:#9c6cd080}
+.missionStageIcon{font-size:2.85rem;line-height:1;display:block}.missionStageOther{font-size:2.2rem;line-height:1;display:block}
+.missionStage--win{border-color:#77d7aa}.missionStage--loss{border-color:#ea8b8b}
+.missionArena .missionOptions{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+.missionArena .missionOptions .choice{min-height:48px;padding:11px 12px;font-size:.95rem;overflow-wrap:anywhere;white-space:normal}
+.missionArena .missionOptions .choice.isRight{outline:2px solid #78dda5;outline-offset:-2px}
+.missionArena .missionOptions .choice.isWrong{outline:2px solid #e99a9a;outline-offset:-2px}
+.missionResponse{min-height:76px;margin-top:10px;font-size:.95rem;overflow-wrap:anywhere}
+.missionResponse details{border:0;background:transparent;margin:7px 0 0;padding:0}
+.missionResponse details summary{font-weight:600;font-size:.9rem;cursor:pointer}.missionResponse details p{margin:6px 0;font-size:.9rem}
+.missionArena #missionNext{min-height:44px}.missionArena .missionChoices{display:flex;flex-wrap:wrap;gap:8px}.missionArena .missionChoices button{min-height:44px}
+.missionArena .missionTimerChoice{display:flex;align-items:center;gap:8px;margin:10px 0}
+.missionArena .missionTimerChoice input{width:18px;height:18px;margin:0}
+@media(max-width:620px){.missionArena .missionHead{gap:5px}.missionStage{height:92px}.missionStageIcon{font-size:2.4rem}.missionArena .missionChoices button{flex:1 1 44%}}
+@media(prefers-reduced-motion:reduce){.missionStageFill{transition:none}}
