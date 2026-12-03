@@ -1,6 +1,7 @@
 'use strict';
 // Missões: visual exercise using exact question IDs missed in the real Quiz.
 // No study writes, no separate review scheduler, no modifications to FSRS.
+const MISSION_TIMEOUT=Symbol('tempo encerrado');
 const MISSION_SCENES=['agua','bomba','chefe'];
 let missionScreen=false,mission=null,missionQuestionCount=0,missionClockHandle=null;
 
@@ -28,19 +29,27 @@ function missionPauseTimer(){
   mission.deadline=null;
  }
 }
+function missionClockText(ms){
+ const seconds=Math.ceil(ms/1000);
+ return String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(seconds%60).padStart(2,'0');
+}
 function missionTick(){
  if(!mission||mission.deadline===null)return;
- const left=Math.max(0,mission.deadline-Date.now()),seconds=Math.ceil(left/1000);
+ const left=Math.max(0,mission.deadline-Date.now());
  const clockNode=document.getElementById('missionClock');
- if(clockNode)clockNode.textContent=String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(seconds%60).padStart(2,'0');
+ if(clockNode)clockNode.textContent=missionClockText(left);
  const fill=document.getElementById('missionStageFill');
  if(fill&&missionScene()==='agua')fill.style.height=Math.min(100,100*(1-left/150000))+'%';
- if(!left)missionPick(null);
+ if(!left)missionPick(MISSION_TIMEOUT);
 }
 function missionSyncTimer(){
  const ready=mission&&mission.timed&&mission.pick===null&&mission.i<mission.items.length&&
   mission.owner===plan()&&tab==='Praticar'&&practiceTab==='play'&&!document.hidden;
- if(!ready){missionPauseTimer();return;}
+ if(!ready){
+  missionPauseTimer();
+  if(mission?.owner===plan()&&mission.i<mission.items.length&&mission.pick!==null&&document.getElementById('missionChoices'))missionShowAnswer(mission);
+  return;
+ }
  if(missionClockHandle)return;
  mission.deadline=Date.now()+(mission.remainingMs??150000);
  missionClockHandle=setInterval(missionTick,250);
@@ -63,10 +72,17 @@ function missionStart(mode){
 function missionPick(value){
  const s=mission;
  if(!s||s.owner!==plan()||s.pick!==null||s.i>=s.items.length)return;
- const item=s.items[s.i],right=item.q.forms[item.form].options[0];
- if(value!==null&&!item.order.includes(value))return;
+ const item=s.items[s.i];
+ if(value!==MISSION_TIMEOUT&&!item.order.includes(value))return;
+ if(s.deadline!==null&&Date.now()>=s.deadline)value=MISSION_TIMEOUT;
  s.pick=value;missionPauseTimer();
- const won=value===right;if(won)s.ok++;
+ if(value===item.q.forms[item.form].options[0])s.ok++;
+ missionShowAnswer(s);
+}
+function missionShowAnswer(s){
+ const item=s.items[s.i],right=item.q.forms[item.form].options[0],value=s.pick,won=value===right;
+ const clock=document.getElementById('missionClock');
+ if(clock)clock.textContent=missionClockText(s.remainingMs);
  const box=document.getElementById('missionChoices');
  if(box)box.querySelectorAll('button').forEach(b=>{
   b.disabled=true;
@@ -76,7 +92,7 @@ function missionPick(value){
  const stage=document.getElementById('missionStage');
  if(stage)stage.classList.add(won?'missionStage--win':'missionStage--loss');
  const note=document.getElementById('missionFeedback');
- if(note)note.innerHTML=(won?'✓ Acertou!':value===null?'Tempo encerrado. Resposta: '+esc(right):'Resposta correta: '+esc(right))+
+ if(note)note.innerHTML=(won?'✓ Acertou!':value===MISSION_TIMEOUT?'Tempo encerrado. Resposta: '+esc(right):'Resposta correta: '+esc(right))+
   (item.q.why?'<details><summary>Explicação</summary><p>'+esc(item.q.why)+'</p></details>':'');
  const next=document.getElementById('missionNext');if(next)next.disabled=false;
  // No recordQuizError, fsrsGrade, persist, quizHistory write, or streak update.

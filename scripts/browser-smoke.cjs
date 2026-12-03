@@ -23,6 +23,7 @@ const fixture={
   {id:'extra',name:'Prática complementar',subject:'Português',group:'Português',inc:null,source:'Material fictício'}
  ],
  plans:[{name:'Analista — objetivo fictício',own:true,ids:['t1','t2','extra'],localIds:['t1','t2'],weights:{Português:1},ref:'Dados fictícios de integração',practiceOnly:['extra'],capacity:{auto:false,minutes:[60,60,60,60,60,60,60],block:30}}],
+ myQuestions:['A','B','C'].map(id=>({id,topic:'t1',q:'Questão fictícia '+id,answers:['Certa','Errada'],why:'Explicação fictícia'})),
  active:0,onboarded:true,logs:[],notes:[],
  cards:Array.from({length:4415},(_,i)=>({id:'t1',q:'Pergunta fictícia '+i,a:'Resposta fictícia '+i,due:i?now+20*86400000:0,step:0,...(i<4407?{ankiKey:JSON.stringify(['fixture-'+i,0]),ankiDeck:'Português',reason:'Anki'}:{reason:'pessoal'})}))
 };
@@ -54,6 +55,53 @@ async function startContext(origin,viewport){
  context.on('page',attach);
  const page=await context.newPage();await page.goto(origin);await ready(page);
  return {context,page,errors};
+}
+async function checkMobileMissions(page){
+ await navigate(page,'Praticar',true);
+ const action=name=>page.locator('[data-act="'+name+'"]');
+ await action('play').filter({hasText:'Meus quizzes'}).click();
+ for(let i=0;i<3;i++){
+  const prompt=await page.locator('.quizPrompt').innerText();
+  await action('quizPick').filter({hasText:prompt.endsWith('B')?'Certa':'Errada'}).click();
+  await action('quizNext').click();
+ }
+ await saved(page);
+ assert.deepEqual(await page.evaluate(()=>quizHistory().at(-1).missed.slice().sort()),['A','C']);
+ assert.equal(await page.evaluate(()=>state.cards.filter(c=>c.reason==='erro').length),2);
+ const before=await page.evaluate(()=>JSON.stringify(state));
+ await action('lobby').click();
+ await action('missionLobby').click();
+ await page.locator('#missionTimed').check();
+ await action('missionStart').filter({hasText:'Água'}).click();
+ assert.deepEqual(await page.evaluate(()=>mission.items.map(x=>x.q.id).sort()),['A','C']);
+ const positions=()=>page.evaluate(()=>['#missionStage','.quizPrompt','#missionChoices','#missionNext'].map(sel=>document.querySelector(sel).getBoundingClientRect().top+scrollY));
+ const layout=await positions();
+ await page.evaluate(()=>{mission.deadline=Date.now();});
+ await page.waitForFunction(()=>!document.querySelector('#missionNext').disabled);
+ assert.match(await page.locator('#missionFeedback').innerText(),/Tempo encerrado/);
+ assert.deepEqual(await positions(),layout);
+ await page.evaluate(()=>{missionPick('Certa');render()});
+ assert.equal(await page.locator('#missionClock').innerText(),'00:00');
+ assert.equal(await action('missionPick').first().isDisabled(),true);
+ await page.locator('#missionNext').click();
+ assert.equal(await page.locator('#missionNext').isDisabled(),true);
+ assert.deepEqual(await positions(),layout);
+ await action('missionPick').filter({hasText:'Certa'}).click();
+ assert.deepEqual(await positions(),layout);
+ await page.locator('#missionNext').click();
+ assert.match(await page.locator('.missionArena').innerText(),/1\/2 acertos/);
+ await action('missionLobby').click();
+ for(const mode of ['Bomba','Chefe','Automático']){
+  await action('missionStart').filter({hasText:mode}).click();
+  assert.equal(await page.locator('#missionClock').count(),0);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await action('missionExit').click();
+  await action('missionLobby').click();
+ }
+ await saved(page);
+ assert.equal(await page.evaluate(()=>JSON.stringify(state)),before);
+ assert.equal(await page.evaluate(async()=>JSON.stringify((await dbRead()).state)),before);
+ checks.push('celular 390×844: Quiz cria cartões, Missões usa IDs exatos, cronômetro encerra uma vez, controles estáveis e dados preservados');
 }
 async function run(){
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
@@ -123,6 +171,7 @@ async function run(){
  await navigate(mobile.page,'Assuntos',true);await mobile.page.locator('#topicSearch').fill('sintaxe');
  assert.ok(await mobile.page.locator('[data-stage="t2"]').isVisible());
  assert.ok(await mobile.page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2));
+ await checkMobileMissions(mobile.page);
  assert.deepEqual(mobile.errors,[]);await mobile.context.close();
  checks.push('viewport móvel: cinco destinos, menu Mais, busca e ausência de transbordamento horizontal');
  console.log(JSON.stringify({passed:checks.length,checks,records:'sintéticos',externalAccounts:false,browser:browser.version()},null,2));

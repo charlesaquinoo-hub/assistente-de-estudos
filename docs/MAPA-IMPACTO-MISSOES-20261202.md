@@ -37,3 +37,14 @@
 - Verificar que erro do Quiz gera cartão FSRS normalmente, que apenas IDs exatos entram em Missões e que resposta em Missões não altera dados.
 - Verificar troca de modo, nenhuma oscilação do layout e funcionamento sem tempo.
 - Confirmação de retorno para a candidata preservada.
+
+## Entrega da correção do cronômetro
+
+| Arquivo | Impacto desta revisão |
+| --- | --- |
+| `missions.js` | Distingue questão aberta de tempo encerrado. Ao esgotar 2min30s, bloqueia respostas, mostra a solução e libera avançar. Ao redesenhar a tela, recupera o feedback e o tempo da questão encerrada. |
+| `sw.js` | Atualiza o cache do aplicativo e busca os recursos da versão ao instalar. |
+| `tests/missions.test.cjs` | Cobre identidade exata, repetição de IDs, última forma errada, questões removidas, limite da rodada, troca automática e meta de 70%. |
+| `scripts/browser-smoke.cjs` | Joga um Quiz fictício no Chromium, confere os cartões de erro, joga Missões e compara o estado inteiro em memória e no IndexedDB. |
+
+**Resultado local.** 149 testes passaram. O verificador de fontes, o concurso de exemplo e os oito fluxos de navegador passaram. Em área móvel de 390 × 844, o Quiz registrou erros em A e C e acerto em B do mesmo assunto. Somente A e C entraram na missão. O teste esgotou o prazo, tentou responder depois, redesenhou a tela, avançou, acertou a segunda questão e concluiu com 1/2. Cenário, enunciado, alternativas e botão de avanço conservaram a posição nos casos medidos. Bomba, Chefe e Automático também abriram sem cronômetro. Validação móvel em Chromium com dados fictícios. Teste em aparelho físico pendente.
