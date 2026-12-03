@@ -167,6 +167,37 @@ async function checkMobileMissions(page){
  assert.equal(await page.evaluate(async()=>JSON.stringify((await dbRead()).state)),before);
  checks.push('celular 390×844: Quiz cria cartões, Missões usa IDs exatos, cronômetro encerra uma vez, controles estáveis e dados preservados');
 }
+function sampleReadingPdf(){
+ const stream=text=>'BT /F1 18 Tf 55 750 Td ('+text+') Tj ET';
+ const a=stream('Texto de teste para grifar.'),b=stream('Segunda pagina do material.');
+ const objects=['<< /Type /Catalog /Pages 2 0 R >>','<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>','<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 5 0 R >> >> /Contents 6 0 R >>','<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 5 0 R >> >> /Contents 7 0 R >>','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',...([a,b].map(s=>'<< /Length '+Buffer.byteLength(s)+' >>\nstream\n'+s+'\nendstream'))];
+ let pdf='%PDF-1.4\n',offsets=[0];objects.forEach((obj,i)=>{offsets.push(Buffer.byteLength(pdf));pdf+=(i+1)+' 0 obj\n'+obj+'\nendobj\n'});
+ const start=Buffer.byteLength(pdf);pdf+='xref\n0 '+offsets.length+'\n0000000000 65535 f \n'+offsets.slice(1).map(n=>String(n).padStart(10,'0')+' 00000 n \n').join('')+'trailer\n<< /Size '+offsets.length+' /Root 1 0 R >>\nstartxref\n'+start+'\n%%EOF\n';return Buffer.from(pdf);
+}
+async function checkReading(page,mobile=false){
+ await navigate(page,'PDF e resumo',mobile);
+ const file={name:'leitura-ficticia.pdf',mimeType:'application/pdf',buffer:sampleReadingPdf()};
+ const open=async()=>{await page.locator('#readingFile').setInputFiles(file);await page.waitForFunction(()=>!reader.loading&&!!document.querySelector('#studyPdfPage .textLayer span')&&document.querySelector('#studyPdfStatus').textContent==='')};
+ await open();
+ await page.evaluate(()=>{const el=[...document.querySelectorAll('#studyPdfPage .textLayer span')].find(x=>x.textContent.includes('Texto de teste'));const range=document.createRange();range.selectNodeContents(el);const sel=getSelection();sel.removeAllRanges();sel.addRange(range);keepSelection()});
+ await page.locator('[data-reading-mark=yellow]').click();await saved(page);
+ await page.waitForFunction(()=>document.querySelectorAll('.studyMarkLayer i').length>0);
+ assert.equal(await page.evaluate(()=>state.notes.length),1);
+ assert.equal(await page.evaluate(()=>state.notes[0].mark.color),'yellow');
+ assert.equal(await page.evaluate(()=>state.notes[0].quote),'Texto de teste para grifar.');
+ await page.locator('#pdfZoomIn').click();await page.waitForFunction(()=>document.querySelectorAll('.studyMarkLayer i').length>0);
+ await page.locator('[data-act=editNote]').click();await page.locator('[name=markColor]').selectOption('green');await page.locator('[name=body]').fill('Minha observação de teste');await page.locator('#form button[type=submit],#form button.primary').click();await saved(page);
+ assert.equal(await page.evaluate(()=>state.notes[0].mark.color),'green');
+ await page.locator('[data-act=readNext]').click();await page.waitForFunction(()=>document.querySelector('#studyPdfPage .textLayer span')?.textContent.includes('Segunda'));
+ await page.reload();await ready(page);await navigate(page,'PDF e resumo',mobile);await open();
+ assert.equal(await page.locator('#readingPage').inputValue(),'2');
+ await page.locator('[data-act=readPrev]').click();await page.waitForFunction(()=>document.querySelectorAll('.studyMarkLayer i').length>0);
+ assert.equal(await page.evaluate(()=>state.notes[0].body),'Minha observação de teste');
+ await page.locator('[data-act=deleteNote]').click();await saved(page);
+ await page.waitForFunction(()=>!!document.querySelector('.studyMarkLayer')&&!document.querySelector('.studyMarkLayer i'));
+ assert.equal(await page.evaluate(()=>state.notes.length),0);
+ checks.push('PDF real: grifo, resumo, zoom, edição, posição, reabertura e exclusão '+(mobile?'móvel':'desktop'));
+}
 async function run(){
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
  const origin='http://127.0.0.1:'+server.address().port;
@@ -184,6 +215,7 @@ async function run(){
  assert.ok(await page.evaluate(()=>state.cards[0].lastReview>0));
  checks.push('busca sem acento, situação do assunto e revisão real de flashcard');
  const beforeCards=await page.evaluate(()=>JSON.stringify(state.cards));
+ await checkReading(page);
 
  await navigate(page,'Edital e IA');
  const preset={format:'assistente-concurso-v1',name:'Auditor — objetivo fictício',source:'Programa fictício de integração',groups:[{name:'Português',body:'Interpretação de textos\nSintaxe',weight:null}]};
@@ -236,6 +268,7 @@ async function run(){
  assert.ok(await mobile.page.locator('[data-stage="t2"]').isVisible());
  assert.ok(await mobile.page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2));
  await checkMobileMissions(mobile.page);
+ await checkReading(mobile.page,true);
  assert.deepEqual(mobile.errors,[]);await mobile.context.close();
  checks.push('viewport móvel: cinco destinos, menu Mais, busca e ausência de transbordamento horizontal');
  console.log(JSON.stringify({passed:checks.length,checks,records:'sintéticos',externalAccounts:false,browser:browser.version()},null,2));
