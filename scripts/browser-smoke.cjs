@@ -134,9 +134,16 @@ async function checkMobileMissions(page){
   if(mode==='Chefe'){
    assert.equal(await page.locator('#missionStreak').innerText(),'0');
    assert.equal(await page.locator('#bossHp').innerText(),'2');
+   const stage=page.locator('#missionStage'),dialogue=page.locator('.missionDialogue');
+   assert.equal(await stage.locator('.missionDialogue').count(),0);
+   const stageBox=await stage.boundingBox(),dialogueBox=await dialogue.boundingBox();
+   assert.ok(stageBox&&dialogueBox&&dialogueBox.y>=stageBox.y+stageBox.height,'Fala não sobrepõe o palco');
+   assert.ok(await stage.locator('.shot').evaluate(el=>el.getBoundingClientRect().width>0),'Há espaço para o disparo');
    await action('missionPick').filter({hasText:'Certa'}).click();
    assert.equal(await page.locator('#bossHp').innerText(),'1');
    assert.equal(await page.locator('#missionStage').getAttribute('data-hit'),'boss');
+   assert.equal(await stage.locator('.shot').evaluate(el=>getComputedStyle(el).animationDuration),'0.85s');
+   assert.equal(await stage.locator('.sentinel').evaluate(el=>getComputedStyle(el).animationDuration),'1.2s');
    assert.equal(await page.locator('#missionStreak').innerText(),'1');
    await action('missionNext').click();
    await action('missionPick').filter({hasText:'Errada'}).click();

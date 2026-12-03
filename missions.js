@@ -151,7 +151,7 @@ function missionStageView(s,scene){
   bomba:'<div class="charge"><b id="chargeTime">'+(s.timed?missionClockText(s.remainingMs):'∞')+'</b></div><div class="fuseTrack"><i class="fuse"></i></div><div class="bombWitness"><span class="missionFace">🙂</span></div><div class="burst">✴</div>',
   chefe:'<div class="duelHud"><div class="duelGauge"><span>Seu escudo <b id="shieldHp">'+d.shield+'</b>/'+d.maxShield+'</span><div class="shieldMeter"><i style="width:'+d.shieldPercent+'%"></i></div></div><div class="duelGauge"><span>Chefe <b id="bossHp">'+d.hp+'</b>/'+d.target+' PV</span><div class="bossMeter"><i style="width:'+d.hpPercent+'%"></i></div></div></div>'+robot+'<div class="shot"></div><span class="damageMark">−1</span><div class="sentinel"><i></i></div>'
  };
- return '<div id="missionStage" class="missionStage missionStage--'+scene+'" data-pressure="calm" aria-label="'+({agua:'Poço de resgate',bomba:'Bancada de desarme',chefe:'Duelo de sentinelas'}[scene])+'"><div class="missionArt" aria-hidden="true">'+scenes[scene]+'</div><span class="stageCaption" id="sceneStatus"></span>'+(scene==='chefe'?'<div class="missionDialogue"><small>SENTINELA</small><span id="missionSpeech"></span></div>':'')+'</div>';
+ return '<div id="missionStage" class="missionStage missionStage--'+scene+'" data-pressure="calm" aria-label="'+({agua:'Poço de resgate',bomba:'Bancada de desarme',chefe:'Duelo de sentinelas'}[scene])+'"><div class="missionArt" aria-hidden="true">'+scenes[scene]+'</div><span class="stageCaption" id="sceneStatus"></span></div>'+(scene==='chefe'?'<div class="missionDialogue"><small>SENTINELA</small><span id="missionSpeech"></span></div>':'');
 }
 function missionFace(stage,mood){
   if(stage.dataset.mood!==mood){
