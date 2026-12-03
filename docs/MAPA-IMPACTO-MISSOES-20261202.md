@@ -61,3 +61,5 @@
 **Água, após a referência em vídeo.** O tanque mantém o nível entre perguntas. Erro eleva a água em 40 pontos percentuais e acerto drena 34, com limites visuais de 8% e 96%. Com cronômetro, o nível também sobe durante a pergunta. Em telas largas o tanque fica ao lado do enunciado. No celular fica acima das alternativas.
 
 **Bomba, duelo e sequência.** Bomba esférica com pavio ligado ao corpo e mostrador. No duelo, o alvo que perde um ponto recua, muda de expressão e recebe um indicador −1. O painel 🔥 conta os acertos consecutivos na missão atual. Erro e tempo esgotado zeram a sequência, mantida apenas em memória.
+
+**Interruptor Missões.** Preferência local por navegador, ligada no primeiro uso. Desligar oculta o atalho e encerra a missão em andamento. Religar disponibiliza os erros das rodadas concluídas no objetivo atual. O atalho mostra somente “Missões”.

@@ -3,7 +3,7 @@
 // No study writes, no separate review scheduler, no modifications to FSRS.
 const MISSION_TIMEOUT=Symbol('tempo encerrado');
 const MISSION_SCENES=['agua','bomba','chefe'];
-let missionScreen=false,mission=null,missionQuestionCount=0,missionClockHandle=null;
+let missionsEnabled=true,missionScreen=false,mission=null,missionQuestionCount=0,missionClockHandle=null;
 
 function quizMissedItems(pool=quizPool(),rounds=quizHistory()){
  const forms=new Map();
@@ -57,11 +57,12 @@ function missionSyncTimer(){
 }
 document.addEventListener('visibilitychange',missionSyncTimer);
 function missionLobby(){
+ if(!missionsEnabled)return;
  missionPauseTimer();mission=null;missionScreen=true;practice=null;pairing=null;
  practiceTab='play';tab='Praticar';render();
 }
 function missionStart(mode){
- if(!['auto',...MISSION_SCENES].includes(mode))return;
+ if(!missionsEnabled||!['auto',...MISSION_SCENES].includes(mode))return;
  const items=missionDeck(quizMissedItems());
  if(!items.length)return;
  const timed=!!document.getElementById('missionTimed')?.checked;
