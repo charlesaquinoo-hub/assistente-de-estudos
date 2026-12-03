@@ -306,7 +306,16 @@ async function checkReadingStress(page){
  await wait();
  assert.equal(await page.evaluate(()=>JSON.stringify(state.notes)),notesBeforeClose);
  assert.ok(await page.locator('.studyMarkLayer i').count()>=5);
- for(let i=0;i<4;i++){await page.locator('[data-act=deleteNote]').first().click();await saved(page);await wait()}
+ const slider=page.locator('#readingPageSlider');
+ await slider.focus();await slider.press('ArrowRight');await wait();
+ assert.equal(await page.evaluate(()=>reader.index),1);
+ assert.ok(await page.locator('#readingClearSelection').isDisabled());
+ await slider.press('Home');await wait();
+ const undo=page.getByRole('button',{name:'Desfazer último grifo'});
+ await undo.click();await saved(page);await wait();
+ assert.equal(await page.evaluate(()=>state.notes.length),3);
+ assert.ok(await page.evaluate(()=>!state.notes.some(n=>n.quote==='Resultado = 100 - 40 = 60')));
+ for(let i=0;i<3;i++){await page.locator('[data-act=deleteNote]').first().click();await saved(page);await wait()}
  assert.equal(await page.evaluate(()=>state.notes.length),0);
  checks.push('PDF.js stress: 180 páginas, arraste de mouse em duas linhas, coluna, célula, expressão, zoom, navegação e exclusão');
 }
