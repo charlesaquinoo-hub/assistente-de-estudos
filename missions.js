@@ -1,6 +1,7 @@
 'use strict';
 // Missões: visual exercise using exact question IDs missed in the real Quiz.
 // No study writes, no separate review scheduler, no modifications to FSRS.
+const MISSION_DEFAULT_MS=150000;
 const MISSION_TIMEOUT=Symbol('tempo encerrado');
 const MISSION_SCENES=['agua','bomba','chefe'];
 let missionsEnabled=true,missionScreen=false,mission=null,missionQuestionCount=0,missionClockHandle=null;
@@ -51,7 +52,7 @@ function missionSyncTimer(){
   return;
  }
  if(missionClockHandle){missionTick();return;}
- mission.deadline=Date.now()+(mission.remainingMs??150000);
+ mission.deadline=Date.now()+(mission.remainingMs??MISSION_DEFAULT_MS);
  missionClockHandle=setInterval(missionTick,250);
  missionTick();
 }
@@ -66,11 +67,13 @@ function missionStart(mode){
  if(!items.length)return;
  const timed=!!document.getElementById('missionTimed')?.checked;
  missionPauseTimer();
- mission={owner:plan(),mode,items,i:0,pick:null,ok:0,streak:0,water:20,timed,remainingMs:150000,deadline:null};
+ const seconds=Number(document.getElementById('missionDuration')?.value);
+ const durationMs=[60,90,120,150,180,300].includes(seconds)?seconds*1000:MISSION_DEFAULT_MS;
+ mission={owner:plan(),durationMs,mode,items,i:0,pick:null,ok:0,streak:0,water:20,timed,remainingMs:durationMs,deadline:null};
  missionScreen=true;practice=null;pairing=null;practiceTab='play';tab='Praticar';render();
 }
 function missionWaterLevel(s,left){
- const elapsed=s.timed?Math.max(0,1-left/150000):0;
+ const elapsed=s.timed?Math.max(0,1-left/(s.durationMs??MISSION_DEFAULT_MS)):0;
  return s.water+(96-s.water)*elapsed;
 }
 function missionPick(value){
@@ -114,7 +117,7 @@ function missionShowAnswer(s){
 }
 function missionNext(){
  const s=mission;if(!s||s.owner!==plan()||s.pick===null)return;
- s.lastScene=missionScene();missionPauseTimer();missionQuestionCount++;s.i++;s.pick=null;s.remainingMs=150000;s.deadline=null;render();
+ s.lastScene=missionScene();missionPauseTimer();missionQuestionCount++;s.i++;s.pick=null;s.remainingMs=s.durationMs??MISSION_DEFAULT_MS;s.deadline=null;render();
 }
 function missionExit(){
  missionPauseTimer();mission=null;missionScreen=false;practice=null;pairing=null;render();
@@ -162,7 +165,7 @@ function missionFace(stage,mood){
 function missionDrawStage(s,left){
  const stage=document.getElementById('missionStage');
  if(!stage)return;
- const scene=missionScene(),spent=s.timed?1-Math.min(1,left/150000):0;
+ const scene=missionScene(),spent=s.timed?1-Math.min(1,left/(s.durationMs??MISSION_DEFAULT_MS)):0;
  const answered=s.pick!==null;
  const correct=answered&&s.pick===s.items[s.i].q.forms[s.items[s.i].form].options[0];
  const pressure=spent>=.8?'critical':spent>=.45?'alert':'calm';
@@ -212,7 +215,7 @@ function missionView(){
  if(!s||s.owner!==plan()){
   const count=quizMissedItems().length;
   return '<section class="arena missionArena"><div class="missionHead"><strong>Missões · erros do Quiz</strong><span>'+count+' questões</span>'+toggle+'</div>'+
-   (count?'<div class="missionChoices">'+btn('Automático','missionStart','auto',true)+btn('Água','missionStart','agua')+btn('Bomba','missionStart','bomba')+btn('Chefe','missionStart','chefe')+'</div><label class="missionTimerChoice"><input id="missionTimed" type="checkbox" checked> Cronômetro de 2min30s (opcional)</label>':'<p>Nenhum erro de rodada concluída do Quiz.</p>')+
+   (count?'<div class="missionChoices">'+btn('Automático','missionStart','auto',true)+btn('Água','missionStart','agua')+btn('Bomba','missionStart','bomba')+btn('Chefe','missionStart','chefe')+'</div><label class="missionTimerChoice"><input id="missionTimed" type="checkbox" checked> Usar cronômetro</label><label>Tempo por questão<select id="missionDuration"><option value="60">1 min</option><option value="90">1 min 30 s</option><option value="120">2 min</option><option value="150" selected>2 min 30 s</option><option value="180">3 min</option><option value="300">5 min</option></select></label>':'<p>Nenhum erro de rodada concluída do Quiz.</p>')+
    '<div class="actions">'+btn('Voltar ao Quiz','missionExit')+'</div></section>';
  }
  if(s.i>=s.items.length){
@@ -222,7 +225,7 @@ function missionView(){
  }
  const item=s.items[s.i],form=item.q.forms[item.form],scene=missionScene();
  const label={agua:'Água subindo',bomba:'Desarme a bomba',chefe:'Derrote o chefe'}[scene];
- return '<section class="arena missionArena '+(scene==='agua'?'waterRound':'')+'"><div class="missionHead"><strong>'+label+'</strong><span>'+(s.i+1)+'/'+s.items.length+' · '+s.ok+' acertos'+(s.timed?' · <span id="missionClock">02:30</span>' :'')+'</span>'+toggle+'</div>'+
+ return '<section class="arena missionArena '+(scene==='agua'?'waterRound':'')+'"><div class="missionHead"><strong>'+label+'</strong><span>'+(s.i+1)+'/'+s.items.length+' · '+s.ok+' acertos'+(s.timed?' · <span id="missionClock"'+(scene==='bomba'?'':' class="missionClockEmphasis" role="timer" aria-label="Tempo restante"')+'>'+missionClockText(s.remainingMs)+'</span>' :'')+'</span>'+toggle+'</div>'+
   '<div class="streakPanel"><span aria-hidden="true">🔥</span> <strong id="missionStreak">'+s.streak+'</strong> acertos seguidos</div>'+missionStageView(s,scene)+
   '<h2 class="quizPrompt">'+esc(form.q)+'</h2><div id="missionChoices" class="missionOptions">'+item.order.map((v,i)=>'<button type="button" data-act="missionPick" data-id="'+esc(v)+'" class="choice c'+i+'">'+esc(v)+'</button>').join('')+'</div>'+
   '<div id="missionFeedback" class="missionResponse" role="status" aria-live="polite"></div><div class="actions"><button id="missionNext" type="button" data-act="missionNext" disabled>'+(s.i===s.items.length-1?'Concluir':'Próxima questão')+'</button>'+btn('Sair','missionExit')+'</div></section>';
