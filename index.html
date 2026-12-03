@@ -5323,7 +5323,7 @@ function render(){
  updateDriveRecovery();
  if(tab==='Assuntos')applyTopicSearch();
  if(tab==='PDF e resumo'){void restoreReadingFile();void renderStudyPdf()}
- else if(readingVisit!==null){readingVisit=null;resetReadingView()}
+ else if(typeof resetReadingView==='function'&&readingVisit!==null){readingVisit=null;resetReadingView()}
 }
 function topicRow(t){return '<div class="row topicRow"><div class="topicTitle"><strong>'+esc(t.name)+'</strong><small>'+esc(t.subject)+' · '+pct(t)+'</small></div><div class="topicActions">'+(state.plans.some(p=>p.timer)?'':btn('▶ Iniciar','focus',t.id))+' '+btn('Registrar questões','study',t.id)+(isPractice(t.id)?'':' <button type="button" class="topicSecondary" data-act="incidenceEdit" data-id="'+esc(t.id)+'">Incidência</button>')+'</div></div>'}
 function modal(title,html,save){journeyCancel();$('#dialogTitle').textContent=title;$('#fields').innerHTML=html;onSave=save;$('dialog').showModal()}
