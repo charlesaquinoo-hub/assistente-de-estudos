@@ -86,7 +86,11 @@ async function checkMobileMissions(page){
  assert.equal(await action('missionLobby').count(),0);
  await toggle.check();
  assert.ok(await page.locator('#missionTimed').isChecked());
+ assert.equal(await page.locator('#missionDuration').inputValue(),'150');
+ await page.locator('#missionDuration').selectOption('300');
  await action('missionStart').filter({hasText:'Água'}).click();
+ assert.equal(await page.evaluate(()=>mission.durationMs),300000);
+ assert.ok(await page.locator('.missionClockEmphasis').isVisible());
  assert.deepEqual(await page.evaluate(()=>mission.items.map(x=>x.q.id).sort()),['A','C']);
  const positions=()=>page.evaluate(()=>['#missionStage','.quizPrompt','#missionChoices','#missionNext'].map(sel=>document.querySelector(sel).getBoundingClientRect().top+scrollY));
  const layout=await positions();
