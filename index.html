@@ -3878,7 +3878,7 @@ function printBooklet(){
  for(const {note,topic} of entries){
   if(subject!==topic.subject){subject=topic.subject;file='';html+='<h2>'+esc(subject)+'</h2>'}
   if(file!==note.hash){file=note.hash;html+='<h3>'+esc(note.file)+'</h3>'}
-  html+='<article><h4>'+esc(topic.name)+' · pág. '+note.page+'</h4><p'+(validReadingMark(note.mark)?' style="border-left:4px solid '+readingColor(note.mark.color).hex+';padding-left:8px"':'')+'>'+esc(note.quote)+'</p>'+(note.body!==note.quote?'<p><b>Minha anotação</b><br>'+esc(note.body)+'</p>':'')+'</article>';
+  html+='<article><h4>'+esc(topic.name)+'</h4><p'+(validReadingMark(note.mark)?' style="border-left:4px solid '+readingColor(note.mark.color).hex+';padding-left:8px"':'')+'>'+esc(note.quote)+'</p>'+(note.body!==note.quote?'<p><b>Minha anotação</b><br>'+esc(note.body)+'</p>':'')+'</article>';
  }
  const output=document.getElementById('bookPrint')||document.body.appendChild(document.createElement('section'));
  output.id='bookPrint';output.innerHTML=html;
