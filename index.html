@@ -5003,7 +5003,7 @@ function render(){
  const receipt=document.querySelector('#sessionReceipt');
  if(receipt&&!receipt.hidden){receipt.hidden=true;receipt.replaceChildren()}
  $('#screen').innerHTML=html;driveViewPending=false;
-  missionSyncTimer();
+  if(typeof missionSyncTimer==='function')missionSyncTimer();
  updateDriveRecovery();
  if(tab==='Assuntos')applyTopicSearch();
  if(tab==='PDF e resumo')void renderStudyPdf();
