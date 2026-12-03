@@ -3564,7 +3564,7 @@ function flashEditor(card){
 }
 
 'use strict';
-let reader={pages:[],index:0,hash:'',topic:'',snippet:'',loading:false,message:'',doc:null,pdf:null,zoom:1,selection:null,owner:null,scroll:null};
+let reader={showSaved:false,pages:[],index:0,hash:'',topic:'',snippet:'',loading:false,message:'',doc:null,pdf:null,zoom:1,selection:null,owner:null,scroll:null};
 const readingColors={yellow:{name:'Amarelo',hex:'#ffe36b'},green:{name:'Verde',hex:'#80e29d'},blue:{name:'Azul',hex:'#91c7ff'},pink:{name:'Rosa',hex:'#ffa9c7'}};
 function readingColor(key){return Object.prototype.hasOwnProperty.call(readingColors,key)?readingColors[key]:null}
 function validReadingMark(mark){
@@ -3662,9 +3662,9 @@ function readingView(){
  const p=reader.pages[reader.index],notes=noteList();
  const options=ts.map(t=>'<option value="'+esc(t.id)+'" '+(t.id===reader.topic?'selected':'')+'>'+esc(t.subject+' · '+t.name)+'</option>').join('');
  const list=notes.filter(n=>n.topic===reader.topic);
- return '<h1>Leitura e resumo</h1><section class="box"><label>Assunto<select id="readingTopic">'+options+'</select></label><label>Abrir PDF de estudo<input type="file" accept=".pdf,application/pdf" id="readingFile" '+(reader.loading?'disabled':'')+'></label><small id="readingMessage" role="status">'+esc(reader.message)+'</small></section>'+
+ return '<h1>Leitura e resumo</h1><section class="box"><label>Assunto<select id="readingTopic">'+options+'</select></label><label>Abrir PDF de estudo<input type="file" accept=".pdf,application/pdf" id="readingFile" '+(reader.loading?'disabled':'')+'></label><small id="readingMessage" role="status">'+esc(reader.message)+'</small>'+((p||reader.showSaved)?'<button type="button" data-act="closeReading" '+(reader.loading?'disabled':'')+'>Limpar tela</button>':notes.length?btn('Ver resumo salvo','showReadingNotes'):'')+'</section>'+
  (p?'<section class="box"><h2>'+esc(p.file)+'</h2><label>Página de '+reader.pages.length+'<input id="readingPage" type="number" min="1" max="'+reader.pages.length+'" value="'+(reader.index+1)+'"></label><div class="actions">'+btn('Anterior','readPrev')+btn('Próxima','readNext')+'</div><div class="actions"><button type="button" id="pdfZoomOut">−</button><span>'+Math.round(reader.zoom*100)+'%</span><button type="button" id="pdfZoomIn">+</button></div><div class="readingToolbar"><strong>Grifar e resumir</strong><p id="readingSelection" role="status">Selecione um trecho no PDF para habilitar as cores.</p><div class="readingColors">'+Object.entries(readingColors).map(([key,c])=>'<button type="button" data-reading-mark="'+key+'" disabled><i aria-hidden="true" style="--mark:'+c.hex+'"></i>'+c.name+'</button>').join('')+'</div><div class="actions"><button type="button" id="readingClearSelection" disabled>Limpar seleção</button></div><small>Escolha uma cor para guardar o trecho automaticamente. Edite a anotação no Resumo Vivo.</small></div><div id="studyPdfScroll" data-reader-key="'+reader.hash+':'+reader.index+':'+reader.zoom+'"><div id="studyPdfPage" aria-label="Página original do PDF"></div></div><p id="studyPdfStatus" role="status"></p><details><summary>Texto extraído (alternativa)</summary><textarea id="readingText" readonly rows="13">'+esc(p.text??'')+'</textarea></details>'+'<p id="studyPdfNoText" '+(p.text!==null&&!p.text.trim()?'':'hidden')+'>Página sem texto selecionável. Um PDF com OCR permite selecionar o trecho.</p>'+'<div class="actions">'+btn('Adicionar ao resumo','readNote')+btn('Criar flashcard do trecho','readCard')+tutorButton('reading','Ajuda com o trecho')+'</div></section>':'')+
- '<section class="box"><h2>Resumo vivo</h2><small>'+list.length+' trecho(s) neste assunto</small>'+list.map(readingNoteView).join('')+'</section>'+bookletControls()
+ ((p||reader.showSaved)?'<section class="box"><h2>Resumo vivo</h2><small>'+list.length+' trecho(s) neste assunto</small>'+list.map(readingNoteView).join('')+'</section>'+bookletControls():'')
 }
 async function openReading(file){
  if(!file||reader.loading)return;
@@ -3753,6 +3753,18 @@ function readingCard(n){
  const card=rememberCard({id:n.topic,q,a,why:String(f.get('why')).trim(),source:noteRef(n)},'importante');if(!card.source)card.source=noteRef(n);return true})
 }
 function readerAction(action,id){
+ if(action==='closeReading'){
+  if(reader.loading)return;
+  cancelStudyPdfRender();
+  const doc=reader.doc;
+  window.getSelection()?.removeAllRanges();
+  readingMouseDrag=null;
+  Object.assign(reader,{pages:[],index:0,hash:'',doc:null,pdf:null,zoom:1,scroll:null,snippet:'',selection:null,showSaved:false,message:''});
+  render();
+  if(doc)void doc.destroy().catch(()=>{});
+  return;
+ }
+ if(action==='showReadingNotes'){reader.showSaved=true;render();return}
  const existing=noteList().find(n=>n.id===id);
  if(action==='printBook')return printBooklet();
  if(action==='deleteNote'&&existing){if(confirm('Excluir este trecho do resumo vivo?')){state.notes=state.notes.filter(n=>n.id!==id);persist()}return}
@@ -5312,7 +5324,7 @@ document.onclick=e=>{const b=e.target.closest('[data-act]');if(!b)return;const i
  case 'editFlash':flashEditor(shownCard);return;
  case 'weakQuiz':playQuiz('',false,true);return;
  case 'weakPairs':startPairs(id,true);return;
- case 'readPrev':case 'readNext':case 'readNote':case 'readCard':case 'editNote':case 'noteCard':case 'printBook':case 'deleteNote':case 'sourcePage':readerAction(b.dataset.act,id);return;
+ case 'closeReading':case 'showReadingNotes':case 'readPrev':case 'readNext':case 'readNote':case 'readCard':case 'editNote':case 'noteCard':case 'printBook':case 'deleteNote':case 'sourcePage':readerAction(b.dataset.act,id);return;
  case 'focus':startFocus(id);return;
  case 'timerToggle':case 'timerFinish':timerAction(b.dataset.act);return;
  case 'weekEdit':weekEditor();return;
