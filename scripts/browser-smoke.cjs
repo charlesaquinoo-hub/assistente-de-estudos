@@ -223,6 +223,66 @@ async function checkReading(page,mobile=false){
  assert.equal(await page.evaluate(()=>state.notes.length),0);
  checks.push('PDF real: seleção parcial, âncora em zoom, notas antigas, assunto, página sem texto, offline, hash e exclusão '+(mobile?'móvel':'desktop'));
 }
+// Extended stress: real PDF.js text layer, long document, actual pointer selection,
+// multiline text, mixed font runs, columns and tabular values. No private PDFs in Git.
+function stressReadingPdf(){
+ const draw=(x,y,text,font='F1')=>'BT /'+font+' 16 Tf '+x+' '+y+' Td ('+text+') Tj ET';
+ const first=[draw(48,760,'Primeira linha de estudo.'),draw(48,730,'Segunda linha do mesmo paragrafo.'),draw(48,675,'Trecho com '),draw(140,675,'negrito','F2'),draw(198,675,' e final.'),draw(48,600,'Coluna esquerda'),draw(320,600,'Coluna direita'),draw(48,560,'Ativo'),draw(320,560,'100,00'),draw(48,530,'Passivo'),draw(320,530,'40,00'),draw(48,470,'Resultado = 100 - 40 = 60')].join('\n');
+ const later=draw(48,760,'Pagina distante do documento.');
+ const count=180,ids=Array.from({length:count},(_,i)=>7+i);
+ const stream=x=>'<< /Length '+Buffer.byteLength(x)+' >>\nstream\n'+x+'\nendstream';
+ const objects=['<< /Type /Catalog /Pages 2 0 R >>','<< /Type /Pages /Kids ['+ids.map(i=>i+' 0 R').join(' ')+'] /Count '+count+' >>','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>',stream(first),stream(later),...ids.map((id,i)=>'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents '+(i===0?5:6)+' 0 R >>')];
+ let pdf='%PDF-1.4\n',offsets=[0];objects.forEach((obj,i)=>{offsets.push(Buffer.byteLength(pdf));pdf+=(i+1)+' 0 obj\n'+obj+'\nendobj\n'});
+ const start=Buffer.byteLength(pdf);pdf+='xref\n0 '+offsets.length+'\n0000000000 65535 f \n'+offsets.slice(1).map(n=>String(n).padStart(10,'0')+' 00000 n \n').join('')+'trailer\n<< /Size '+offsets.length+' /Root 1 0 R >>\nstartxref\n'+start+'\n%%EOF\n';return Buffer.from(pdf);
+}
+async function checkReadingStress(page){
+ await page.locator('#readingFile').setInputFiles({name:'stress-publico-ficticio.pdf',mimeType:'application/pdf',buffer:stressReadingPdf()});
+ const wait=()=>page.waitForFunction(()=>!reader.loading&&!!document.querySelector('#studyPdfPage .studyMarkLayer')&&document.querySelector('#studyPdfStatus').textContent==='');
+ await wait();
+ assert.equal(await page.evaluate(()=>reader.pages.length),180);
+ assert.equal(await page.evaluate(()=>reader.pages.filter(p=>p.text!==null).length),1);
+ const pos=await page.evaluate(()=>{
+  const spans=[...document.querySelectorAll('#studyPdfPage .textLayer span')];
+  const a=spans.find(x=>x.textContent.includes('Primeira linha')),b=spans.find(x=>x.textContent.includes('Segunda linha'));
+  a.scrollIntoView({block:'center',inline:'nearest'});
+  const r=document.createRange();r.selectNodeContents(a);const r1=r.getBoundingClientRect();r.selectNodeContents(b);const r2=r.getBoundingClientRect();
+  return {x1:r1.left+.4,y1:r1.top+r1.height/2,x2:r2.right+.5,y2:r2.top+r2.height/2};
+ });
+ await page.mouse.move(pos.x1,pos.y1);await page.mouse.down();await page.mouse.move(pos.x2,pos.y2,{steps:20});await page.mouse.up();
+ await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+ const selection=await page.evaluate(()=>({quote:reader.selection?.quote,rects:reader.selection?.rects.length,anchor:getSelection()?.anchorNode?.textContent?.slice(0,100),focus:getSelection()?.focusNode?.textContent?.slice(0,100),anchorOffset:getSelection()?.anchorOffset,focusOffset:getSelection()?.focusOffset}));
+ console.log('STRESS mouse multiline:',JSON.stringify({pos,selection}));
+ assert.ok(selection.rects>=2,'Arraste produz marcação em duas linhas');
+ const quote=selection.quote;
+ assert.equal(quote.replace(/\s+/g,' '),'Primeira linha de estudo. Segunda linha do mesmo paragrafo.','Seleção por arraste preserva limite e separação de linhas');
+ await page.locator('[data-reading-mark=yellow]').click();await saved(page);await wait();
+ assert.equal(await page.evaluate(()=>state.notes.length),1);
+ assert.equal(await page.locator('.studyMarkLayer i').count(),2);
+ assert.ok(await page.evaluate(()=>!!readingRangeForAnchor(document.querySelector('#studyPdfPage .textLayer'),state.notes[0].mark.anchor,state.notes[0].quote)),'Âncora textual reconstrói seleção multilinha');
+ await page.locator('#pdfZoomIn').click();await wait();
+ assert.ok(await page.locator('.studyMarkLayer i').count()>=2);
+ const selectWords=async(text)=>{
+  await page.evaluate(text=>{
+   const span=[...document.querySelectorAll('#studyPdfPage .textLayer span')].find(el=>el.textContent===text);
+   if(!span)throw Error('Texto ausente: '+text);
+   const range=document.createRange();range.selectNodeContents(span);const sel=getSelection();sel.removeAllRanges();sel.addRange(range);keepSelection();
+  },text);
+ };
+ await selectWords('Coluna esquerda');await page.locator('[data-reading-mark=green]').click();await saved(page);await wait();
+ assert.equal(await page.evaluate(()=>state.notes.at(-1).quote),'Coluna esquerda');
+ await selectWords('100,00');await page.locator('[data-reading-mark=blue]').click();await saved(page);await wait();
+ assert.equal(await page.evaluate(()=>state.notes.at(-1).quote),'100,00');
+ await selectWords('Resultado = 100 - 40 = 60');await page.locator('[data-reading-mark=pink]').click();await saved(page);await wait();
+ assert.equal(await page.evaluate(()=>state.notes.at(-1).quote),'Resultado = 100 - 40 = 60');
+ await page.locator('#readingPage').fill('180');await page.locator('#readingPage').press('Tab');await wait();
+ assert.equal(await page.evaluate(()=>reader.index),179);assert.equal(await page.evaluate(()=>reader.pages.filter(p=>p.text!==null).length),2);
+ assert.equal(await page.locator('.studyMarkLayer i').count(),0);
+ await page.locator('#readingPage').fill('1');await page.locator('#readingPage').press('Tab');await wait();
+ assert.ok(await page.locator('.studyMarkLayer i').count()>=5);
+ for(let i=0;i<4;i++){await page.locator('[data-act=deleteNote]').first().click();await saved(page);await wait()}
+ assert.equal(await page.evaluate(()=>state.notes.length),0);
+ checks.push('PDF.js stress: 180 páginas, arraste de mouse em duas linhas, coluna, célula, expressão, zoom, navegação e exclusão');
+}
 async function run(){
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
  const origin='http://127.0.0.1:'+server.address().port;
@@ -241,6 +301,7 @@ async function run(){
  checks.push('busca sem acento, situação do assunto e revisão real de flashcard');
  const beforeCards=await page.evaluate(()=>JSON.stringify(state.cards));
  await checkReading(page);
+ await checkReadingStress(page);
 
  await navigate(page,'Edital e IA');
  const preset={format:'assistente-concurso-v1',name:'Auditor — objetivo fictício',source:'Programa fictício de integração',groups:[{name:'Português',body:'Interpretação de textos\nSintaxe',weight:null}]};
