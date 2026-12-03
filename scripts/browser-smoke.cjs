@@ -279,6 +279,16 @@ async function checkReadingStress(page){
  assert.equal(await page.locator('.studyMarkLayer i').count(),0);
  await page.locator('#readingPage').fill('1');await page.locator('#readingPage').press('Tab');await wait();
  assert.ok(await page.locator('.studyMarkLayer i').count()>=5);
+ const notesBeforeClose=await page.evaluate(()=>JSON.stringify(state.notes));
+ await page.getByRole('button',{name:'Limpar tela',exact:true}).click();
+ assert.equal(await page.locator('#studyPdfPage,#bookFile,[data-act=deleteNote]').count(),0);
+ assert.equal(await page.evaluate(()=>reader.doc),null);
+ await page.getByRole('button',{name:'Ver resumo salvo'}).click();
+ assert.equal(await page.locator('[data-act=deleteNote]').count(),4);
+ await page.locator('#readingFile').setInputFiles({name:'stress-publico-ficticio.pdf',mimeType:'application/pdf',buffer:stressReadingPdf()});
+ await wait();
+ assert.equal(await page.evaluate(()=>JSON.stringify(state.notes)),notesBeforeClose);
+ assert.ok(await page.locator('.studyMarkLayer i').count()>=5);
  for(let i=0;i<4;i++){await page.locator('[data-act=deleteNote]').first().click();await saved(page);await wait()}
  assert.equal(await page.evaluate(()=>state.notes.length),0);
  checks.push('PDF.js stress: 180 páginas, arraste de mouse em duas linhas, coluna, célula, expressão, zoom, navegação e exclusão');
