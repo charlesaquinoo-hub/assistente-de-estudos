@@ -249,13 +249,15 @@ async function checkReadingStress(page){
   return {x1:r1.left+.4,y1:r1.top+r1.height/2,x2:r2.right+.5,y2:r2.top+r2.height/2};
  });
  await page.mouse.move(pos.x1,pos.y1);await page.mouse.down();await page.mouse.move(pos.x2,pos.y2,{steps:20});await page.mouse.up();
+ await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
  await page.waitForFunction(()=>!!reader.selection&&reader.selection.rects.length>=2);
  const quote=await page.evaluate(()=>reader.selection.quote);
  console.log('STRESS mouse multiline:',JSON.stringify(quote));
  assert.equal(quote.replace(/\s+/g,' '),'Primeira linha de estudo. Segunda linha do mesmo paragrafo.','Seleção por arraste preserva limite e separação de linhas');
  await page.locator('[data-reading-mark=yellow]').click();await saved(page);await wait();
  assert.equal(await page.evaluate(()=>state.notes.length),1);
- assert.ok(await page.locator('.studyMarkLayer i').count()>=2);
+ assert.equal(await page.locator('.studyMarkLayer i').count(),2);
+ assert.ok(await page.evaluate(()=>!!readingRangeForAnchor(document.querySelector('#studyPdfPage .textLayer'),state.notes[0].mark.anchor,state.notes[0].quote)),'Âncora textual reconstrói seleção multilinha');
  await page.locator('#pdfZoomIn').click();await wait();
  assert.ok(await page.locator('.studyMarkLayer i').count()>=2);
  const selectWords=async(text)=>{
