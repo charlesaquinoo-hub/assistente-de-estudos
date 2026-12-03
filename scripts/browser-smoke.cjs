@@ -6,8 +6,8 @@ const fs=require('node:fs'),path=require('node:path'),http=require('node:http');
 const assert=require('node:assert/strict');
 const {chromium}=require('playwright');
 const root=path.join(__dirname,'..');
-const allowed=new Set(['index.html','exam-programmatic-parser.js','missions.js','missions.css','sw.js','manifest.webmanifest','icon-192.png','icon-512.png']);
-const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.webmanifest':'application/manifest+json','.png':'image/png'};
+const allowed=new Set(['index.html','missions.js','missions.css','exam-programmatic-parser.js','missions.js','missions.css','sw.js','manifest.webmanifest','icon-192.png','icon-512.png']);
+const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.css':'text/css; charset=utf-8','.webmanifest':'application/manifest+json','.png':'image/png'};
 const server=http.createServer((req,res)=>{
  const pathname=new URL(req.url,'http://localhost').pathname;
  const name=pathname==='/'?'index.html':pathname.slice(1);
