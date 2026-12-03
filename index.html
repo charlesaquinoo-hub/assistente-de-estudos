@@ -3571,6 +3571,28 @@ function validReadingMark(mark){
  return mark?.version===1&&!!readingColor(mark.color)&&Array.isArray(mark.rects)&&mark.rects.length>0&&mark.rects.length<=500&&mark.rects.every(r=>Array.isArray(r)&&r.length===4&&r.every(x=>typeof x==='number'&&Number.isFinite(x)&&x>=0&&x<=1)&&r[2]>0&&r[3]>0&&r[0]+r[2]<=1.000002&&r[1]+r[3]<=1.000002);
 }
 function clearReadingSelection(){reader.snippet='';reader.selection=null;updateReadingToolbar()}
+function validReadingAnchor(anchor){return Array.isArray(anchor)&&anchor.length===2&&anchor.every(Number.isSafeInteger)&&anchor[0]>=0&&anchor[1]>anchor[0]}
+function readingAnchor(range,layer){
+ const before=document.createRange();before.selectNodeContents(layer);before.setEnd(range.startContainer,range.startOffset);
+ const start=before.toString().length;return [start,start+range.toString().length];
+}
+function readingRangeForAnchor(layer,anchor,quote){
+ if(!validReadingAnchor(anchor))return null;
+ const walker=document.createTreeWalker(layer,NodeFilter.SHOW_TEXT);let pos=0,start=null,end=null;
+ for(let node=walker.nextNode();node;node=walker.nextNode()){
+  const next=pos+node.length;
+  if(!start&&anchor[0]<next)start=[node,anchor[0]-pos];
+  if(start&&anchor[1]<=next){end=[node,anchor[1]-pos];break}
+  pos=next;
+ }
+ if(!start||!end)return null;
+ const range=document.createRange();range.setStart(...start);range.setEnd(...end);
+ return range.toString().trim()===quote?range:null;
+}
+function sameReadingMark(a,b){
+ if(validReadingAnchor(a.anchor)&&validReadingAnchor(b.anchor))return a.anchor[0]===b.anchor[0]&&a.anchor[1]===b.anchor[1];
+ return a.rects.length===b.rects.length&&a.rects.every((r,i)=>r.every((v,j)=>Math.abs(v-b.rects[i][j])<=.003));
+}
 function readingPosition(){
  try{const v=JSON.parse(smallGet('estudos-leitura-posicoes-v1')||'{}');return v&&typeof v==='object'&&!Array.isArray(v)?v:{}}catch{return {}}
 }
@@ -3600,24 +3622,30 @@ function readingSelectionRects(range,layer){
 function updateReadingToolbar(){
  const available=reader.selection&&reader.selection.hash===reader.hash&&reader.selection.page===reader.index+1&&reader.selection.topic===reader.topic&&reader.owner===plan()&&reader.selection.rects.length>0;
  const preview=$('#readingSelection');if(preview)preview.textContent=available?reader.selection.quote:'Selecione um trecho no PDF para habilitar as cores.';
+ const clear=$('#readingClearSelection');if(clear)clear.disabled=!reader.snippet;
  document.querySelectorAll('[data-reading-mark]').forEach(b=>b.disabled=!available||storageBlocked||studyReplacementBusy);
 }
 function paintReadingMarks(host){
  host.querySelector('.studyMarkLayer')?.remove();
  const overlay=document.createElement('div');overlay.className='studyMarkLayer';overlay.setAttribute('aria-hidden','true');
  for(const n of noteList())if(n.topic===reader.topic&&n.hash===reader.hash&&n.page===reader.index+1&&validReadingMark(n.mark)){
-  for(const [x,y,w,h] of n.mark.rects){const el=document.createElement('i');el.style.cssText='left:'+x*100+'%;top:'+y*100+'%;width:'+w*100+'%;height:'+h*100+'%;--mark:'+readingColor(n.mark.color).hex;overlay.append(el)}
+  const layer=host.querySelector('.textLayer'),range=layer&&readingRangeForAnchor(layer,n.mark.anchor,n.quote);
+  const current=range?readingSelectionRects(range,layer):[];
+  for(const [x,y,w,h] of current.length?current:n.mark.rects){const el=document.createElement('i');el.style.cssText='left:'+x*100+'%;top:'+y*100+'%;width:'+w*100+'%;height:'+h*100+'%;--mark:'+readingColor(n.mark.color).hex;overlay.append(el)}
  }
  host.append(overlay);
 }
 function saveReadingMark(color){
  keepSelection();const selected=reader.selection;
  if(storageBlocked||studyReplacementBusy||reader.owner!==plan()||!selected||selected.hash!==reader.hash||selected.page!==reader.index+1||selected.topic!==reader.topic||!plan().ids.includes(selected.topic))return;
- const mark={version:1,color,rects:selected.rects};if(!validReadingMark(mark))return;
- const existing=noteList().find(n=>n.topic===selected.topic&&n.hash===selected.hash&&n.page===selected.page&&n.quote===selected.quote&&validReadingMark(n.mark)&&JSON.stringify(n.mark.rects)===JSON.stringify(mark.rects));
- if(existing){if(existing.mark.color===color){reader.message='Este trecho já está no Resumo Vivo.';clearReadingSelection();render();return}existing.mark=mark}
+ const mark={version:1,color,rects:selected.rects,anchor:selected.anchor};if(!validReadingMark(mark)||!validReadingAnchor(mark.anchor))return;
+ const existing=noteList().find(n=>n.topic===selected.topic&&n.hash===selected.hash&&n.page===selected.page&&n.quote===selected.quote&&validReadingMark(n.mark)&&sameReadingMark(n.mark,mark));
+ if(existing){if(existing.mark.color===color){reader.message='Este trecho já está no Resumo Vivo.';window.getSelection()?.removeAllRanges();clearReadingSelection();render();return}existing.mark=mark}
  else(state.notes??=[]).push({id:crypto.randomUUID(),topic:selected.topic,file:reader.pages[reader.index].file,page:selected.page,hash:selected.hash,quote:selected.quote,body:selected.quote,mark});
- reader.message='Grifo incluído no Resumo Vivo.';window.getSelection()?.removeAllRanges();clearReadingSelection();persist();
+ reader.message='Gravando grifo no Resumo Vivo…';window.getSelection()?.removeAllRanges();clearReadingSelection();
+ const owner=reader.owner,hash=reader.hash;
+ persist().then(()=>{if(reader.owner===owner&&reader.hash===hash){reader.message='Grifo salvo neste aparelho.';const el=$('#readingMessage');if(el)el.textContent=reader.message}}).catch(()=>{if(reader.owner===owner&&reader.hash===hash){reader.message='Não foi possível confirmar a gravação. Exporte os estudos em proteção.';const el=$('#readingMessage');if(el)el.textContent=reader.message}});
+
 }
 function readingNoteView(n){
  const color=validReadingMark(n.mark)?readingColor(n.mark.color):null;
@@ -3632,48 +3660,82 @@ function readingView(){
  const p=reader.pages[reader.index],notes=noteList();
  const options=ts.map(t=>'<option value="'+esc(t.id)+'" '+(t.id===reader.topic?'selected':'')+'>'+esc(t.subject+' · '+t.name)+'</option>').join('');
  const list=notes.filter(n=>n.topic===reader.topic);
- return '<h1>Leitura e resumo</h1><section class="box"><label>Assunto<select id="readingTopic">'+options+'</select></label><label>Abrir PDF de estudo<input type="file" accept=".pdf,application/pdf" id="readingFile" '+(reader.loading?'disabled':'')+'></label><small role="status">'+esc(reader.message)+'</small></section>'+
- (p?'<section class="box"><h2>'+esc(p.file)+'</h2><label>Página de '+reader.pages.length+'<input id="readingPage" type="number" min="1" max="'+reader.pages.length+'" value="'+(reader.index+1)+'"></label><div class="actions">'+btn('Anterior','readPrev')+btn('Próxima','readNext')+'</div><div class="actions"><button type="button" id="pdfZoomOut">−</button><span>'+Math.round(reader.zoom*100)+'%</span><button type="button" id="pdfZoomIn">+</button></div><div class="readingToolbar"><strong>Grifar e resumir</strong><p id="readingSelection" role="status">Selecione um trecho no PDF para habilitar as cores.</p><div class="readingColors">'+Object.entries(readingColors).map(([key,c])=>'<button type="button" data-reading-mark="'+key+'" disabled><i aria-hidden="true" style="--mark:'+c.hex+'"></i>'+c.name+'</button>').join('')+'</div><small>Escolha uma cor para guardar o trecho automaticamente. Edite a anotação no Resumo Vivo.</small></div><div id="studyPdfScroll" data-reader-key="'+reader.hash+':'+reader.index+':'+reader.zoom+'"><div id="studyPdfPage" aria-label="Página original do PDF"></div></div><p id="studyPdfStatus" role="status"></p><details><summary>Texto extraído (alternativa)</summary><textarea id="readingText" readonly rows="13">'+esc(p.text)+'</textarea></details>'+(!p.text.trim()?'<p>Página sem texto selecionável. Um PDF com OCR permite selecionar o trecho.</p>':'')+'<div class="actions">'+btn('Adicionar ao resumo','readNote')+btn('Criar flashcard do trecho','readCard')+tutorButton('reading','Ajuda com o trecho')+'</div></section>':'')+
+ return '<h1>Leitura e resumo</h1><section class="box"><label>Assunto<select id="readingTopic">'+options+'</select></label><label>Abrir PDF de estudo<input type="file" accept=".pdf,application/pdf" id="readingFile" '+(reader.loading?'disabled':'')+'></label><small id="readingMessage" role="status">'+esc(reader.message)+'</small></section>'+
+ (p?'<section class="box"><h2>'+esc(p.file)+'</h2><label>Página de '+reader.pages.length+'<input id="readingPage" type="number" min="1" max="'+reader.pages.length+'" value="'+(reader.index+1)+'"></label><div class="actions">'+btn('Anterior','readPrev')+btn('Próxima','readNext')+'</div><div class="actions"><button type="button" id="pdfZoomOut">−</button><span>'+Math.round(reader.zoom*100)+'%</span><button type="button" id="pdfZoomIn">+</button></div><div class="readingToolbar"><strong>Grifar e resumir</strong><p id="readingSelection" role="status">Selecione um trecho no PDF para habilitar as cores.</p><div class="readingColors">'+Object.entries(readingColors).map(([key,c])=>'<button type="button" data-reading-mark="'+key+'" disabled><i aria-hidden="true" style="--mark:'+c.hex+'"></i>'+c.name+'</button>').join('')+'</div><div class="actions"><button type="button" id="readingClearSelection" disabled>Limpar seleção</button></div><small>Escolha uma cor para guardar o trecho automaticamente. Edite a anotação no Resumo Vivo.</small></div><div id="studyPdfScroll" data-reader-key="'+reader.hash+':'+reader.index+':'+reader.zoom+'"><div id="studyPdfPage" aria-label="Página original do PDF"></div></div><p id="studyPdfStatus" role="status"></p><details><summary>Texto extraído (alternativa)</summary><textarea id="readingText" readonly rows="13">'+esc(p.text??'')+'</textarea></details>'+'<p id="studyPdfNoText" '+(p.text!==null&&!p.text.trim()?'':'hidden')+'>Página sem texto selecionável. Um PDF com OCR permite selecionar o trecho.</p>'+'<div class="actions">'+btn('Adicionar ao resumo','readNote')+btn('Criar flashcard do trecho','readCard')+tutorButton('reading','Ajuda com o trecho')+'</div></section>':'')+
  '<section class="box"><h2>Resumo vivo</h2><small>'+list.length+' trecho(s) neste assunto</small>'+list.map(readingNoteView).join('')+'</section>'+bookletControls()
 }
 async function openReading(file){
  if(!file||reader.loading)return;
- reader.loading=true;reader.message='Abrindo o PDF…';render();
- try{const [pages,bytes]=await Promise.all([extractPages(file),file.arrayBuffer()]);
- const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
- if(!pages.length)throw Error('PDF sem páginas.');
- const pdf=await studyPdfLibrary(),doc=await pdf.getDocument({data:new Uint8Array(bytes),useSystemFonts:true,isEvalSupported:false}).promise;
- const previous=reader.doc;Object.assign(reader,{pages,index:recallReadingPage(hash,pages.length),hash,snippet:'',selection:null,scroll:null,owner:plan(),pdf,doc,zoom:1,message:'PDF original aberto localmente. Os grifos são restaurados para este arquivo.'});rememberReadingPage();if(previous)void previous.destroy().catch(()=>{})
- }catch(e){reader.message='Falha ao abrir o PDF. '+e.message}finally{reader.loading=false;render()}
+ const owner=plan();let loadingTask=null;
+ reader.loading=true;clearReadingSelection();reader.message='Abrindo o PDF…';render();
+ try{
+  if(!/\.pdf$/i.test(file.name)&&file.type!=='application/pdf')throw Error('Selecione um PDF.');
+  if(file.size>50*1024*1024)throw Error('O arquivo excede 50 MB. Divida o PDF em partes.');
+  const bytes=await file.arrayBuffer();
+  const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
+  const pdf=await studyPdfLibrary();loadingTask=pdf.getDocument({data:new Uint8Array(bytes),useSystemFonts:true,isEvalSupported:false});
+  const doc=await loadingTask.promise;
+  if(owner!==plan())throw Error('O objetivo mudou durante a abertura. Abra novamente no objetivo correto.');
+  if(!doc.numPages)throw Error('PDF sem páginas.');
+  // Lazy loading: open once, extract only the page being displayed.
+  const pages=Array.from({length:doc.numPages},(_,i)=>({file:file.name,page:i+1,text:null}));
+  cancelStudyPdfRender();
+  const previous=reader.doc;Object.assign(reader,{pages,index:recallReadingPage(hash,pages.length),hash,snippet:'',selection:null,scroll:null,owner,pdf,doc,zoom:1,message:'PDF original aberto localmente. Os grifos são restaurados para este arquivo.'});loadingTask=null;rememberReadingPage();
+  if(previous)void previous.destroy().catch(()=>{});
+ }catch(e){if(loadingTask)void loadingTask.destroy().catch(()=>{});reader.message='Falha ao abrir o PDF. '+e.message}finally{reader.loading=false;if(tab==='PDF e resumo')render()}
 }
 function readPage(i){if(!Number.isInteger(i)||i<0||i>=reader.pages.length)return;reader.index=i;reader.scroll=null;clearReadingSelection();rememberReadingPage();render()}
 function keepSelection(){
  const box=$('#readingText'),layer=$('#studyPdfPage .textLayer'),sel=window.getSelection();
  if(layer&&sel&&!sel.isCollapsed&&sel.rangeCount&&layer.contains(sel.anchorNode)&&layer.contains(sel.focusNode)){
-  reader.snippet=sel.toString().trim();const rects=readingSelectionRects(sel.getRangeAt(0),layer);
-  reader.selection=reader.snippet&&rects.length?{hash:reader.hash,page:reader.index+1,topic:reader.topic,quote:reader.snippet,rects}:null;updateReadingToolbar();return;
+  const range=sel.getRangeAt(0);
+  reader.snippet=sel.toString().trim();const rects=readingSelectionRects(range,layer),anchor=readingAnchor(range,layer);
+  reader.selection=reader.snippet&&rects.length&&validReadingAnchor(anchor)?{hash:reader.hash,page:reader.index+1,topic:reader.topic,quote:reader.snippet,rects,anchor}:null;updateReadingToolbar();return;
  }
  if(box&&document.activeElement===box&&box.selectionEnd>box.selectionStart){reader.snippet=box.value.slice(box.selectionStart,box.selectionEnd).trim();reader.selection=null;updateReadingToolbar()}
  else if(sel&&!sel.isCollapsed){clearReadingSelection()}
 }
-let pdfRenderSequence=0;
+let pdfRenderSequence=0,studyPageTask=null,studyTextLayer=null,studyPdfWidth=0,studyResizeTimer=null;
+function cancelStudyPdfRender(){
+ pdfRenderSequence++;
+ try{studyPageTask?.cancel()}catch{}try{studyTextLayer?.cancel()}catch{}
+ studyPageTask=null;studyTextLayer=null;
+}
+function studyPageText(content){
+ let y=null,text='';
+ for(const item of content.items){if(!item.str)continue;const v=item.transform?.[5];if(y!==null&&v!=null&&Math.abs(v-y)>2&&!text.endsWith('\n'))text+='\n';text+=item.str+(item.hasEOL?'\n':' ');y=v??y}
+ return text;
+}
 async function renderStudyPdf(){
  const host=$('#studyPdfPage'),scroll=$('#studyPdfScroll'),status=$('#studyPdfStatus'),doc=reader.doc;
- if(!host||!doc)return;const ticket=++pdfRenderSequence,index=reader.index,zoom=reader.zoom;
+ if(!host||!doc){cancelStudyPdfRender();return}
+ cancelStudyPdfRender();const ticket=pdfRenderSequence,index=reader.index,zoom=reader.zoom;
+ studyPdfWidth=scroll.clientWidth;host.replaceChildren();
  const valid=()=>ticket===pdfRenderSequence&&host.isConnected&&doc===reader.doc;
  try{status.textContent='Renderizando página…';const page=await doc.getPage(index+1);if(!valid())return;
+ const textContent=await page.getTextContent();if(!valid())return;
+ const text=studyPageText(textContent);reader.pages[index].text=text;
+ const extracted=$('#readingText'),noText=$('#studyPdfNoText');if(extracted)extracted.value=text;if(noText)noText.hidden=!!text.trim();
  const natural=page.getViewport({scale:1}),scale=Math.max(.2,(scroll.clientWidth-20)/natural.width)*zoom,viewport=page.getViewport({scale});
- const ratio=Math.min(window.devicePixelRatio||1,2),canvas=document.createElement('canvas'),layer=document.createElement('div');
+ // Limit canvas memory, particularly on iPad and unusually large pages.
+ const ratio=Math.min(window.devicePixelRatio||1,2,Math.sqrt(12000000/(viewport.width*viewport.height)),8192/viewport.width,8192/viewport.height),canvas=document.createElement('canvas'),layer=document.createElement('div');
  host.style.width=viewport.width+'px';host.style.height=viewport.height+'px';host.style.setProperty('--scale-factor',String(scale));host.style.setProperty('--total-scale-factor',String(scale*page.userUnit));host.style.setProperty('--scale-round-x','1px');host.style.setProperty('--scale-round-y','1px');
  canvas.width=Math.ceil(viewport.width*ratio);canvas.height=Math.ceil(viewport.height*ratio);canvas.style.width=viewport.width+'px';canvas.style.height=viewport.height+'px';layer.className='textLayer';host.append(canvas,layer);
- await page.render({canvas,canvasContext:canvas.getContext('2d'),viewport,transform:ratio===1?null:[ratio,0,0,ratio,0,0]}).promise;
- if(!valid())return;const textLayer=new reader.pdf.TextLayer({textContentSource:await page.getTextContent(),container:layer,viewport});await textLayer.render();if(valid()){paintReadingMarks(host);status.textContent='';if(reader.scroll?.key===scroll.dataset.readerKey){scroll.scrollTop=reader.scroll.top;scroll.scrollLeft=reader.scroll.left}updateReadingToolbar();}
- }catch(e){if(valid())status.textContent='Falha na visualização: '+e.message+' — use o texto extraído.'}
+ studyPageTask=page.render({canvas,canvasContext:canvas.getContext('2d'),viewport,transform:ratio===1?null:[ratio,0,0,ratio,0,0]});await studyPageTask.promise;
+ if(!valid())return;studyPageTask=null;studyTextLayer=new reader.pdf.TextLayer({textContentSource:textContent,container:layer,viewport});await studyTextLayer.render();
+ if(valid()){studyTextLayer=null;paintReadingMarks(host);status.textContent='';if(reader.scroll?.key===scroll.dataset.readerKey){scroll.scrollTop=reader.scroll.top;scroll.scrollLeft=reader.scroll.left}updateReadingToolbar();}
+ }catch(e){if(valid()){studyPageTask=null;studyTextLayer=null;status.textContent='Falha na visualização: '+e.message+' — use o texto extraído.'}}
 }
+window.addEventListener('resize',()=>{
+ clearTimeout(studyResizeTimer);studyResizeTimer=setTimeout(()=>{
+  const scroll=$('#studyPdfScroll');if(tab!=='PDF e resumo'||!scroll||Math.abs(scroll.clientWidth-studyPdfWidth)<2)return;
+  reader.scroll={key:scroll.dataset.readerKey,top:scroll.scrollTop,left:scroll.scrollLeft};window.getSelection()?.removeAllRanges();clearReadingSelection();void renderStudyPdf();
+ },150);
+});
 document.addEventListener('click',e=>{if(e.target.id==='pdfZoomIn'||e.target.id==='pdfZoomOut'){reader.zoom=Math.max(.5,Math.min(3,reader.zoom+(e.target.id==='pdfZoomIn'?.25:-.25)));reader.scroll=null;clearReadingSelection();render()}});
 
 function selectedNote(){
- keepSelection();if(!reader.topic||!reader.snippet){alert('Escolha o assunto e selecione um trecho na página.');return null}
+ keepSelection();if(!reader.pages[reader.index]||reader.owner!==plan()||!plan().ids.includes(reader.topic)||!reader.snippet){alert('Escolha o assunto e selecione um trecho na página.');return null}
  return {topic:reader.topic,file:reader.pages[reader.index].file,page:reader.index+1,hash:reader.hash,quote:reader.snippet}
 }
 function editReadingNote(n,existing){
@@ -3701,7 +3763,16 @@ function readerAction(action,id){
 }
 document.addEventListener('selectionchange',()=>{if(tab==='PDF e resumo')keepSelection()});
 document.addEventListener('pointerdown',e=>{if(tab==='PDF e resumo'&&e.target.closest('[data-act=readNote],[data-act=readCard],[data-reading-mark]'))keepSelection()});
-document.addEventListener('click',e=>{const b=e.target.closest('[data-reading-mark]');if(tab==='PDF e resumo'&&b&&!b.disabled)saveReadingMark(b.dataset.readingMark)});
+document.addEventListener('pointerdown',e=>{
+ if(tab!=='PDF e resumo')return;
+ if(e.target.closest('#studyPdfPage'))clearReadingSelection();
+ else if(e.pointerType==='mouse'&&e.target.closest('[data-reading-mark]'))e.preventDefault();
+});
+document.addEventListener('click',e=>{
+ if(tab!=='PDF e resumo')return;
+ if(e.target.id==='readingClearSelection'){window.getSelection()?.removeAllRanges();clearReadingSelection();return}
+ const b=e.target.closest('[data-reading-mark]');if(b&&!b.disabled)saveReadingMark(b.dataset.readingMark);
+});
 document.addEventListener('change',e=>{if(e.target.id==='readingFile')openReading(e.target.files[0]);
  if(e.target.id==='readingTopic'){reader.topic=e.target.value;clearReadingSelection();render()}
  if(e.target.id==='readingPage'){const i=Number(e.target.value)-1;if(i<0||i>=reader.pages.length||!Number.isInteger(i))e.target.value=reader.index+1;else readPage(i)}});
@@ -5085,7 +5156,7 @@ function render(){
   if(typeof missionSyncTimer==='function')missionSyncTimer();
  updateDriveRecovery();
  if(tab==='Assuntos')applyTopicSearch();
- if(tab==='PDF e resumo')void renderStudyPdf();
+ if(tab==='PDF e resumo')void renderStudyPdf();else cancelStudyPdfRender();
 }
 function topicRow(t){return '<div class="row topicRow"><div class="topicTitle"><strong>'+esc(t.name)+'</strong><small>'+esc(t.subject)+' · '+pct(t)+'</small></div><div class="topicActions">'+(state.plans.some(p=>p.timer)?'':btn('▶ Iniciar','focus',t.id))+' '+btn('Registrar questões','study',t.id)+(isPractice(t.id)?'':' <button type="button" class="topicSecondary" data-act="incidenceEdit" data-id="'+esc(t.id)+'">Incidência</button>')+'</div></div>'}
 function modal(title,html,save){journeyCancel();$('#dialogTitle').textContent=title;$('#fields').innerHTML=html;onSave=save;$('dialog').showModal()}
