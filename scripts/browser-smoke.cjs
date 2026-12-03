@@ -279,6 +279,23 @@ async function checkReadingStress(page){
  assert.equal(await page.locator('.studyMarkLayer i').count(),0);
  await page.locator('#readingPage').fill('1');await page.locator('#readingPage').press('Tab');await wait();
  assert.ok(await page.locator('.studyMarkLayer i').count()>=5);
+ const stylePicker=page.getByLabel('Estilo dos grifos');
+ assert.equal(await stylePicker.inputValue(),'stripe');
+ await stylePicker.selectOption('marker');
+ const fills=await page.locator('blockquote.readingQuote span').evaluateAll(spans=>spans.map(span=>getComputedStyle(span).backgroundColor));
+ assert.equal(new Set(fills).size,4);
+ assert.ok(!fills.includes('rgba(0, 0, 0, 0)'));
+ await page.evaluate(()=>{
+  const original=window.print;window.print=()=>{};
+  try{printBooklet()}finally{window.print=original}
+ });
+ await page.emulateMedia({media:'print'});
+ const printFills=await page.locator('#bookPrint .readingQuote span').evaluateAll(spans=>spans.map(span=>getComputedStyle(span).backgroundColor));
+ assert.deepEqual(printFills.sort(),fills.sort());
+ await page.emulateMedia({media:'screen'});
+ await page.evaluate(()=>window.dispatchEvent(new Event('afterprint')));
+ await stylePicker.selectOption('stripe');
+ assert.ok(await page.locator('blockquote.readingQuote').first().evaluate(el=>parseFloat(getComputedStyle(el).borderLeftWidth)>0));
  const notesBeforeClose=await page.evaluate(()=>JSON.stringify(state.notes));
  await page.getByRole('button',{name:'Limpar tela',exact:true}).click();
  assert.equal(await page.locator('#studyPdfPage,#bookFile,[data-act=deleteNote]').count(),0);
