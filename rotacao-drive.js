@@ -64,6 +64,11 @@
   const candidates=[...graph].sort((a,b)=>Date.parse(a.createdTime)-Date.parse(b.createdTime)).filter(f=>original.has(f.id)&&f.appProperties?.rotacao===protocol&&!sealed.has(f.id)&&!f.appProperties?.packed);
   return {anchor:anchor.id,candidates:candidates.slice(0,6),sealed};
  }
+ function strandedHeads(files,removed,head){
+  const removedIds=new Set(removed.map(x=>x.id)),survivors=files.filter(f=>!removedIds.has(f.id));
+  const referenced=new Set(survivors.flatMap(parent));
+  return survivors.filter(f=>f.id!==head&&!referenced.has(f.id)).map(f=>f.id).sort();
+ }
  function stamp(a){return json(a.map(f=>[f.id,f.createdTime,f.headRevisionId,parent(f),f.appProperties?.rotacao,f.appProperties?.packed]).sort((x,y)=>x[0].localeCompare(y[0])))}
  async function rotate({owner,head,now=Date.now(),port}){
   if(!idOk(owner)||!port.clean())return {rotated:0};
@@ -96,6 +101,13 @@
   // The port may remove only the exact versions read. Without a confirmed
   // condition or where the API cannot prove it, the port must refuse.
   let rotated=0;
+  // Prevent incompatible readers from seeing false competing heads once
+  // intermediate media disappears. A valid guard must be visible before
+  // deleting anything; not all ports can guarantee this, so opt in explicitly.
+  if(typeof port.prepareLegacyView==='function'){
+   const extra=strandedHeads(begin,eligible,head);
+   if(!await port.prepareLegacyView({head,extra,eligible,begin,indexId:saved}))return {rotated:0,verifiedIndex:saved};
+  }
   for(const e of eligible){
    if(!port.clean())break;
    if(!await port.removeConfirmed(e,saved))break;
@@ -103,5 +115,5 @@
   }
   return {rotated,verifiedIndex:saved};
  }
- return {reconstruct,plan,rotate,protocol,indexType};
+ return {reconstruct,plan,rotate,strandedHeads,protocol,indexType};
 });
