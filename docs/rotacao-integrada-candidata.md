@@ -1,0 +1,9 @@
+# Rotação de versões: candidata integrada, não ativada
+Esta candidata executa no navegador, com ativação mantida desligada (`driveRotationMode='candidate'`). O ensaio ativa a rotina somente numa conta fictícia. A versão publicada não muda.
+## O que funciona no ensaio Chromium
+- Partindo de quinze versões, três anteriores ao novo protocolo, com várias datas novas em Brasília, a rotina mantém sete cópias novas completas (atual + seis datas) e não toca nas três anteriores.
+- As cópias novas excedentes só deixam o conjunto principal depois que a referência e a representação exata das diferenças foram gravadas e relidas separadamente. O anexo/índice compacto preserva pai, conteúdo e versão. O Drive simulado recebeu confirmação antes de remoção de cópias novas; nenhum dado real foi usado.
+- O segundo navegador retorna de um estado cuja mídia não está mais no conjunto principal. A edição feita offline nele permanece, junto das mudanças mais recentes da conta. A rotina impediu mudanças retroativas, e os ramos incompatíveis não são apagados.
+## O bloqueio antes de habilitar
+Um leitor desatualizado não lê o índice de referências. Se uma revisão intermediária sair fisicamente, ele pode enxergar cabeças falsas na lista e tentar uma reconciliação incorreta. Não confundir essa limitação de interoperabilidade com atraso de agenda. Antes de autorizar a ativação, provar que clientes legados não podem escrever após o corte sem atualizar, ou preservar a visão externa que eles esperam e testar os dois casos (retorno offline antes e depois do corte). Não admitir alteração silenciosa em arquivos antigos.
+A candidatura exige uma revisão da concorrência, do comportamento de idempotência do Google Drive e da medição que distingue mídias, índices e cotas. Não ligar o modo ativo na versão pública apenas porque o Chromium atual passou. Sem verificação do protocolo de compatibilidade, não excluir arquivos da conta do Charles.
