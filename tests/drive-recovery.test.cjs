@@ -84,6 +84,10 @@ function harness(options = {}) {
       confirmCalls++; events.push({ kind: 'confirm' });
       return hooks.confirm ? hooks.confirm(message, api) : options.confirm !== false;
     },
+    async chooseDriveRecovery(local, remote) {
+      if(options.choice==='remote')return 'remote';
+      return context.confirm('Neste aparelho:\n'+local.plans.length+' objetivos\nNo Drive:\n'+remote.length+' cópias')?'local':null;
+    },
     alert(message) { events.push({ kind: 'alert', message }); },
     async driveFiles() {
       filesCalls++; events.push({ kind: 'files', call: filesCalls });
@@ -410,4 +414,36 @@ test('alteração durante checkpoint impede substituir histórico recém-editado
   await assert.rejects(h.run('restoreStudyBackup(imported)'), /mudou durante a cópia/);
   assert.equal(h.context.state.cards.length, 2); assert.equal(h.saves.length, 0);
   assert.equal(h.requests.length, 0);
+});
+
+test('usar cópia do Drive preserva a local, não envia nada e alinha a base',async()=>{
+ const local=fixture(),remote=fixture();remote.plans[0].name='Objetivo no Drive';
+ const h=harness({choice:'remote',state:local,cloud:{'cloud-a':remote}});
+ h.pause();
+ assert.equal(await h.run('driveRecoverLocal()'),true);
+ assert.deepEqual(clone(h.context.state),remote);
+ assert.deepEqual(h.events.find(e=>e.kind==='checkpoint').state,local);
+ assert.equal(h.context.driveBase,'cloud-a');
+ assert.equal(h.uploads.length,0);
+ assert.equal(h.context.driveSyncPaused,false);
+});
+test('falha na proteção da cópia local mantém o conflito pausado',async()=>{
+ const local=fixture(),remote=fixture();remote.plans[0].name='Objetivo no Drive';
+ const h=harness({choice:'remote',state:local,cloud:{'cloud-a':remote},hooks:{checkpoint(){throw Error('sem espaço')}}});
+ h.pause();
+ assert.equal(await h.run('driveRecoverLocal()'),false);
+ assert.deepEqual(clone(h.context.state),local);
+ assert.equal(h.saves.length,0);
+ assert.equal(h.uploads.length,0);
+ assert.equal(h.context.driveSyncPaused,true);
+});
+test('mudança no Drive durante a cópia de segurança impede trocar o histórico',async()=>{
+ const local=fixture(),remote=fixture();remote.plans[0].name='Objetivo no Drive';
+ const h=harness({choice:'remote',state:local,cloud:{'cloud-a':remote},hooks:{checkpoint(_r,_s,h){h.setFiles([...h.files(),{id:'cloud-b',appProperties:{p:'cloud-a'}}])}}});
+ h.pause();
+ assert.equal(await h.run('driveRecoverLocal()'),false);
+ assert.deepEqual(clone(h.context.state),local);
+ assert.equal(h.saves.length,0);
+ assert.equal(h.uploads.length,0);
+ assert.equal(h.context.driveSyncPaused,true);
 });
