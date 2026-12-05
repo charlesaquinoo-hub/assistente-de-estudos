@@ -6584,6 +6584,14 @@ function protoFields(bytes){
  }
  return fields;
 }
+// Anki's modern schema uses a custom collation unavailable to the embedded SQLite.
+// Only schema metadata in the temporary import copy is altered; rows and archive stay intact.
+function ankiPrepareModernSchema(db){
+ db.run('PRAGMA writable_schema=ON');
+ try{
+  db.run("UPDATE sqlite_schema SET sql=replace(sql,'COLLATE unicase','COLLATE BINARY') WHERE type IN ('table','index') AND instr(sql,'COLLATE unicase')>0");
+ }finally{db.run('PRAGMA writable_schema=RESET')}
+}
 function ankiRows(db,sql){return db.exec(sql)[0]?.values||[]}
 function ankiModels(db,modern){
  if(!modern)return JSON.parse(ankiRows(db,'SELECT models FROM col')[0][0]);
@@ -6787,6 +6795,7 @@ async function ankiRead(file){
  const db=new (await ankiSQL).Database(await unpack(collection));
  const cards=[];let skipped=0;
  try{
+  if(modern)ankiPrepareModernSchema(db);
   const models=ankiModels(db,modern);
   const decks=modern?new Map(ankiRows(db,'SELECT id,name FROM decks').map(([id,name])=>[id,name.replaceAll('\x1f','::')])):new Map(Object.entries(JSON.parse(ankiRows(db,'SELECT decks FROM col')[0][0])).map(([id,d])=>[Number(id),d.name]));
   for(const [guid,mid,ord,raw,modified,did] of ankiRows(db,'SELECT n.guid,n.mid,c.ord,n.flds,n.mod,CASE WHEN c.odid>0 THEN c.odid ELSE c.did END FROM cards c JOIN notes n ON n.id=c.nid ORDER BY c.id')){

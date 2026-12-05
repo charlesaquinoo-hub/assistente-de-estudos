@@ -1,5 +1,5 @@
 // Cache only the local app shell. Never cache Drive, Gemini, authentication or personal records.
-const VERSION='assistente-estudos-shell-20261203-missoes-tempo-v1';
+const VERSION='assistente-estudos-shell-20261205-anki-v1';
 const scope=new URL(self.registration.scope), shell=new URL('index.html',scope).href;
 const assets=['exam-programmatic-parser.js?v=estabilizacao-20261201','missions.js?v=20261202','missions.css?v=20261202','manifest.webmanifest','icon-192.png','icon-512.png'].map(p=>new URL(p,scope).href);
 self.addEventListener('install',event=>event.waitUntil((async()=>{
