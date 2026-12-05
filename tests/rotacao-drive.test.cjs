@@ -58,3 +58,33 @@ test('a conciliação real conserva o estudo offline e as mudanças do Drive dep
  ctx.cloud.cards[0].step=3;
  assert.throws(()=>vm.runInContext('driveMerge(base, local, cloud)',ctx),/Alterações incompatíveis/);
 });
+
+test('corte protege todo arquivo anterior e gravações de clientes antigos',()=>{
+ const {planForwardRotation}=require('../scripts/rotacao-drive.cjs');
+ const f=fixture(),cutoff=Date.parse('2026-12-04T00:00:00Z'),epoch={id:'nova_geracao',owner:f.owner,cutoff};
+ for(const data of f.files)if(Date.parse(data.createdTime)>=cutoff&&data.id!=='rev11h12')data.appProperties.retencao=epoch.id;
+ f.files[0].appProperties.retencao=epoch.id;
+ const plan=planForwardRotation({...f,epoch});
+ assert.equal(plan.restore.length,7);
+ assert.ok(plan.expirable.length>0);
+ assert.ok(plan.legacy.includes('rev1h10'));
+ assert.ok(plan.legacy.includes('rev11h12'));
+ assert.ok(plan.legacy.every(id=>!plan.expirable.includes(id)));
+ assert.throws(()=>planForwardRotation({...f,epoch:{...epoch,owner:'outra-conta'}}),/não comprovada/);
+ f.files.at(-2).appProperties.packed='1';
+ assert.deepEqual(planForwardRotation({...f,epoch}).expirable,[]);
+});
+test('prepara por conta, relê o índice e aborta quando outro aparelho muda a versão',async()=>{
+ const {stageForwardRotation}=require('../scripts/rotacao-drive.cjs');
+ const f=fixture(),epoch={id:'nova_geracao',owner:f.owner,cutoff:Date.parse('2026-12-04T00:00:00Z')};
+ for(const data of f.files){
+  data.headRevisionId='version_1';
+  if(Date.parse(data.createdTime)>=epoch.cutoff)data.appProperties.retencao=epoch.id;
+ }
+ let index=null,modified=false;
+ const port={list:async()=>{const list=structuredClone(f.files);if(modified)list[10].headRevisionId='version_2';return list},
+ read:f.read,append:async v=>{index=structuredClone(v);return 'indice_shadow_1'},readIndex:async()=>structuredClone(index)};
+ const r=await stageForwardRotation({...f,port,epoch});
+ assert.equal(r.staged,true);assert.equal(index.shadow.retained.length,7);assert.equal(f.files.length,60);
+ await assert.rejects(stageForwardRotation({...f,epoch,port:{...port,readIndex:async()=>{modified=true;return index}}}),/Outro aparelho/);
+});
