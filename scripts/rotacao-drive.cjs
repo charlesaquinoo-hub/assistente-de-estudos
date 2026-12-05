@@ -99,4 +99,60 @@ function recoverBase(raw,owner,id,checkpoint,now=Date.now()){
  if(checkpoint?.owner!==owner||checkpoint.id!==id||checkpoint.binding!==hex(JSON.stringify([owner,id,checkpoint.digest])))fail('Aparelho precisa de uma base exata antes da rotação');
  return readSnapshot(checkpoint);
 }
-module.exports={buildGeneration,checkGeneration,offlineCheckpoint,recoverBase};
+// A timestamp alone never makes a revision eligible. Older clients may write
+// after activation, including after returning from a long offline session.
+function planForwardRotation({owner,epoch,files,now=Date.now()}){
+ if(!validId(owner)||!epoch||epoch.owner!==owner||!validId(epoch.id)||!Number.isFinite(epoch.cutoff)||epoch.cutoff>now)fail('Ativação da conta não comprovada');
+ const {byId,head}=inspect(files,now);
+ const map=new Map(files.map(f=>[f.id,f]));
+ const eligible=id=>{
+  const f=map.get(id),node=byId.get(id);
+  return f?.appProperties?.retencao===epoch.id&&node?.at>=epoch.cutoff;
+ };
+ const protect=new Set([head]),seen=new Set([day.format(byId.get(head).at)]);
+ let remaining=6;
+ for(let node=byId.get(byId.get(head).parents[0]);node;node=byId.get(node.parents[0])){
+  if(!eligible(node.id))continue;
+  const date=day.format(node.at);
+  if(remaining>0&&!seen.has(date)){seen.add(date);protect.add(node.id);remaining--;}
+ }
+ // All files not explicitly in this protocol are outside the deletion scope.
+ // A packed file post-activation could refer to a future candidate; old writers
+ // have no knowledge of the new protocol and this must be verified separately.
+ const hasUnverifiedPacked=files.some(f=>byId.get(f.id).at>=epoch.cutoff&&f.appProperties?.packed==='1');
+ const expirable=hasUnverifiedPacked?[]:[...byId.keys()].filter(id=>eligible(id)&&!protect.has(id));
+ return {head,restore:[...protect],expirable,legacy:[...byId.keys()].filter(id=>!eligible(id)),paused:hasUnverifiedPacked};
+}
+function rotationFingerprint(files){
+ // Includes content generation, not only IDs and timestamps: compaction can
+ // change a physical payload in place while retaining its ancestry metadata.
+ return hex(JSON.stringify(files.map(f=>[f.id,f.createdTime,f.headRevisionId??null,graphParents(f),f.appProperties?.retencao??null,f.appProperties?.packed??null]).sort((a,b)=>a[0].localeCompare(b[0]))));
+}
+// Shadow publication only: no deletion entry point. The port saves the index
+// append-only and then rereads it so it can be used for safety verification
+// before any later deployment wires an irreversible operation.
+async function stageForwardRotation({owner,epoch,port,now=Date.now()}){
+ const files=await port.list();
+ const plan=planForwardRotation({owner,epoch,files,now});
+ if(plan.paused||!plan.expirable.length)return {...plan,staged:false};
+ if(files.some(f=>!validId(f.headRevisionId)))fail('Não foi possível identificar a revisão física de todos os arquivos');
+ const base=rotationFingerprint(files);
+ const graph=files.map(f=>({id:f.id,parents:graphParents(f),createdTime:f.createdTime,version:f.headRevisionId})).sort((a,b)=>a.id.localeCompare(b.id));
+ const retained=[];
+ for(const id of plan.restore){
+  const snapshot=await port.read(id);
+  const part={id,...encodeSnapshot(snapshot)};
+  readSnapshot(part);
+  retained.push({id,digest:part.digest});
+ }
+ const shadow={kind:'estudos-rotacao-futura-previa-v1',owner,epoch:epoch.id,head:plan.head,base,graph,retained,expirable:plan.expirable};
+ const checksum=hex(JSON.stringify(shadow));
+ if(rotationFingerprint(await port.list())!==base)fail('O histórico mudou antes de gravar. Nada foi removido.');
+ const id=await port.append({shadow,checksum});
+ if(!validId(id))fail('O índice não foi confirmado');
+ const saved=await port.readIndex(id);
+ if(saved?.checksum!==checksum||hex(JSON.stringify(saved.shadow))!==checksum)fail('A releitura do índice não confere');
+ if(rotationFingerprint(await port.list())!==base)fail('Outro aparelho alterou o histórico. Nada foi removido.');
+ return {...plan,staged:true,indexId:id};
+}
+module.exports={buildGeneration,checkGeneration,offlineCheckpoint,recoverBase,planForwardRotation,stageForwardRotation};
