@@ -202,6 +202,7 @@ main > nav button:focus-visible, #screen .focusHero button:focus-visible {
 .metric-coverage strong { color: var(--study-blue); }
 .metric-cards strong { color: var(--study-violet); }
 .metric-rhythm strong { color: var(--study-amber); }
+.metric-rhythm .rhythm-record { display: block; margin-top: 3px; color: var(--study-teal); font-weight: 700; }
 @media (max-width: 620px) {
   .dashOverview { grid-template-columns: minmax(0, 1fr); }
   .dashStrip { grid-template-columns: minmax(0, 1fr); padding: 0 14px; }
@@ -4194,12 +4195,12 @@ function dashboardOverview(){
  const score=all.n?Math.round(100*all.ok/all.n)+'%':'—';
  const scoreDetail=all.n?fmt(all.ok)+(all.ok===1?' acerto em ':' acertos em ')+fmt(all.n)+(all.n===1?' questão inédita':' questões inéditas'):'Ainda sem questões inéditas registradas.';
  const accuracy='<section class="dashScore"><h2>Aproveitamento geral · todo o histórico</h2><strong class="dashScoreValue">'+score+'</strong><p>'+esc(scoreDetail)+'</p><small>Questões inéditas do programa</small></section>';
- const metric=(style,label,value,detail,flame='')=>'<div class="'+style+'"><small>'+esc(label)+'</small><strong>'
-  +(flame?'<span aria-hidden="true">'+esc(flame)+'</span> ':'')+esc(value)+'</strong><small>'+esc(detail)+'</small></div>';
+ const metric=(style,label,value,detail,flame='',record=null)=>'<div class="'+style+'"><small>'+esc(label)+'</small><strong>'
+  +(flame?'<span aria-hidden="true">'+esc(flame)+'</span> ':'')+esc(value)+'</strong><small>'+esc(detail)+'</small>'+(record===null?'':'<small class="rhythm-record">Seu recorde: '+esc(studyRhythmLabel(record))+'</small>')+'</div>';
  const strip='<div class="dashStrip">'
   +metric('metric-coverage',onlySubjects?'Matérias iniciadas':'Assuntos iniciados',n?coveragePercent(percent):'—',onlySubjects?seen+' de '+n+' iniciadas · '+closed+' encerradas':seen+' de '+n+' iniciados · '+done+' de '+n+' concluídos')
   +metric('metric-cards','Cartões já revisados',fmt(reviewed),fmt(cards.length)+' no acervo pessoal')
-  +metric('metric-rhythm','Sequência de estudos',studyRhythmLabel(rhythm),studyRhythmMessage(rhythm,record),journeyFlames(rhythm))+'</div>';
+  +metric('metric-rhythm','Sequência de estudos',studyRhythmLabel(rhythm),studyRhythmMessage(rhythm),journeyFlames(rhythm),record)+'</div>';
  const blocks='<div class="dashOverview">'+time+accuracy+strip+'</div>';
  const series=Array.from({length:6},(_,i)=>{const a=dayKey(dayPlus(monday,(i-5)*7)),b=dayKey(dayPlus(monday,(i-4)*7)),v=sums(logs.filter(l=>{const d=dayKey(new Date(l.time));return d>=a&&d<b}));return {label:a.slice(8)+'/'+a.slice(5,7),v:v.n?Math.round(100*v.ok/v.n):null,n:v.n}});
  const px=i=>44+i*66,py=v=>145-v*1.2;
