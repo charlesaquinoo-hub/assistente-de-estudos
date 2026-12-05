@@ -54,3 +54,13 @@ test('roteiro precisa tratar leitores antigos: sem índice, o legado vê uma cab
  const currentParents=current.flatMap(n=>[n.appProperties.p,n.appProperties.q].filter(Boolean));
  assert.deepEqual(current.filter(n=>!currentParents.includes(n.id)).map(n=>n.id),['rev11']);
 });
+test('falha ao preservar a lista de leitores antigos impede qualquer remoção',async()=>{
+ const f=fixtures();let watched=false;
+ f.port.prepareLegacyView=async({extra,eligible})=>{
+  watched=true;assert.deepEqual(extra,['legado']);assert.equal(eligible.length,5);return false;
+ };
+ const result=await rotate({owner,head:'rev11',now,port:f.port});
+ assert.equal(watched,true);
+ assert.equal(result.rotated,0);
+ assert.deepEqual(f.deleted,[]);
+});
