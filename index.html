@@ -4645,7 +4645,7 @@ function flushDriveView(event){if(driveViewPending&&event.target?.tagName==='DIA
 document.addEventListener('close',flushDriveView,true);
 
 function drivePanel(){
- return '<section class="box driveSettings" id="drivePanel"><h2>Seus estudos em outros aparelhos</h2><p>Conecte ao Google Drive para sincronizar seu histórico e seu acervo. Use a mesma conta e configuração nos seus aparelhos.</p><p id="driveStatus" role="status">'+esc(driveMessage||(driveRecoveryBlocked()?'Sincronização pausada para conferir os históricos.':'Desconectado'))+'</p><div class="actions">'+(driveToken?btn('Sincronizar agora','driveSync','',true)+btn('Desconectar','driveOff'):btn('Conectar ao Drive','driveConnect','',true))+'</div><div id="driveRecovery" hidden><p class="sub" id="driveRecoveryHelp"></p><div class="actions">'+btn('Conferir e usar este aparelho','driveRecover','',true)+'</div></div><details class="advancedSettings"><summary>Configuração avançada da conexão</summary><p class="sub">Necessária na primeira conexão deste navegador. Se já usa o aplicativo em outro aparelho, utilize o mesmo ID público da configuração de lá.</p><label>ID público OAuth do Estudos<input id="driveClient" value="'+esc(smallGet('estudos-oauth')||'')+'" placeholder="….apps.googleusercontent.com" autocomplete="off" spellcheck="false"></label></details></section>';
+ return '<section class="box driveSettings" id="drivePanel"><h2>Seus estudos em outros aparelhos</h2><p>Conecte ao Google Drive para sincronizar seu histórico e seu acervo. Use a mesma conta e configuração nos seus aparelhos.</p><p id="driveStatus" role="status">'+esc(driveMessage||(driveRecoveryBlocked()?'Sincronização pausada para conferir os históricos.':'Desconectado'))+'</p><div class="actions">'+(driveToken?btn('Sincronizar agora','driveSync','',true)+btn('Desconectar','driveOff')+btn('Medir histórico no Drive','driveMeasure'):btn('Conectar ao Drive','driveConnect','',true))+'</div><p class="sub" id="driveHistoryMeasure" role="status">'+esc(driveHistoryLabel())+'</p><div id="driveRecovery" hidden><p class="sub" id="driveRecoveryHelp"></p><div class="actions">'+btn('Conferir e usar este aparelho','driveRecover','',true)+'</div></div><details class="advancedSettings"><summary>Configuração avançada da conexão</summary><p class="sub">Necessária na primeira conexão deste navegador. Se já usa o aplicativo em outro aparelho, utilize o mesmo ID público da configuração de lá.</p><label>ID público OAuth do Estudos<input id="driveClient" value="'+esc(smallGet('estudos-oauth')||'')+'" placeholder="….apps.googleusercontent.com" autocomplete="off" spellcheck="false"></label></details></section>';
 }
 function loadDriveSDK(){
  if(window.google?.accounts?.oauth2)return Promise.resolve();
@@ -4678,6 +4678,63 @@ async function driveConnect(){
  error_callback:()=>{if(generation!==driveLoginGeneration||!driveLoginPending)return;driveLoginPending=false;driveStatus('Login interrompido. Toque em Conectar para tentar novamente.')}}).requestAccessToken({prompt:'select_account'});
  }catch(e){if(generation===undefined||generation===driveLoginGeneration){driveLoginPending=false;driveStatus(e.message)}}
 }
+const driveOfflineBaseKey='estudos-drive-base-offline-v1';
+let driveAccountSession=null,driveHistoryMeasure=null,driveMeasuring=false;
+async function driveOfflineAccount(connection){
+ assertDriveConnection(connection);
+ if(driveAccountSession?.token===connection)return driveAccountSession.owner;
+ const about=await(await driveRequest('https://www.googleapis.com/drive/v3/about?fields=user(permissionId)',{cache:'no-store'},connection)).json();
+ assertDriveConnection(connection);
+ const id=about.user?.permissionId;
+ if(typeof id!=='string'||!id)throw Error('Não foi possível conferir qual conta do Drive está conectada.');
+ const owner=await checkpointDigest(new Blob([id]));
+ assertDriveConnection(connection);
+ driveAccountSession={token:connection,owner};
+ return owner;
+}
+function driveHistorySummary(files){
+ const exact=k=>files.every(f=>typeof f[k]==='string'&&/^\d+$/.test(f[k]));
+ const total=k=>files.reduce((n,f)=>n+BigInt(f[k]),0n);
+ return {count:files.length,packed:files.filter(f=>f.appProperties?.packed==='1').length,bytes:exact('size')?total('size'):null,quota:exact('quotaBytesUsed')?total('quotaBytesUsed'):null};
+}
+function driveHistoryLabel(){
+ if(driveMeasuring)return 'Medindo as versões do Assistente no Drive…';
+ if(!driveHistoryMeasure||driveHistoryMeasure.token!==driveToken)return '';
+ if(driveHistoryMeasure.error)return driveHistoryMeasure.error;
+ const {count,packed,bytes,quota}=driveHistoryMeasure;
+ const mib=n=>new Intl.NumberFormat('pt-BR',{maximumFractionDigits:2}).format(Number(n)/1048576)+' MiB';
+ return count+' versões do Assistente · '+packed+' compactadas'+(bytes!==null?' · '+mib(bytes)+' de conteúdo atual':' · tamanho não informado')+(quota!==null?' · '+mib(quota)+' de cota atribuída pelo Drive':'')+'. Medição sem alterar arquivos.';
+}
+async function measureDriveHistory(){
+ if(!driveToken||driveBusy||driveLoginPending||driveMeasuring)return;
+ const token=driveToken;driveMeasuring=true;
+ const update=()=>{const node=document.querySelector('#driveHistoryMeasure');if(node)node.textContent=driveHistoryLabel()};
+ update();
+ try{
+  const list=await driveFiles(token);
+  assertDriveConnection(token);driveHistoryMeasure={token,...driveHistorySummary(list)};
+ }catch(e){if(token===driveToken)driveHistoryMeasure={token,error:'Não foi possível medir. Os arquivos não foram alterados.'};}
+ finally{driveMeasuring=false;update()}
+}
+async function makeOfflineDriveBase(id,owner,snapshot,worker){
+ if(!id||!owner)return null;
+ const data=await worker.run('encode',snapshot);
+ return {id,owner,data,digest:await checkpointDigest(data)};
+}
+async function readOfflineDriveBase(record,baseId,owner,tips,map,worker){
+ if(!record||record.id!==baseId||record.owner!==owner||tips.length!==1||!ancestors(tips[0],map).has(baseId))return null;
+ if(!(record.data instanceof Blob)||record.digest!==await checkpointDigest(record.data))throw Error('A base offline não passou na verificação; seu histórico local não foi enviado.');
+ return validate(await worker.run('decode',record.data));
+}
+async function storeOfflineDriveBase(proof,connection){
+ if(!proof||!studyDB||storageBlocked||connection!==driveToken||proof.id!==driveBase)return;
+ // Separate optional record: quota errors never block regular local study writes.
+ await new Promise((resolve,reject)=>{
+  const tx=studyDB.transaction('records','readwrite'),os=tx.objectStore('records'),r=os.get('history');
+  r.onsuccess=()=>{if(r.result?.base===proof.id&&connection===driveToken&&!storageBlocked)os.put(proof,driveOfflineBaseKey)};
+  tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error||Error('Não foi possível guardar a base offline'));tx.onerror=()=>{};
+ });
+}
 function assertDriveConnection(connection){
  if(!connection||connection!==driveToken)throw Error('A conexão mudou durante a operação. Nenhum dado desta operação será enviado à outra conta; conecte novamente e confira os históricos.');
 }
@@ -4691,7 +4748,7 @@ async function driveRequest(url,opts={},connection=driveToken){
 async function driveFiles(connection=driveToken){
  assertDriveConnection(connection);
  const files=[];let page='';
- do{const params=new URLSearchParams({spaces:'appDataFolder',q:"trashed = false and name = '"+driveName+"'",fields:'nextPageToken,files(id,appProperties,createdTime,size)',pageSize:'1000'});if(page)params.set('pageToken',page);
+ do{const params=new URLSearchParams({spaces:'appDataFolder',q:"trashed = false and name = '"+driveName+"'",fields:'nextPageToken,files(id,appProperties,createdTime,size,quotaBytesUsed)',pageSize:'1000'});if(page)params.set('pageToken',page);
  const data=await(await driveRequest(driveAPI+'?'+params,{},connection)).json();assertDriveConnection(connection);files.push(...data.files);page=data.nextPageToken}while(page);
  return files;
 }
@@ -4955,6 +5012,10 @@ async function driveRecoverLocal(){
   await studyQueue;
   if(storageBlocked)throw Error('Gravação local bloqueada. Exporte a cópia deste aparelho.');
   const files=await driveFiles(connection),before=heads(files);
+  if(typeof driveOfflineAccount==='function'){
+   const proof=await studyCheckpointRead(driveOfflineBaseKey);
+   if(proof?.id===driveBase&&proof.owner!==await driveOfflineAccount(connection))throw Error('Histórico vinculado a outra conta Google. Reconecte à conta original.');
+  }
   if(driveBase&&!files.some(f=>f.id===driveBase))throw Error('O histórico vinculado não está nesta conta. Reconecte à conta Google original.');
   if(files.length&&!before.length)throw Error('Não foi possível identificar a versão atual do Drive. As versões existentes foram mantidas.');
   processor=openDriveWorker();
@@ -5007,8 +5068,23 @@ async function driveSync(){
  if(!window.CompressionStream||!window.Worker)throw Error('Atualize o navegador para sincronizar.');
  const files=await driveFiles(connection),map=new Map(files.map(f=>[f.id,f])),tips=heads(files);
  await studyQueue;assertDriveConnection(connection);if(storageBlocked)throw Error('Gravação local bloqueada');const baseId=driveBase;
- if(baseId&&!map.has(baseId))throw Error('O histórico vinculado não está nesta conta. Reconecte à conta Google original.');
+ let saved=null,owner='',offlineBase=null;
+ if(typeof driveOfflineAccount==='function'){
+  try{saved=await studyCheckpointRead(driveOfflineBaseKey)}catch{}
+  try{owner=await driveOfflineAccount(connection)}catch(e){
+   assertDriveConnection(connection);
+   // Legacy connected histories keep their normal path if identity lookup is unavailable.
+   if(saved?.id===baseId||baseId&&!map.has(baseId))throw e;
+  }
+  assertDriveConnection(connection);
+  if(saved?.id===baseId&&saved.owner!==owner)throw Error('Este histórico está vinculado a outra conta Google. Reconecte à conta original. Nenhum progresso foi enviado.');
+ }
  processor=openDriveWorker();
+ if(baseId&&!map.has(baseId)){
+  offlineBase=typeof readOfflineDriveBase==='function'?await readOfflineDriveBase(saved,baseId,owner,tips,map,processor):null;
+  assertDriveConnection(connection);
+  if(!offlineBase)throw Error('A revisão vinculada não pôde ser confirmada nesta conta. Preserve e exporte o histórico local antes de tentar uma recuperação. Nenhum progresso foi enviado.');
+ }
  let head=tips.shift()||'',cloud=await readRevision(head,processor,connection);
  // Immutable revisions keep simultaneous writes on separate branches.
  for(const tip of tips){
@@ -5017,15 +5093,21 @@ async function driveSync(){
   cloud=validate((await processor.run('merge',base,cloud,revision)).merged);
   const joined=await writeRevision(cloud,[head,tip],processor,false,connection);map.set(joined,{id:joined,appProperties:{p:head,q:tip}});head=joined;
  }
- const base=baseId===head?cloud:await readRevision(baseId,processor,connection);
+ const base=offlineBase||(baseId===head?cloud:await readRevision(baseId,processor,connection));
  const edit=driveEdit;
  driveStatus('Conferindo os históricos…');
  const result=await processor.run('mergeLocal',base,state,cloud);
  assertDriveConnection(connection);
  const merged=validate(result.merged);
- if(!head||!result.sameRemote){
+ const uploadedBase=!head||!result.sameRemote;
+ if(uploadedBase){
   driveStatus('Enviando histórico ao Drive…');
   head=await writeRevision(merged,head?[head]:[],processor,false,connection);
+ }
+ let proof=null;
+ if(typeof makeOfflineDriveBase==='function'&&owner&&(saved?.id!==head||saved.owner!==owner||offlineBase)){
+  try{proof=await makeOfflineDriveBase(head,owner,uploadedBase?merged:cloud,processor)}catch{}
+  assertDriveConnection(connection);
  }
  let current=merged,localChanged=!result.sameLocal,needsUpload=false;
  // Keep edits made while the worker or Drive request was running.
@@ -5047,10 +5129,16 @@ async function driveSync(){
  if(localChanged)state=current;
  if(localChanged||driveBase!==head)await scheduleSave(state,head);
  assertDriveConnection(connection);
+ if(proof&&typeof storeOfflineDriveBase==='function'){try{await storeOfflineDriveBase(proof,connection)}catch{}}
+ assertDriveConnection(connection);
  if(localChanged)refreshDriveView();
  if(needsUpload||committedEdit!==driveEdit){queueDrive();return}
- const checked=heads(await driveFiles(connection));if(checked.length!==1||checked[0]!==head){queueDrive();return}
+ const checkedFiles=await driveFiles(connection),checked=heads(checkedFiles);if(checked.length!==1||checked[0]!==head){queueDrive();return}
  if(committedEdit!==driveEdit){queueDrive();return}
+ if(typeof driveHistorySummary==='function'&&!driveMeasuring){
+  driveHistoryMeasure={token:connection,...driveHistorySummary(checkedFiles)};
+  const node=document.querySelector('#driveHistoryMeasure');if(node)node.textContent=driveHistoryLabel();
+ }
  driveStatus('Sincronizado às '+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}));
  followReady=connection;if(followCan()){followLastSnapshot=followMetrics();void followAuto(followLastSnapshot);}
  // Maintenance never precedes confirmation of a successful synchronization.
@@ -5603,7 +5691,7 @@ document.onclick=e=>{const b=e.target.closest('[data-act]');if(!b)return;const i
  case 'topicSearchClear':{subjectView().query='';const field=$('#topicSearch');if(field)field.value='';applyTopicSearch();field?.focus({preventScroll:true});return}
  case 'practiceTab':practiceTab=id;break;case 'assetEdit':manageAsset(id,false);return;case 'assetDelete':manageAsset(id,true);return;case 'catalogPair':createPair();$('#form [name="mode"]').value=collectionKind;return;case 'period':period=id;break;case 'nav':navigateStudy(id);return;case 'navMore':openStudyMore();return;case 'navMoreClose':closeStudyMore();return;case 'study':study(id);return;case 'add':addTopic();return;case 'newPlan':newPlan();return;case 'chooseDefault':state.onboarded=true;tab='Painel';persist();return;case 'weights':weights();return;case 'priorityEdit':priorityEditor();return;case 'contestExport':exportContest();return;case 'incidenceEdit':incidenceEditor(id);return;
  case 'driveSetup':openDriveSettings();return;
- case 'driveSync':driveSync();return;case 'driveRecover':void driveRecoverLocal();return;case 'driveConnect':driveConnect();return;case 'driveOff':if(!driveBusy&&!followBusy){followReady='';followGranted=false;followView=null;driveToken='';driveCache.clear();clearTimeout(driveClock);driveStatus('Desconectado');render()}return;case 'backup':backup();return;case 'studyCheckpoints':void openStudyCheckpoints();return;case 'restore':$('#file').click();return;
+ case 'driveSync':driveSync();return;case 'driveMeasure':void measureDriveHistory();return;case 'driveRecover':void driveRecoverLocal();return;case 'driveConnect':driveConnect();return;case 'driveOff':if(!driveBusy&&!followBusy){followReady='';followGranted=false;followView=null;driveToken='';driveCache.clear();clearTimeout(driveClock);driveStatus('Desconectado');render()}return;case 'backup':backup();return;case 'studyCheckpoints':void openStudyCheckpoints();return;case 'restore':$('#file').click();return;
  case 'play':playQuiz(id);return;
   case 'missionLobby':missionLobby();return;
   case 'missionStart':missionStart(id);return;
