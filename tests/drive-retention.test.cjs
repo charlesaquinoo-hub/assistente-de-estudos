@@ -1,6 +1,9 @@
 const test=require('node:test'),assert=require('node:assert/strict');
 const {gzipSync}=require('node:zlib');
-const {plan,pack,unpack,maintain}=require('./helpers/drive-retention.cjs');
+const source=require('node:fs').readFileSync(require('node:path').join(__dirname,'..','index.html'),'utf8');
+const block=source.slice(source.indexOf('function createDriveRetention(){'),source.indexOf('const driveRetention=createDriveRetention();'));
+const retention=new Function(block+';return createDriveRetention()')();
+const {plan,pack,unpack,maintain,read}=retention;
 const now=Date.UTC(2026,11,5),date=new Date(now-40*86400000).toISOString();
 const files=Array.from({length:25},(_,i)=>({id:'r'+i,createdTime:date,appProperties:i?{p:'r'+(i-1)}:{}}));
 const ctx={head:'r24',base:'r24',now,optIn:true};
@@ -40,7 +43,6 @@ test('novo ramo entre leitura e substituição interrompe a manutenção',async(
  assert.equal((await maintain(io,ctx)).compacted,0);assert.equal(io.calls.length,0);
 });
 test('aparelhos fora de linha leem a mesma base e mantêm o ID usado na conciliação',async()=>{
- const {read}=require('./helpers/drive-retention.cjs');
  const base={cards:[{id:1,step:0}],notes:[{id:1}]};
  const old={cards:[{id:1,step:4}],notes:[{id:1}]};
  const m=new Map([['r0',base],['r1',await pack('r0',base,old)],['r24',base]]);
@@ -54,7 +56,7 @@ test('revisões grandes e diferentes permanecem intactas quando não há economi
  assert.deepEqual(await maintain(io,ctx),{compacted:0,saved:0});
 });
 test('metadados da revisão compacta duplicados e lista esparsa interrompem leitura',async()=>{
- const {read}=require('./helpers/drive-retention.cjs'),base={cards:[],notes:[]};
+ const base={cards:[],notes:[]};
  const good=await pack('r0',base,base);
  for(const bad of [{...good,fields:[['cards',0],['cards',0]]},{...good,fields:[['cards',2,2,[[1,{}],[1,{}]]]]},{...good,anchor:'r1'}]){
   await assert.rejects(read({readPayload:async id=>id==='r1'?bad:base},'r1'));
