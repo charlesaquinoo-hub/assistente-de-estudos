@@ -195,7 +195,7 @@ function driveHarness(options={}){
   const [before,left,right]=operation==='reconcile'?[localSnapshot,...args]:args,merged=h.ctx.driveMerge(before,left,right);
   return clone({merged,sameLocal:h.ctx.equalStudy(merged,left),sameRemote:h.ctx.equalStudy(merged,right)});
  },close(){}}};
- h.load('parents','heads','ancestors','commonDriveAncestor','assertDriveConnection','driveRequest','driveFiles','cacheDriveRevision','readRevision','writeRevision','driveMerge','driveRecoveryBlocked','drivePauseSync','driveConflictMessage','queueDrive','driveSync','driveConnect');
+ h.load('parents','heads','ancestors','commonDriveAncestor','assertDriveConnection','driveRequest','listPhysicalDriveFiles','driveFiles','cacheDriveRevision','readRevision','writeRevision','driveMerge','driveRecoveryBlocked','drivePauseSync','driveConflictMessage','queueDrive','driveSync','driveConnect');
  return Object.assign(h,{requests,uploads,hooks,callbacks,accounts});
 }
 
