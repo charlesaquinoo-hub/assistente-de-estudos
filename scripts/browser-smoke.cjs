@@ -332,10 +332,47 @@ async function checkReadingStress(page){
  assert.equal(await page.evaluate(()=>state.notes.length),0);
  checks.push('PDF.js stress: 180 páginas, arraste de mouse em duas linhas, coluna, célula, expressão, zoom, navegação e exclusão');
 }
+async function checkCardCsv(page){
+ const snapshot=()=>page.evaluate(()=>structuredClone(state));
+ await saved(page);const before=await snapshot();
+ await navigate(page,'Flashcards',true);
+ const open=async()=>{
+  if(!await page.locator('.deckManage').evaluate(el=>el.open))await page.locator('.deckManage summary').click();
+  await page.getByRole('button',{name:'Importar CSV',exact:true}).click();
+ };
+ const header='Front,Back,Tags\r\n';
+ const data=Array.from({length:10},(_,i)=>'"Frente, '+i+'","Verso com ""aspas"", acentos e\r\nsegunda linha '+i+'",sql').join('\r\n');
+ const setFile=(csv)=>page.locator('#cardCsvFile').setInputFiles({name:'notebooklm.csv',mimeType:'text/csv',buffer:Buffer.from(csv)});
+ const choose=async()=>{await page.locator('#cardCsvSubject').selectOption({label:'Português'});await page.locator('#cardCsvTopic').selectOption('t1')};
+ const save=page.getByRole('button',{name:'Salvar',exact:true});
+ await open();await setFile(header+'pergunta,resposta,tag\r\n"incompleto');
+ await page.getByText(/aspas não fechadas/).waitFor();
+ assert.ok(await save.isDisabled());
+ await setFile('\uFEFF'+header+data+'\r\n"Pergunta fictícia 0",Não substituir,test');
+ await page.getByText('11 lidos. Selecione a matéria e o assunto.',{exact:true}).waitFor();
+ assert.ok(await save.isDisabled());
+ await choose();await page.getByText('10 novos · 1 ignorados (já existentes ou repetidos).',{exact:true}).waitFor();
+ assert.equal(await page.locator('#cardCsvPreview li').count(),10);
+ assert.match(await page.locator('#cardCsvPreview li').first().innerText(),/Verso com "aspas", acentos/);
+ await page.getByRole('button',{name:'Cancelar',exact:true}).click();assert.deepEqual(await snapshot(),before);
+ await open();await choose();await setFile(header+data);
+ await page.getByText('10 novos · 0 ignorados (já existentes ou repetidos).',{exact:true}).waitFor();
+ await save.click();await saved(page);
+ await page.reload();await ready(page);
+ const after=await snapshot(),added=after.cards.splice(before.cards.length);
+ assert.equal(added.length,10);
+ assert.ok(added.every((c,i)=>c.id==='t1'&&c.q==='Frente, '+i&&c.a.endsWith('segunda linha '+i)));
+ assert.deepEqual(after,before);
+ await navigate(page,'Flashcards',true);await open();await choose();await setFile(header+data);
+ await page.getByText('0 novos · 10 ignorados (já existentes ou repetidos).',{exact:true}).waitFor();
+ assert.ok(await save.isDisabled());
+ await page.getByRole('button',{name:'Cancelar',exact:true}).click();
+ checks.push('CSV NotebookLM: 10 cartões, prévia, assunto existente, cancelamento, duplicatas e persistência sem regressões');
+}
 async function run(){
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
  const origin='http://127.0.0.1:'+server.address().port;
- browser=await chromium.launch({headless:true});
+ browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{})});
  const desktop=await startContext(origin,{width:1365,height:900}),{page,context}=desktop;
  assert.equal(await page.locator('h1').innerText(),'Painel de desempenho');
  assert.equal(await page.evaluate(()=>state.cards.length),4415);
@@ -404,6 +441,7 @@ async function run(){
  assert.ok(await mobile.page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2));
  await checkMobileMissions(mobile.page);
  await checkReading(mobile.page,true);
+ await checkCardCsv(mobile.page);
  assert.deepEqual(mobile.errors,[]);await mobile.context.close();
  checks.push('viewport móvel: cinco destinos, menu Mais, busca e ausência de transbordamento horizontal');
  console.log(JSON.stringify({passed:checks.length,checks,records:'sintéticos',externalAccounts:false,browser:browser.version()},null,2));

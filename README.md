@@ -26,6 +26,8 @@ Em telas de até 620 px, a barra inferior mantém **Painel, Hoje, Flashcards, Pr
 
 Em **Flashcards**, a fila de revisão é separada dos totais de Anki guardados neste aparelho: total do objetivo atual, liberados e aguardando liberação. Cartões de outros objetivos são informados separadamente. Os totais aparecem mesmo quando são zero; não representam uma confirmação de sincronização. O estado do Drive acompanha as notificações reais da conexão. **Ver acervo** encontra os cartões do objetivo, inclusive os retidos e os que têm revisão futura, e limpa filtros antigos ao entrar por esse atalho.
 
+Para trazer cartões do NotebookLM, use **Flashcards → Adicionar e organizar cartões → Importar CSV**. Escolha o CSV, a matéria e um assunto já cadastrado no objetivo atual; confira a prévia antes de salvar. O importador lê pergunta e resposta (por exemplo, `Front,Back,Tags`; Tags não são importadas). Ele ignora perguntas já cadastradas no assunto, pares idênticos no objetivo e perguntas repetidas no lote. Não sobrescreve cartões nem cria assuntos. O botão **Importar Anki** continua separado.
+
 Se uma sincronização receber alterações enquanto uma janela estiver aberta, a tela atualiza ao fechar a janela. O formulário em uso é preservado. Essa atualização de interface não altera a conciliação nem a gravação dos dados.
 
 Em **Assuntos**, a busca aceita nomes de matérias e assuntos, sem exigir acentos. Busca, filtro e grupos abertos ficam separados por objetivo durante a navegação. A expansão temporária dos resultados não substitui os grupos que estavam abertos antes da busca. Esses estados de interface não entram no backup.

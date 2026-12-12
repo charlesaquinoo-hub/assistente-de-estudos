@@ -3521,7 +3521,7 @@ function deckView(){
  const personal=deckMode==='personal'||deckMode==='auto'&&!starter;
  const controls='<div class="deckModes" role="group" aria-label="Escolher revisão"><button type="button" data-act="deckPersonal" aria-pressed="'+personal+'">Minha revisão · '+fmt(due.length)+' agora</button><button type="button" data-act="deckStarter" aria-pressed="'+!personal+'">Iniciais · '+fmt(starters.length)+'</button></div>';
  const anki=ankiCounts(state.cards,plan().ids);
- const management='<details class="deckManage"><summary>Adicionar e organizar cartões</summary><div class="actions">'+btn('Criar cartão','card')+' '+btn('Importar Anki','ankiImport')+(!anki.held?' '+btn('Liberar cartões','releaseAnki'):'')+'</div><p class="sub">Os cartões do objetivo ficam em “Ver acervo”, inclusive os que aguardam liberação ou têm revisão agendada.</p></details>';
+ const management='<details class="deckManage"><summary>Adicionar e organizar cartões</summary><div class="actions">'+btn('Criar cartão','card')+' '+btn('Importar Anki','ankiImport')+' '+btn('Importar CSV','cardCsvImport')+(!anki.held?' '+btn('Liberar cartões','releaseAnki'):'')+'</div><p class="sub">Os cartões do objetivo ficam em “Ver acervo”, inclusive os que aguardam liberação ou têm revisão agendada.</p></details>';
  let html='<div class="deckHeading"><h1>Flashcards</h1>'+btn('Ver acervo','myCards')+'</div>'+controls+deckInventorySummary(anki)+(ankiNotice?'<p role="status">'+esc(ankiNotice)+'</p>':'');
  if(!card){
   const hasPersonal=state.cards.some(c=>plan().ids.includes(c.id)&&!c.removed);
@@ -3565,6 +3565,95 @@ function flashEditor(card){
  modal(card?'Editar flashcard':'Criar flashcard',topicField()+field('q','Pergunta',card?.q,true)+field('a','Resposta curta',card?.a,true)+field('why','Explicação',card?.why,false),f=>{
  const data=Object.fromEntries(['q','a','why'].map(k=>[k,String(f.get(k)||'').trim()]));if(!data.q||!data.a)return false;data.id=f.get('topic');if(card){rememberReviewDay(state,card.id,card.lastReview);Object.assign(card,data)}else rememberCard(data,'importante');deckMode='personal';faceUp=false});
  if(card)$('#form [name="topic"]').value=card.id
+}
+
+function readCardCsv(text){
+ const input=text.replace(/^\uFEFF/,'');
+ const header=input.split(/\r\n|\r|\n/,1)[0];
+ const sep=header.includes(',')?',':header.includes(';')?';':',';
+ const rows=[];let row=[],field='',quoted=false,closed=false;
+ const pushField=()=>{row.push(field);field='';closed=false};
+ const pushRow=()=>{pushField();if(row.some(s=>s.trim()))rows.push(row);row=[]};
+ for(let i=0;i<input.length;i++){
+  const ch=input[i];
+  if(quoted){
+   if(ch==='"'){if(input[i+1]==='"'){field+='"';i++}else{quoted=false;closed=true}}
+   else field+=ch;
+  }else if(ch===sep)pushField();
+  else if(ch==='\n'||ch==='\r'){if(ch==='\r'&&input[i+1]==='\n')i++;pushRow()}
+  else if(!closed&&!field&&ch==='"')quoted=true;
+  else if(closed||ch==='"')throw Error('Há aspas fora do padrão no CSV.');
+  else field+=ch;
+ }
+ if(quoted)throw Error('Há um campo com aspas não fechadas.');
+ pushRow();
+ const headings=rows.shift()?.map(s=>s.trim().toLowerCase())||[];
+ const column=names=>headings.flatMap((h,i)=>names.includes(h)?[i]:[]);
+ const front=column(['front','question','pergunta','frente']);
+ const back=column(['back','answer','resposta','verso']);
+ if(front.length!==1||back.length!==1)throw Error('O CSV precisa ter uma coluna de pergunta e outra de resposta (por exemplo, Front e Back).');
+ if(!rows.length||rows.length>500)throw Error('O CSV deve ter entre 1 e 500 cartões.');
+ return rows.map((r,i)=>{
+  const q=r[front[0]]?.trim(),a=r[back[0]]?.trim();
+  if(r.length!==headings.length||!q||!a)throw Error('Confira as colunas e os dois campos do cartão '+(i+1)+'.');
+  return {q,a};
+ });
+}
+function cardCsvSelection(rows,cards,topic,activeIds){
+ const clean=s=>String(s??'').normalize('NFC').replace(/\r\n?/g,'\n').trim();
+ const pair=(q,a)=>JSON.stringify([q,a]),questions=new Set(),pairs=new Set();
+ for(const c of cards){
+  if(!activeIds.has(c.id))continue;
+  if(c.id===topic)questions.add(clean(c.q));
+  if(!c.removed)pairs.add(pair(clean(c.q),clean(c.a)));
+ }
+ return rows.filter(({q,a})=>{
+  const key=clean(q);
+  if(questions.has(key)||pairs.has(pair(key,clean(a))))return false;
+  questions.add(key);return true;
+ });
+}
+function cardCsvImport(){
+ if(!needTopic())return;
+ const existing=studyItems().slice().sort((a,b)=>a.subject.localeCompare(b.subject,'pt')||a.name.localeCompare(b.name,'pt'));
+ const groups=[...new Set(existing.map(t=>t.subject))],origin=plan();
+ if(!groups.length){ankiNotice='Cadastre um assunto no objetivo antes de importar o CSV.';render();return}
+ let rows=[],seq=0;
+ modal('Importar flashcards CSV','<label>Arquivo do NotebookLM (.csv)<input id="cardCsvFile" type="file" accept=".csv,text/csv" required></label><label>Matéria<select id="cardCsvSubject" required><option value="">Selecione a matéria</option>'+groups.map((g,i)=>'<option value="'+i+'">'+esc(g)+'</option>').join('')+'</select></label><label>Assunto<select id="cardCsvTopic" name="topic" required></select></label><p class="sub">A prévia mostra o que será adicionado. Cartões existentes e seus agendamentos não são alterados.</p><p id="cardCsvStatus" role="status"></p><div id="cardCsvPreview"></div>',f=>{
+  const id=String(f.get('topic')||'');
+  if(plan()!==origin||storageBlocked||studyReplacementBusy||!studyItems().some(t=>t.id===id&&t.subject===groups[subject.value]))return false;
+  const selected=choose(id);
+  if(!selected.length){refresh();return false}
+  const now=Date.now();
+  for(const {q,a} of selected)state.cards.push({id,q,a,why:'',source:'NotebookLM · CSV',reason:'importante',due:now,step:0});
+  ankiNotice=selected.length+' '+(selected.length===1?'cartão adicionado':'cartões adicionados')+' ao acervo · '+(rows.length-selected.length)+' ignorados.';
+  deckMode='personal';shownCard=null;faceUp=false;return true;
+ });
+ const file=$('#cardCsvFile'),subject=$('#cardCsvSubject'),topic=$('#cardCsvTopic'),status=$('#cardCsvStatus'),preview=$('#cardCsvPreview'),save=$('#form button.primary');
+ const choose=id=>cardCsvSelection(rows,state.cards,id,new Set(plan().ids));
+ let error='';
+ const refresh=()=>{
+  const selected=topic.value?choose(topic.value):rows;
+  save.disabled=!(topic.value&&selected.length);
+  status.textContent=error||(rows.length?(topic.value?selected.length+' novos · '+(rows.length-selected.length)+' ignorados (já existentes ou repetidos).':rows.length+' lidos. Selecione a matéria e o assunto.'): 'Selecione o arquivo CSV.');
+  preview.innerHTML=selected.length?'<details open><summary>Prévia dos cartões</summary><ol>'+selected.map(c=>'<li style="white-space:pre-wrap;overflow-wrap:anywhere"><strong>'+esc(c.q)+'</strong><br>'+esc(c.a)+'</li>').join('')+'</ol></details>':'';
+ };
+ subject.onchange=()=>{
+  topic.innerHTML='<option value="">Selecione o assunto</option>'+existing.filter(t=>t.subject===groups[subject.value]).map(t=>'<option value="'+esc(t.id)+'">'+esc(t.name)+'</option>').join('');
+  topic.disabled=!subject.value;refresh();
+ };
+ topic.onchange=refresh;subject.onchange();
+ $('dialog').addEventListener('close',()=>{seq++},{once:true});
+ file.onchange=async()=>{
+  const selected=file.files[0],run=++seq;rows=[];error='';refresh();if(!selected)return;
+  status.textContent='Lendo CSV…';
+  try{
+   if(selected.size>1024*1024)throw Error('Use um CSV de até 1 MB.');
+   const loaded=readCardCsv(new TextDecoder('utf-8',{fatal:true}).decode(await selected.arrayBuffer()));
+   if(run!==seq)return;rows=loaded;
+  }catch(err){if(run!==seq)return;error='Não foi possível importar. '+err.message}
+  refresh();
+ };
 }
 
 'use strict';
@@ -6090,7 +6179,7 @@ document.onclick=e=>{const b=e.target.closest('[data-act]');if(!b)return;const i
  case 'quizPick':quizPick(id);return;
  case 'quizNext':quizNext();return;
  case 'cardToQuiz':{const c=id?inventory().find(r=>r.key===id&&r.type==='flash')?.item:shownCard;if(c)createQuestion(c);return}case 'newQuestion':createQuestion();return;case 'newPair':createPair();return;case 'pairs':startPairs(id);return;case 'pairleft':pickPair('left',+id);return;case 'pairright':pickPair('right',+id);return;case 'lobby':missionPauseTimer();mission=null;missionScreen=false;pairing=null;practice=null;break;
- case 'releaseAnki':releaseAnki();return;case 'ankiImport':ankiImport();return;case 'catalogPrev':catalogPage=Math.max(0,catalogPage-1);break;case 'catalogNext':catalogPage++;break;case 'myCards':openCardInventory();break;case 'card':flashEditor(null);return;
+ case 'releaseAnki':releaseAnki();return;case 'ankiImport':ankiImport();return;case 'cardCsvImport':cardCsvImport();return;case 'catalogPrev':catalogPage=Math.max(0,catalogPage-1);break;case 'catalogNext':catalogPage++;break;case 'myCards':openCardInventory();break;case 'card':flashEditor(null);return;
  case 'editFlash':flashEditor(shownCard);return;
  case 'weakQuiz':playQuiz('',false,true);return;
  case 'weakPairs':startPairs(id,true);return;
