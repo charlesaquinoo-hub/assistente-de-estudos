@@ -140,6 +140,8 @@ function groupedEvidence(items,now){
   try{const a=new URL(url);return !a.username&&!a.password&&![...a.searchParams.keys()].some(k=>/token|signature|password|secret|api[_-]?key/i.test(k))}catch{return false}
  }
  function valid(p){
+  if(p.hideCourseSuggestions!==undefined&&typeof p.hideCourseSuggestions!=='boolean')return false;
+  if(p.hiddenLessons!==undefined&&(!obj(p.hiddenLessons)||!Object.entries(p.hiddenLessons).every(([k,v])=>v===true&&(k.startsWith('g:')||k.startsWith('t:')))))return false;
   if(p.materials!==undefined&&(!obj(p.materials)||!Object.entries(p.materials).every(([k,m])=>
    (k.startsWith('g:')||k.startsWith('t:')&&p.ids.includes(k.slice(2)))&&obj(m)&&safe(m.url)&&[m.label,m.ref].every(v=>typeof v==='string'&&v.length<=200))))return false;
   if(p.mentor!==undefined){
@@ -264,7 +266,7 @@ function update26(x,conf=base26){
  verify26(conf);
  const p=x.plans[x.active];
  if(isRfb26(p)||x.plans.some(a=>a.timer))throw Error('Confira o objetivo e finalize a sessão em andamento.');
- if(!(p.officialATRFB||isRevenueAnalyst(p)||/analista/i.test(p.name)&&/rfb|receita/i.test(p.name)))throw Error('Selecione o objetivo de Analista da Receita.');
+ if(!isRevenueAnalyst(p))throw Error('Selecione o objetivo de Analista da Receita.');
  const draft=contestPresetDraft(conf,'RFB.json');draft.role=p.name;
  const imported=makePlan(draft,false);applyPreset(imported,draft.preset);
  const next=updateContestPlan(p,imported.plan,topics(),false);
@@ -427,11 +429,34 @@ function automaticLesson(t,slot){
  return '<p>Estratégia · '+courseAnchor(i,cap)+(i===29?'<br>Revisão · '+courseAnchor(13):'')+(i===28?'<br>Confira mudanças do edital antes de estudar.':'')+'</p>';
 }
 
- function link(t,slot){
-  if(slot?.discursive&&isRfb26(plan()))return automaticLesson(t,slot);
-
-  const [topic,group]=keys(t).map(k=>plan().materials?.[k]),m=topic||group;
-  return m&&safe(m.url)?'<div class="actions"><a rel="noopener noreferrer" target="_blank" href="'+esc(m.url)+'">Abrir material ↗ '+(topic?'do assunto · ':'da disciplina · ')+esc([m.label,m.ref].filter(Boolean).join(' · '))+'</a>'+btn('Editar material','mentorLink',t.id)+'</div>':automaticLesson(t,slot);
+ function materialAnchor(m,label){
+  return '<a target="_blank" rel="noopener noreferrer" href="'+esc(m.url)+'">'+esc(label)+' ↗</a>';
+ }
+ function materialFor(t,p=plan()){
+  return keys(t).map(k=>p.materials?.[k]).find(m=>m&&safe(m.url));
+ }
+ function setMaterial(p,k,m){
+  if(m){
+   if(!safe(m.url))throw Error('Link inválido.');
+   (p.materials??={})[k]=m;
+   if(p.hiddenLessons)delete p.hiddenLessons[k];
+  }else{
+   if(p.materials)delete p.materials[k];
+   if(isNit(p)||isRfb26(p))(p.hiddenLessons??={})[k]=true;
+  }
+ }
+ function link(t,slot,offer=false){
+  const p=plan(),m=materialFor(t,p);
+  if(m){
+   const label=[m.label||new URL(m.url).hostname,m.ref].filter(Boolean).join(' · ');
+   return '<div class="actions">'+materialAnchor(m,'Abrir material · '+label)+btn('Editar material','mentorLink',t.id)+'</div>';
+  }
+  const suggested=p.hideCourseSuggestions||keys(t).some(k=>p.hiddenLessons?.[k])?'':automaticLesson(t,slot);
+  return suggested?suggested+btn('Editar material','mentorLink',t.id):offer?btn('Adicionar link da aula','mentorLink',t.id):'';
+ }
+ function rowMaterial(t){
+  const m=materialFor(t);
+  return (m?materialAnchor(m,'Abrir aula')+' ':'')+btn(m?'Editar material':'Material','mentorLink',t.id);
  }
  const entry=()=>'<section class="box between"><div><h2>Mentor · '+phaseLabel(cycle(plan()))+'</h2><small>Desempenho, agenda e descanso</small></div>'+btn('Ver análise','mentorOpen')+'</section>';
  function popup(title,html){
@@ -452,14 +477,23 @@ function automaticLesson(t,slot){
  }
  function edit(id){
   const t=topics().find(x=>x.id===id);if(!t)return;
-  const save=guard(),k=keys(t),p=plan(),d=popup('Material de estudo','<p>'+esc(t.name)+'</p><form><label>Usar em<select name="scope"><option value="0">Neste assunto</option><option value="1">Na disciplina · '+esc(t.subject)+'</option></select></label><small>O link do assunto tem preferência. A troca mantém seus estudos.</small><label>Material<input name="label" maxlength="200" placeholder="Nome do curso"></label><label>Link<input name="url" required type="url" maxlength="2048" placeholder="https://"></label><label>Referência<input name="ref" maxlength="200" placeholder="Capítulo ou aula"></label><div class="actions"><button class="primary">Salvar</button><button type="button" id="unlink">Remover vínculo</button></div></form>');
-  const form=d.querySelector('form'),f=form.elements,remove=d.querySelector('#unlink');
-  const load=()=>{const m=p.materials?.[k[f.scope.value]];for(const field of ['label','url','ref'])f[field].value=m?.[field]||'';remove.hidden=!m};
+  const save=guard(),k=keys(t),p=plan(),suggested=automaticLesson(t);
+  const d=popup('Material de estudo','<p>'+esc(t.name)+'</p><form><label>Usar em<select name="scope"><option value="0">Neste assunto</option><option value="1">Na disciplina · '+esc(t.subject)+'</option></select></label><small>O link do assunto tem preferência sobre o da disciplina. Vale apenas neste objetivo.</small><label>Link da aula ou do curso<input name="url" required type="url" maxlength="2048" placeholder="https://"></label><small>Copie o endereço da aula no seu cursinho. Se o login levar à página inicial, entre na conta e abra o link novamente.</small><label>Nome do material (opcional)<input name="label" maxlength="200" placeholder="Nome do curso"></label><label>Referência (opcional)<input name="ref" maxlength="200" placeholder="Capítulo ou aula"></label><div class="actions"><button class="primary">Salvar</button><button type="button" id="unlink">Remover vínculo</button><button type="button" id="restoreLesson">Restaurar sugestão</button></div></form>');
+  const form=d.querySelector('form'),f=form.elements,remove=d.querySelector('#unlink'),restore=d.querySelector('#restoreLesson');
+  const key=()=>k[f.scope.value];
+  const load=()=>{
+   const m=p.materials?.[key()],hidden=p.hiddenLessons?.[key()];
+   for(const field of ['label','url','ref'])f[field].value=m?.[field]||'';
+   const hasSuggestion=suggested&&!p.hideCourseSuggestions&&!hidden;
+   remove.hidden=!m&&!hasSuggestion;remove.textContent=m?'Remover vínculo':'Ocultar sugestão do Estratégia';
+   restore.hidden=!hidden||p.hideCourseSuggestions||!suggested;
+  };
   f.scope.value=!p.materials?.[k[0]]&&p.materials?.[k[1]]?'1':'0';f.scope.onchange=load;load();
-  remove.onclick=()=>save(d,target=>{delete target.materials[k[f.scope.value]]});
+  remove.onclick=()=>save(d,target=>setMaterial(target,key(),null));
+  restore.onclick=()=>save(d,target=>{delete target.hiddenLessons[key()]});
   form.onsubmit=e=>{e.preventDefault();const m={url:f.url.value.trim(),label:f.label.value.trim(),ref:f.ref.value.trim()};
    if(!safe(m.url)){d.querySelector('[role=alert]').textContent='Use um link HTTP ou HTTPS sem senha ou chave de acesso.';return}
-   save(d,target=>{(target.materials??={})[k[f.scope.value]]=m})
+   save(d,target=>setMaterial(target,key(),m))
   }
  }
  function open(){
@@ -474,18 +508,18 @@ function automaticLesson(t,slot){
   const trend=previous?'Variação de '+fmt(mocks[0].result.scorePct-previous.result.scorePct)+' pontos percentuais desde '+br(previous.date)+' com as mesmas matérias, quantidades e regras. A dificuldade pode variar.':mocks.length?'Sem prova anterior do mesmo formato.':'';
   const history=mocks.slice(0,5).map(m=>{
    const r=m.result,check=mockReadiness(m);
-   const minimum=check&&/analista/i.test(p.name)?'<p>Analista · Edital RFB 1/2026. Básicas '+check.basic+'/60 (mínimo 30), específicas '+check.specific+'/80 (mínimo 40). '+(check.zeros.length?'Zero em '+esc(check.zeros.join(', '))+'. ':'')+(check.passes?'Mínimos objetivos atendidos.':'Abaixo de algum mínimo objetivo.')+' Discursiva separada.</p>':'';
+   const minimum=check&&isRfb26(p)?'<p>Analista · Edital RFB 1/2026. Básicas '+check.basic+'/60 (mínimo 30), específicas '+check.specific+'/80 (mínimo 40). '+(check.zeros.length?'Zero em '+esc(check.zeros.join(', '))+'. ':'')+(check.passes?'Mínimos objetivos atendidos.':'Abaixo de algum mínimo objetivo.')+' Discursiva separada.</p>':'';
    return '<details><summary>'+br(m.date)+' · '+esc(m.name)+' · '+r.correct+'/'+r.total+'</summary>'+minimum+fmt(r.points)+' de '+fmt(r.max)+' pontos'+(m.penalty?' · '+r.wrong+' erros · '+r.blank+' em branco':'')+r.rows.map(l=>'<p>'+esc(l.subject)+' · '+l.correct+'/'+l.total+' · '+fmt(l.points)+' pts</p>').join('')+'</details>';
   }).join('');
   const done=items.filter(t=>p.stages?.[t.id]===2);
   const d=popup('Mentor · '+phaseLabel(phase),`
    ${cyclePanel(phase)}
-   ${isRfb26(p)?(live?postInfo(p,now):''):today<'2027-03-21'&&(p.officialATRFB||isRevenueAnalyst(p)||/analista/i.test(p.name)&&/rfb|receita/i.test(p.name))?'<section><p class="tag">EDITAL RFB 1/2026 · ANALISTA</p><h3>Prova prevista para 21/03/2027</h3><button type="button" id="post26" class="primary">Revisar e ativar pós-edital</button><p>Confira os vínculos antes de atualizar os pesos e a agenda neste objetivo. Os números abaixo ainda usam o objetivo anterior.</p></section>':''}
+   ${isRfb26(p)?(live?postInfo(p,now):''):today<'2027-03-21'&&isRevenueAnalyst(p)?'<section><p class="tag">EDITAL RFB 1/2026 · ANALISTA</p><h3>Prova prevista para 21/03/2027</h3><button type="button" id="post26" class="primary">Revisar e ativar pós-edital</button><p>Confira os vínculos antes de atualizar os pesos e a agenda neste objetivo. Os números abaixo ainda usam o objetivo anterior.</p></section>':''}
    <p>${esc(p.name)} · ${br(c.start)} até ${br(today)}</p>
    <div class="mg"><div>Tempo cronometrado<b>${time(c.minutes)}</b>Disponibilidade semanal atual de ${time(c.weeklyGoal)}</div><div>Questões inéditas<b>${q(c)}</b>${c.days.filter(v=>v.min>0).length} dias com tempo registrado</div><div>Assuntos concluídos<b>${c.complete} de ${c.total}</b>${data.due} cartões na fila do objetivo</div></div>
    <p>Semana anterior até o mesmo horário · ${time(last.minutes)} · ${q(last)}</p>
    ${data.weaknesses.length?'<details><summary>Assuntos com erros · amostra de 20 ou mais inéditas</summary>'+data.weaknesses.map(r=>'<p>'+esc(r.name)+' · '+r.ok+'/'+r.n+' acertos</p>').join('')+'</details>':'<small>Sem assunto com erros e pelo menos 20 inéditas nesta semana. O corte de 20 é uma regra de triagem.</small>'}
-   ${isRfb26(p)?coursePanel():isNit(p)?nitPanel():''}${priorPanel(items,now)}${report(items,now)}
+   ${isRfb26(p)||isNit(p)?'<section>'+(p.hideCourseSuggestions?'':isRfb26(p)?coursePanel():nitPanel())+'<button type="button" id="toggleCourses">'+(p.hideCourseSuggestions?'Mostrar sugestões de cursos':'Ocultar sugestões do Estratégia neste objetivo')+'</button></section>':''}${priorPanel(items,now)}${report(items,now)}
    <section><h3>Próximos passos</h3><ol>${(off?['Retome a partir de '+br(phase.resume)+', no próximo horário disponível.']:data.acts).map(a=>'<li>'+esc(a)+'</li>').join('')}</ol><small>Escolha o que couber nos blocos disponíveis. Sugestões calculadas localmente. Contagens de sessões e acertos não comprovam retenção.</small></section>
    <details><summary>Organizar a semana</summary><p>Desconte trabalho, deslocamentos, refeições, sono e compromissos antes de informar os minutos disponíveis. Reserve tempo para corrigir erros. O objetivo ativo concentra a agenda.</p><p>Nas quatro semanas finais, se houver pelo menos 60 minutos livres, o plano pode reservar um bloco misto de até 90 minutos. Use questões de assuntos diferentes da mesma disciplina. O tempo faz parte da agenda.</p></details>
    <section><h3>Simulados externos</h3><p>${trend}</p>${history||'Sem simulados até hoje.'}<small>Até cinco provas recentes. Pontuação de cada prova separada das questões inéditas.</small></section>
@@ -495,7 +529,6 @@ function automaticLesson(t,slot){
    ${field('unit',isRfb26(p)?'Minutos por entrada':'Minutos restantes por assunto','number',pref.unit||data.unit||'','min="1" max="6000"')}
    ${field('reserve','Reserva para revisão e prática (%)','number',pref.reserve??(data.unit?0:20),'required min="0" max="90"')}
    </div><small>Estimativa uniforme para os assuntos pendentes. A reserva reduz as horas da projeção para acomodar prática, discursiva e revisão. Não cria blocos extras. Se já incluiu prática na média, ajuste para evitar dupla contagem. A projeção começa ${off?'na retomada':'amanhã'}.</small>
-   ${!isRfb26(p)&&today<'2027-03-21'&&/analista/i.test(p.name)?'<button type="button" id="scenarioDate">Testar 21/03/2027</button><small>Data provável do edital nº 1/2026. Só simula o prazo. Disciplinas e pesos continuam os do objetivo ativo.</small>':''}
    <details><summary>Separar teoria, questões e revisão</summary><p>Preencha as três médias em minutos por assunto. Elas substituem a média única e já incluem a revisão dos cartões. Use zero quando não se aplicar.</p><div class="mg">${['Teoria','Questões','Revisão'].map((label,i)=>field('part'+i,label,'number',pref.parts?.[i]??'','min="0" max="2000"')).join('')}</div></details>
    <details><summary>Disponibilidade por dia</summary><div class="mg">${dayNames.map((n,i)=>field('day'+i,n,'number',cfg.minutes[i],'required min="0" max="720"')).join('')}</div></details>
    ${done.length?'<details><summary>Reestudar um assunto concluído</summary><label>Bloco extra de até 30 min, sem apagar o progresso<select name="again"><option value="">Nenhum</option>'+done.map(t=>'<option value="'+esc(t.id)+'">'+esc(t.subject+' · '+t.name)+'</option>').join('')+'</select></label></details>':''}
@@ -585,10 +618,10 @@ function automaticLesson(t,slot){
     if(await save(d,target=>{target.restDays=days}))open()
    }
   }
+  const toggle=d.querySelector('#toggleCourses');
+  if(toggle)toggle.onclick=async()=>{if(await save(d,target=>{target.hideCourseSuggestions=!p.hideCourseSuggestions}))open()};
   const post=d.querySelector('#post26');
   if(post)post.onclick=()=>postSetup(d,save,p);
-  const scenario=d.querySelector('#scenarioDate');
-  if(scenario)scenario.onclick=()=>{form.elements.deadline.value='2027-03-21';form.requestSubmit()};
   form.onsubmit=e=>{e.preventDefault();simulate();(msg.textContent?msg:out).scrollIntoView({block:'start'})};simulate();
   const totals={minutos:c.minutes,meta:c.weeklyGoal,inéditas:c.questions,acertos:c.correct,pendentes:data.pending,cartões:data.due,simulados:mocks.length};
   const payload=d.querySelector('#mPayload'),answer=d.querySelector('#mAnswer');
@@ -599,6 +632,6 @@ function automaticLesson(t,slot){
    catch{answer.textContent='Use Copiar no texto selecionado.'}
   }
  }
- return {isRfb26,mockReadiness,nitConfig:()=>structuredClone(nitPreset),isNit,nitPanel,correlate,coursePanel,lesson26,courseUrl,courseAnchor,linkSummary,groupedEvidence,priorPanel,extract26,verify26,guideToday,sessionData,sessionFields,reviewList,cycle,phaseLabel,phaseText,records,update26,group26,evidence26,related26,entry,open,edit,link,valid,safe,projection,facts,overdue}
+ return {rowMaterial,setMaterial,revenueConfig:()=>structuredClone(base26),isRfb26,mockReadiness,nitConfig:()=>structuredClone(nitPreset),isNit,nitPanel,correlate,coursePanel,lesson26,courseUrl,courseAnchor,linkSummary,groupedEvidence,priorPanel,extract26,verify26,guideToday,sessionData,sessionFields,reviewList,cycle,phaseLabel,phaseText,records,update26,group26,evidence26,related26,entry,open,edit,link,valid,safe,projection,facts,overdue}
 })();
 if(typeof module!=='undefined')module.exports=Mentor;

@@ -369,10 +369,55 @@ async function checkCardCsv(page){
  await page.getByRole('button',{name:'Cancelar',exact:true}).click();
  checks.push('CSV NotebookLM: 10 cartões, prévia, assunto existente, cancelamento, duplicatas e persistência sem regressões');
 }
+async function checkIndependentGoal(origin){
+ const context=await browser.newContext({viewport:{width:1365,height:900}});
+ await context.route('**/*',r=>new URL(r.request().url()).origin===origin?r.continue():r.abort());
+ const page=await context.newPage(),errors=[];
+ page.on('dialog',d=>d.accept());page.on('pageerror',e=>errors.push(e.message));
+ await page.goto(origin);await ready(page);
+ const neutral=async()=>assert.doesNotMatch(await page.locator('body').innerText(),/Receita Federal|Auditor-Fiscal|Niterói|RFB|FGV/);
+ await neutral();
+ await page.locator('[data-act="examples"]').click();
+ await page.locator('[data-hide="rfb"]').click();
+ await page.locator('[data-hide="iss"]').click();
+ await page.locator('[data-close]').click();
+ await page.reload();await ready(page);
+ assert.equal(await page.evaluate(()=>exampleChoices().length),0);
+ await navigate(page,'Edital e IA');await neutral();
+ const preset={format:'assistente-concurso-v1',name:'Professor de Geografia',groups:[{name:'Geografia',body:'Cartografia\nClimatologia',weight:30}]};
+ await page.locator('#examPreset').setInputFiles({name:'geo.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(preset))});
+ await page.locator('[data-exam="apply"]').click();
+ await page.waitForFunction(()=>plan().name==='Professor de Geografia'&&!studyReplacementBusy);
+ await navigate(page,'Assuntos');await neutral();
+ assert.equal(await page.locator('[data-historical-reference]').count(),0);
+ await page.locator('#topicSearch').fill('Geografia');
+ const row=page.locator('.topicProgress').first();
+ await row.locator('[data-act="mentorLink"]').click();
+ const url='https://aluno.grancursosonline.com.br/curso/123?aula=5#video';
+ await page.locator('.mentorSheet input[name="url"]').fill(url);
+ await page.locator('.mentorSheet form .primary').click();
+ await page.locator('.mentorSheet').waitFor({state:'detached'});
+ assert.equal(await row.locator('a[target="_blank"]').first().getAttribute('href'),url);
+ await row.locator('[data-act="mentorLink"]').click();
+ await page.locator('#unlink').click();
+ await page.locator('.mentorSheet').waitFor({state:'detached'});
+ assert.equal(await row.locator('a[href*="grancursos"]').count(),0);
+ await navigate(page,'Painel');await page.locator('[data-act="mentorOpen"]').click();
+ await page.locator('.mentorSheet').waitFor();await neutral();await page.keyboard.press('Escape');
+ await navigate(page,'Objetivos');await page.locator('[data-act="archivePlan"]').click();
+ await page.waitForFunction(()=>pristineDefault()&&!studyReplacementBusy);
+ await page.locator('#screen details').filter({hasText:'Objetivos arquivados'}).locator('summary').click();
+ await page.locator('[data-act="restorePlan"]').click();
+ await page.waitForFunction(()=>plan().name==='Professor de Geografia'&&!studyReplacementBusy);
+ assert.equal(await page.evaluate(()=>studyItems().length),2);
+ assert.deepEqual(errors,[]);await context.close();
+ checks.push('início neutro, remoção de exemplos, edital de Geografia e restauração do objetivo');
+}
 async function run(){
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
  const origin='http://127.0.0.1:'+server.address().port;
  browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{})});
+ await checkIndependentGoal(origin);
  const desktop=await startContext(origin,{width:1365,height:900}),{page,context}=desktop;
  assert.equal(await page.locator('h1').innerText(),'Painel de desempenho');
  assert.equal(await page.evaluate(()=>state.cards.length),4415);

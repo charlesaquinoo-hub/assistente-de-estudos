@@ -5,12 +5,13 @@ function app(file='index.html'){
  const source=html.split('<script>').pop().split('</script>')[0];
  new vm.Script(source);
  const el=new Proxy(function(){return el},{get:(obj,k)=>k===Symbol.iterator?function*(){}:obj[k]??el});
- el.querySelector=k=>["#mAI","#scenarioDate","#post26","#restDays","#resumeHint","#saveRest"].includes(k)?{}:el;
+ el.querySelector=k=>["#mAI","#toggleCourses","#post26","#restDays","#resumeHint","#saveRest"].includes(k)?{}:el;
  const ctx=vm.createContext({console,TextEncoder,TextDecoder,URL,structuredClone,crypto:globalThis.crypto,document:el,location:{protocol:'file:'},Simulados:require('../simulados.js'),navigator:{},clearTimeout(){},clearInterval(){},requestAnimationFrame(){},setTimeout(){},setInterval(){},addEventListener(){},matchMedia:el,localStorage:{getItem(){return null}},FormData:class{*[Symbol.iterator](){yield* Object.entries({unit:'30',reserve:'20',deadline:'',start:'',end:'',part0:'',part1:'',part2:''});for(let i=0;i<7;i++)yield ['day'+i,'60']}}});
  const run=s=>vm.runInContext(s,ctx);
  run('var window=globalThis,self=globalThis;');
  run(fs.readFileSync(path.resolve(__dirname,'../mentor.js'),'utf8'));
  run(source.split('\ninitStorage();')[0]);
+ if(file==='index.html')run('state=legacyInitial()');
  return run;
 }
 test('projeção até a véspera com pausa',()=>{
@@ -179,3 +180,44 @@ test('bloco dividido não multiplica nem transfere nota para cada subtópico',()
  assert.ok(r("var blocks=Mentor.groupedEvidence(rows,Date.now());blocks.length===1&&blocks[0].block.length===3&&blocks[0].n===10&&blocks[0].ok===7"));
  assert.ok(r("[...Mentor.records(rows,Date.now()).values()].every(a=>a.n===0&&a.prior)"));
 });
+
+test('início neutro e exemplos opcionais independentes do plano',()=>{
+ const r=app();
+ r("state=initial();var localStorage={getItem(k){return this[k]},setItem(k,v){this[k]=v}}");
+ assert.ok(r("pristineDefault()&&state.topics.length===0"));
+ assert.doesNotMatch(r('welcomeScreen()+editalScreen()'),/Receita|Niterói|Auditor-Fiscal/i);
+ assert.equal(r("exampleChoices().map(([id,n,get])=>contestPresetDraft(get(),n).groups.length).join(',')"),'11,9');
+ r("smallSet('estudos-exemplo-rfb','removed')");
+ assert.equal(r("exampleChoices().map(x=>x[0]).join(',')"),'iss');
+ assert.ok(r("pristineDefault()&&equalStudy(state,initial())"));
+})
+test('Professor de Geografia e Analista Ambiental usam exclusivamente os próprios assuntos e prazos',async()=>{
+ for(const name of ['Professor de Geografia','Analista Ambiental']){
+  const r=app();
+  r("state=initial();render=queueDrive=()=>{};scheduleSave=createStudyCheckpoint=async()=>{}");
+  await r(`applyContestDraft(contestPresetDraft({format:'assistente-concurso-v1',name:'${name}',examDay:'2030-06-09',groups:[{name:'Geografia',body:'Cartografia\\nClimatologia',weight:40,questions:20}]},'geo.json'),'apply')`);
+  assert.equal(r("plan().name"),name);
+  assert.ok(r("state.plans.length===1&&state.topics.length===2&&studyItems().every(t=>t.group==='Geografia')&&priorityConfig().deadline==='2030-06-09'"));
+  assert.ok(r("!quizPool().length&&!inventory().length&&!Mentor.isNit(plan())&&!Mentor.isRfb26(plan())"));
+  assert.doesNotMatch(r("Mentor.open();document.innerHTML+viewPriorityRanking()+objectiveControls()"),/Receita|Niterói|Auditor-Fiscal|FGV|21\/03\/2027|RFB/i);
+ }
+})
+test('arquivar o último objetivo, cadastrar outro e restaurar mantém as sessões e os cartões',()=>{
+ const r=app();
+ r("state.onboarded=true;var id=plan().ids[0];state.cards=[{id,q:'a',a:'b',due:1,step:1}];plan().focusHistory=[{id,ms:500,ended:1000}];var old=structuredClone(state);state=archiveSnapshot(state,0,true)");
+ assert.ok(r("pristineDefault()&&equalStudy(archiveSnapshot(state,1,false),old)"));
+ r("startContest({name:'Geografia',own:true,ids:['geo'],ref:'Pré-edital',weights:{Geografia:1}},[{id:'geo',name:'Clima',subject:'Geografia',group:'Geografia',source:'Manual',inc:null}],true)");
+ assert.doesNotMatch(r("objectiveControls()"),/Receita/);
+ assert.ok(r("state=validate(archiveSnapshot(state,1,false));equalStudy(plan(),old.plans[0])&&equalStudy(state.cards,old.cards)&&state.plans.length===2"));
+})
+test('link manual do Gran prevalece na discursiva e pode ser removido sem reativar a sugestão',()=>{
+ const r=app();r("Mentor.update26(state);var t=studyItems()[0],lessonKey='t:'+t.id,gran={url:'https://aluno.grancursosonline.com.br/curso/123?aula=5#video',label:'Minha aula',ref:''};Mentor.setMaterial(plan(),lessonKey,gran);state=validate(structuredClone(state))");
+ for(const code of ['Mentor.link(t,{discursive:true})','Mentor.rowMaterial(t)']){
+  const html=r(code);assert.match(html,/aluno\.grancursosonline\.com\.br\/curso\/123\?aula=5#video/);assert.doesNotMatch(html,/estrategia/);assert.match(html,/target="_blank"/);
+ }
+ r("Mentor.setMaterial(plan(),lessonKey,null);state=validate(structuredClone(state))");
+ assert.doesNotMatch(r('Mentor.link(t,null,true)'),/estrategia|grancursos/);
+ assert.match(r('Mentor.link(studyItems()[1])'),/estrategia/);
+ assert.ok(r("plan().hideCourseSuggestions=true;studyItems().every(t=>!Mentor.link(t))"));
+ assert.throws(()=>r("Mentor.setMaterial(plan(),lessonKey,{...gran,url:'javascript:alert(1)'})"));
+})
