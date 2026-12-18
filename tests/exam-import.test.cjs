@@ -14,7 +14,7 @@ function harness(options={}){
  const listeners={},message={textContent:''},calls={render:0,persist:0,fetch:[]};
  const draft={pages:[],role:'Auditor-Fiscal',roles:[],groups:[],warning:'',busy:false,controller:null,aiCache:null};
  const ctx=vm.createContext({...helpers,console,JSON,Map,Set,Promise,AbortController,DOMException,Uint8Array,Blob,URL,setTimeout,clearTimeout,
-  normal:helpers.examTextKey,editalDraft:draft,examPriorityRules:'Use somente o edital.',geminiKey:'TEST_SECRET_KEY',modelName:'gemini-test',
+  aiStatus:'',normal:helpers.examTextKey,editalDraft:draft,examPriorityRules:'Use somente o edital.',geminiKey:'TEST_SECRET_KEY',modelName:'gemini-test',
   state:{plans:[{name:'Analista',ids:['old']}],cards:[{id:'card-old'}],logs:[{id:'old',n:1}]},
   document:{querySelector:s=>s==='#examMessage'?message:null,querySelectorAll:()=>[],addEventListener:(type,handler)=>{(listeners[type]??=[]).push(handler)}},
   $:()=>message,render:()=>{calls.render++},persist:()=>{calls.persist++},
@@ -23,7 +23,7 @@ function harness(options={}){
  const run=code=>vm.runInContext(code,ctx,{timeout:3000});
  const load=(...names)=>{for(const name of names)run(fn(name))};
  load('locationLabel','rawText','sameExamRole','citedLine','citedNumber','roleObjectiveReference','validatedExamRules','validateAI',
-  'examProgress','examResponseJSON','examPartValid','gemini','askExamAI','aiRead','examClues','prepareExamPages','extractPages');
+  'examProgress','examResponseJSON','examPartValid','tutorGeminiFetch','gemini','askExamAI','aiRead','examClues','prepareExamPages','extractPages');
  return {ctx,draft,calls,message,run,load,listeners,
   handlers(){const start=source.indexOf("document.addEventListener('change',async e=>{if(!['examFile'");const stop=source.indexOf('// BEGIN TUTOR DEMANDA',start);assert.ok(start>=0&&stop>start);run(source.slice(start,stop))},
   async click(action){for(const handler of listeners.click||[])await handler({target:{closest:()=>({dataset:{exam:action}})}})},
@@ -102,10 +102,10 @@ test('IA: limite de saída divide somente a parte incompleta e termina com resul
  h.draft.pages=[page(('texto ').repeat(1700))];h.draft.role='';await h.run('askExamAI("Liste os cargos")');assert.ok(calls>=3);assert.equal(h.calls.persist,0);
 });
 test('IA: a cota interrompe sem aplicar resultado parcial e a segunda tentativa reaproveita partes concluídas',async()=>{
- let calls=0,fail=true;const h=harness({fetch:async(url,opts)=>{calls++;if(calls===2&&fail)return {ok:false,status:429};return {ok:true,json:async()=>response(completeFor(opts.body,{cargos:[]}))}}});
+ let calls=0,fail=true;const h=harness({fetch:async(url,opts)=>{calls++;if(calls>=2&&fail)return {ok:false,status:429};return {ok:true,json:async()=>response(completeFor(opts.body,{cargos:[]}))}}});
  h.draft.pages=[page(('texto ').repeat(6000))];h.draft.role='';h.draft.groups=[{name:'Anterior',body:'conferido'}];
  await assert.rejects(h.run('askExamAI("Liste os cargos")'),/Cota/);assert.equal(h.draft.groups[0].name,'Anterior');
- const total=helpers.examChunks(h.draft.pages).length;fail=false;await h.run('askExamAI("Liste os cargos")');assert.equal(calls,total+1);assert.equal(h.calls.persist,0);
+ const total=helpers.examChunks(h.draft.pages).length;fail=false;await h.run('askExamAI("Liste os cargos")');assert.equal(calls,total+2);assert.equal(h.calls.persist,0);
 });
 test('IA: uma citação inventada, de outro cargo ou sem cobertura das páginas impede a aplicação',()=>{
  const h=harness();h.ctx.pages=[page('Auditor-Fiscal\nPortuguês\n1. Textos.')];h.ctx.chunk=[{...h.ctx.pages[0],sourceIndex:1}];
@@ -196,4 +196,12 @@ test('medidas exigem página inteira, unidade explícita e limite percentual; ac
  assert.equal(helpers.examMeasureValue(record(1.5,'Cada questão vale 1,5 pontos.'),pages,{...options,unit:'perQuestion'}),1.5);
  assert.equal(helpers.examMeasureValue(record(50,'Mínimo de 50%.','1'),pages,{...options,unit:'percent'}),null);
  assert.equal(helpers.examMeasureValue(record(999,'999%'),[page('Auditor-Fiscal\n999%')],{...options,unit:'percent'}),null);
+});
+test('IA: 503 tenta só a reserva, com o mesmo conteúdo e sem persistir dados',async()=>{
+ const h=harness({fetch:async(url,opts)=>url.includes('gemini-test')?{ok:false,status:503}:{ok:true,json:async()=>({reply:'ok'})}});
+ const res=await h.run("gemini(':generateContent',{contents:[]})");
+ assert.equal(res.usedModel,'gemini-3.1-flash-lite');
+ assert.equal(h.calls.fetch.length,2);
+ assert.equal(h.calls.fetch[0][1].body,h.calls.fetch[1][1].body);
+ assert.equal(h.calls.persist,0);
 });
