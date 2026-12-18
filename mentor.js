@@ -471,7 +471,7 @@ function automaticLesson(t,slot){
    try{
     check();const next=structuredClone(state);modify(next.plans[next.active],next);validate(next);
     if(next.plans[next.active].post26&&!owner.post26||!owner.mentor&&!owner.materials){await createStudyCheckpoint('manual',previous);check()}
-    await commitStudyReplacement(next,{previous,edit});d.close();return true;
+    await commitStudyReplacement(next,{previous,edit,keepSubjectView:true});d.close();return true;
    }catch(e){d.querySelector('[role=alert]').textContent=e.message||'Não foi possível salvar.'}
   }
  }

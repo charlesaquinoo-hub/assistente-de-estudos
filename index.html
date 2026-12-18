@@ -2394,7 +2394,7 @@ function editalScreen(){
  if(d.pages.length){html+='<label>Adicionar anexo<input type="file" id="examAnnex" accept=".pdf,.txt"></label><p>'+esc([...new Set(d.pages.map(x=>x.file))].join(' · '))+'</p><details><summary>Conferir texto extraído</summary>'+d.pages.map(x=>'<details><summary>'+esc(locationLabel(x))+'</summary><pre>'+esc(x.text)+'</pre></details>').join('')+'</details><label>Cargo ou área<input id="examRole" list="roles" value="'+esc(d.role)+'" placeholder="Nome do cargo no edital"></label><datalist id="roles">'+d.roles.map(x=>'<option value="'+esc(x)+'"></option>').join('')+'</datalist><div class="actions">'+examButton('ai','Analisar com Gemini')+examButton('local','Ler sem IA')+'<button type="button" data-exam="cancelAI"'+(d.controller?'':' hidden')+'>Cancelar análise</button></div>'}
  html+='<p role="status" id="examMessage">'+esc(d.warning)+'</p></section>';
  if(d.groups.length){html+='<section class="box"><h2>Conferir antes de aplicar</h2>'+(!d.pages.length?'<label>Nome do objetivo e cargo<input id="examPresetName" value="'+esc(d.role)+'"></label>':'<p>Objetivo a importar: <strong>'+esc(d.role)+'</strong></p>')+'<p class="sub">'+esc(d.importSource||d.preset?.source||'')+'</p>'+ (d.total?'<p>Quadro de referência · '+fmt(d.total)+' questões</p>':'') +'<p>Confira o conteúdo e as fontes. Medidas não confirmadas ficam vazias para revisão.</p><label>Dia da prova · confira e edite<textarea id="examDay">'+esc(d.examDay||'')+'</textarea></label>'+(d.preset?.incidences?.length?'<details><summary>Incidências históricas da configuração · '+d.preset.incidences.length+' correspondências</summary><p>Referência histórica, não previsão da nova prova. O valor se refere à categoria da amostra, que pode cobrir apenas parte do item do edital.</p>'+d.preset.incidences.map(r=>'<div class="row"><strong>'+esc(r.group)+'</strong><p>'+esc(r.topic)+'</p><small>'+esc(r.value)+'% · '+esc(r.source)+'</small></div>').join('')+'</details>':'')+d.groups.map((g,i)=>'<details open><summary>'+esc(g.name||'Nova disciplina')+'</summary><label>Disciplina ou bloco<input data-i="'+i+'" data-field="name" value="'+esc(g.name)+'"></label><label>Pontos totais do bloco<input type="number" min="0" step="any" data-i="'+i+'" data-field="weight" value="'+esc(g.weight??'')+'"></label><label>Quantidade de questões<input type="number" min="1" step="1" data-i="'+i+'" data-field="questions" value="'+esc(g.questions??'')+'"></label><small>'+esc(g.note||'Confira o quadro da prova no documento.')+'</small><label>Assuntos · um por linha<textarea data-i="'+i+'" data-field="body">'+esc(g.body)+'</textarea></label>'+examButton('remove-'+i,'Retirar disciplina')+'</details>').join('')+examButton('add','Adicionar disciplina')+'<label><input type="checkbox" id="keepInc"> Reutilizar incidências do objetivo atual para assuntos idênticos (confirme se a fonte e a banca se aplicam)</label><label><input type="checkbox" id="keepPractice" checked> Reaproveitar acervo e estudos das disciplinas em comum</label><p class="sub">Criar objetivo mantém o atual. Assuntos idênticos podem reaproveitar progresso e tempo já registrado; outros materiais ficam em prática complementar e não contam como edital concluído. As revisões dos cartões compartilhados continuam únicas.</p><div class="actions">'+examButton('apply','Criar objetivo')+(!pristineDefault()?' '+examButton('update','Atualizar objetivo atual'):'')+'</div></section>'}
- return html+'<section class="box"><h2>Chave da IA · Gemini</h2><p>Ao analisar, o texto extraído do edital é enviado ao Gemini. PDFs digitalizados precisam de OCR.</p><details><summary>Chave, privacidade e cota</summary><p>A chave pode ser salva neste navegador. Não é sincronizada com o Drive nem incluída no backup. Evite salvar em aparelhos compartilhados. A faixa gratuita depende do modelo e da cota da sua conta; confira no <a href="https://aistudio.google.com/rate-limit" target="_blank" rel="noopener noreferrer">Google AI Studio</a>.</p></details><label>Chave da API<input type="password" id="aiKey" autocomplete="off" placeholder="'+(geminiSaved?'Chave salva neste aparelho':geminiKey?'Chave em uso nesta sessão':'Cole sua chave aqui')+'"></label><label>Modelo Gemini<input id="aiModel" value="'+esc(modelName)+'"></label><div class="actions">'+examButton('saveKey','Salvar neste aparelho')+examButton('test','Testar conexão')+examButton('forget','Esquecer chave')+'</div><p role="status" id="aiStatus">'+esc(aiStatus)+'</p></section>'
+ return html+'<section class="box"><h2>Chave da IA · Gemini</h2><p>Ao analisar, o texto extraído do edital é enviado ao Gemini. PDFs digitalizados precisam de OCR.</p><details><summary>Chave, privacidade e cota</summary><p>A chave pode ser salva neste navegador. Não é sincronizada com o Drive nem incluída no backup. Evite salvar em aparelhos compartilhados. A faixa gratuita depende do modelo e da cota da sua conta; confira no <a href="https://aistudio.google.com/rate-limit" target="_blank" rel="noopener noreferrer">Google AI Studio</a>.</p></details><label>Chave da API<input type="password" id="aiKey" autocomplete="off" placeholder="'+(geminiSaved?'Chave salva neste aparelho':geminiKey?'Chave em uso nesta sessão':'Cole sua chave aqui')+'"></label><label>Modelo Gemini principal<input id="aiModel" value="'+esc(modelName)+'"></label><small>Em caso de indisponibilidade, uma segunda tentativa usa '+(modelName==='gemini-3.1-flash-lite'?'Gemini 3.5 Flash-Lite':'Gemini 3.1 Flash-Lite')+' com a mesma chave. A cota é a da sua conta.</small><div class="actions">'+examButton('saveKey','Salvar neste aparelho')+examButton('test','Testar conexão')+examButton('forget','Esquecer chave')+'</div><p role="status" id="aiStatus">'+esc(aiStatus)+'</p></section>'
 }
 function locationLabel(p){return p.file+(p.page?' · p. '+p.page:' · texto')}
 let studyPdfPromise;
@@ -2413,15 +2413,36 @@ async function extractPages(file){
 }
 function rawText(pages){return pages.map((p,i)=>'[[PAGE:'+(p.sourceIndex||i+1)+']]\n'+p.text).join('\n')}
 function pageForTopic(pages,title){const s=normal(title);const found=pages.filter(p=>normal(p.text).includes(s));return s&&found.length===1?locationLabel(found[0]):null}
+async function tutorGeminiFetch(path,options){
+ const primary=modelName,reserve=primary==='gemini-3.1-flash-lite'?'gemini-3.5-flash-lite':'gemini-3.1-flash-lite';
+ const base='https://generativelanguage.googleapis.com/v1beta/models/';
+ let model=primary;
+ for(let attempt=0;attempt<2;attempt++){
+  if(options.signal?.aborted)throw new DOMException('Cancelado','AbortError');
+  const r=await fetch(base+encodeURIComponent(model)+path,options);
+  if(r.ok||attempt||![404,408,429,500,502,503,504].includes(r.status))return {r,model};
+  const wait=r.headers?.get?.('Retry-After');
+  const ms=wait?(Number.isFinite(+wait)?Number(wait)*1000:Date.parse(wait)-Date.now()):1000;
+  if(!Number.isFinite(ms)||ms>8000)return {r,model};
+  await new Promise(resolve=>{
+   const done=()=>{clearTimeout(timer);options.signal?.removeEventListener('abort',done);resolve()};
+   const timer=setTimeout(done,Math.max(ms,650)+Math.random()*350);
+   options.signal?.addEventListener('abort',done,{once:true});
+  });
+  model=reserve;
+ }
+}
 async function gemini(path,body,signal){
  if(!geminiKey)throw Error('Configure a chave do Gemini em Edital e IA.');
  if(!/^gemini-[\w.-]+$/.test(modelName))throw Error('Confira o modelo Gemini em Edital e IA.');
- const url='https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(modelName)+path;
+
  const controller=new AbortController(),cancel=()=>controller.abort(),timeout=setTimeout(()=>controller.abort(new DOMException('Tempo esgotado','TimeoutError')),90000);
  if(signal?.aborted)cancel();else signal?.addEventListener('abort',cancel,{once:true});
- try{const r=await fetch(url,{method:body?'POST':'GET',headers:{'x-goog-api-key':geminiKey,...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined,signal:controller.signal});
+ try{const {r,model}=await tutorGeminiFetch(path,{method:body?'POST':'GET',headers:{'x-goog-api-key':geminiKey,...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined,signal:controller.signal});
  if(!r.ok)throw Error(({400:'Confira a chave, o documento e o modelo.',403:'A chave não tem acesso ao modelo.',404:'Modelo indisponível. Selecione um modelo ativo no Google AI Studio.',429:'Cota do Gemini atingida. As partes já conferidas foram guardadas nesta sessão; aguarde e clique em Analisar com Gemini para continuar.'})[r.status]||'Serviço Gemini indisponível ('+r.status+').');
- return await r.json();
+ const result=await r.json();
+ if(model!==modelName)aiStatus='Modelo reserva usado nesta solicitação · '+model;
+ return {...result,usedModel:model};
  }catch(error){if(signal?.aborted)throw new DOMException('Análise cancelada. Nenhum objetivo foi alterado.','AbortError');if(controller.signal.aborted)throw Error('O Gemini demorou para responder. Tente novamente; as partes concluídas foram guardadas nesta sessão.');throw error}
  finally{clearTimeout(timeout);signal?.removeEventListener('abort',cancel)}
 }
@@ -2973,14 +2994,48 @@ function validateContestPreset(value){
   const d=r.discursive;
   if(d!==undefined&&d!==null&&(!object(d)||!selected(d.groups)||!number(d.points)||d.points<=0||d.minimum!==undefined&&d.minimum!==null&&!percentage(d.minimum)))fail('regras de prova: confira disciplinas, pontos positivos e mínimo percentual da discursiva.');
  }
+ const day=s=>/^\d{4}-\d\d-\d\d$/.test(s)&&Number.isFinite(Date.parse(s+'T00:00:00Z'))&&new Date(s+'T00:00:00Z').toISOString().slice(0,10)===s;
+ if(value.examDay!=null&&(typeof value.examDay!=='string'||/^\d{4}-\d\d-\d\d$/.test(value.examDay)&&!day(value.examDay)))fail('dia de prova inválido.');
+ if(value.strategy?.deadline&&!day(value.strategy.deadline))fail('prazo de estudo inexistente.');
+ const inv=value.inventory;
+ if(inv!==undefined&&(!object(inv)||!Array.isArray(inv.groups)||inv.groups.length!==value.groups.length||inv.groups.some(a=>!object(a)||!text(a.name))||new Set(inv.groups.map(a=>normal(a.name))).size!==inv.groups.length))fail('inventário de disciplinas divergente.');
+ for(const g of value.groups){
+  const rows=g.body.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+  const exact=rows.map(x=>x.normalize('NFC').replace(/\s+/g,' '));
+  if(new Set(exact).size!==rows.length)fail(g.name+' contém linha repetida.');
+  if(!inv)continue;
+  const a=inv.groups.find(x=>normal(x.name)===normal(g.name));
+  if(!a||!text(a.pages)||a.count!==rows.length||!rows.length)fail('quantidade de itens ou páginas divergentes em '+g.name+'.');
+  const ids=rows.map(x=>x.match(/^(\d+(?:\.\d+)*)(?:[.)]|\s*[-–:])?\s+/)?.[1]||'-');
+  if(!Array.isArray(a.ids)||JSON.stringify(ids)!==JSON.stringify(a.ids))fail('numeração divergente em '+g.name+'.');
+  const irregular=a.sequenceNote!==undefined;
+  if(irregular&&(!text(a.sequenceNote)||a.sequenceNote.trim().length<12||a.sequenceNote.length>500))fail(g.name+' · explique a numeração original e cite a página ou seção.');
+  const used=new Set(),last=new Map();
+  for(const [i,id] of ids.entries()){
+   const line=rows[i];
+   if(/^\d+(?:\.\d+)*\s*(?:[-–—]|a|até)\s*\d+(?:\.\d+)*\s/i.test(line)||!irregular&&/\s\d+(?:\.\d+)+\.\s+[A-ZÀ-Ú]/.test(line))fail(g.name+' · confira possível agrupamento na linha '+(i+1)+'.');
+   if(irregular||id==='-')continue;
+   if(used.has(id))fail(g.name+' · numeração repetida em '+id+'.');
+   const j=id.lastIndexOf('.'),prefix=id.slice(0,j+1),n=Number(id.slice(j+1));
+   if(last.has(prefix)&&last.get(prefix)+1!==n||j>=0&&!used.has(id.slice(0,j))||j>=0&&!last.has(prefix)&&n!==1)fail(g.name+' · confira a sequência em '+id+'.');
+   used.add(id);last.set(prefix,n);
+  }
+  for(const k of ['weight','questions'])if(a[k]!== (g[k]??null))fail(g.name+' · confira '+(k==='weight'?'os pontos':'as questões')+'.');
+ }
+ if(inv)for(const [k,col] of [['totalQuestions','questions'],['totalPoints','weight']]){
+  if(inv[k]===null)continue;
+  if(!number(inv[k])||value.groups.some(g=>g[col]==null)||Math.abs(value.groups.reduce((s,g)=>s+g[col],0)-inv[k])>1e-7)fail('total divergente de '+(col==='weight'?'pontos':'questões')+'.');
+ }
  return structuredClone(value);
 }
 function contestPresetDraft(value,fileName){
  if(/rfb.*2026.*roteiro resumido/i.test(value?.source||''))throw Error('Este roteiro resumido não contém o programa integral. Use a conferência do Anexo I no Mentor.');
- const preset=validateContestPreset(value),source=preset.source?.trim()||String(fileName||'Configuração de concurso');
+ const preset=validateContestPreset(value);
+ if(typeof Mentor!=='undefined'&&preset.source?.startsWith('RFB · Edital 1/2026 · Analista-Tributário · programa numerado do Anexo I · FGV'))Mentor.verify26(preset);
+ const source=preset.source?.trim()||String(fileName||'Configuração de concurso');
  return {preset,rules:null,total:null,aiCache:null,controller:null,examDay:typeof preset.examDay==='string'?preset.examDay:'',role:preset.name.trim(),roles:[preset.name.trim()],
   groups:preset.groups.map(g=>({...g,name:g.name.trim()})),pages:[],importSource:source,
-  warning:'Configuração carregada. Criar objetivo preserva o objetivo atual, os cartões e o histórico. Confira as disciplinas, os assuntos e as fontes antes de aplicar.'};
+  warning:(preset.inventory?.groups.some(g=>g.sequenceNote)?'Numeração excepcional declarada. Confira as justificativas no arquivo. ':preset.inventory?'Quantidades e numeração consistentes com o inventário informado. ':'Sem inventário de origem. ')+ 'Confira se todas as matérias e todos os assuntos constam no edital. '+(preset.examDay&&!/^\d{4}-\d\d-\d\d$/.test(preset.examDay)&&!preset.strategy?.deadline?'Data em texto livre. Use AAAA-MM-DD para definir a prova. ':'')+'Configuração carregada. Criar objetivo preserva o objetivo atual, os cartões e o histórico. Confira as disciplinas, os assuntos e as fontes antes de aplicar.'};
 }
 document.addEventListener('change',async e=>{
  if(e.target.id!=='examPreset'||!e.target.files[0])return;const d=editalDraft;if(d.busy)return;d.busy=true;
@@ -3045,6 +3100,7 @@ async function applyContestDraft(d,action,{keepInc=false,keepPractice=true}={}){
  const {controller,aiCache,...draftData}=d,snapshot=structuredClone(draftData);
  const fresh=pristineDefault(),updating=action==='update'&&!fresh;
  if(updating&&normal(plan().name)!==normal(snapshot.role))throw Error('Este arquivo é de outro objetivo. Use Criar objetivo para preservar “'+plan().name+'”.');
+ if(snapshot.preset)contestPresetDraft({...snapshot.preset,groups:snapshot.groups.map(g=>({...g,questions:g.questions==null||g.questions===""?null:Number(g.questions),weight:g.weight==null||g.weight===""?null:Number(g.weight)})),examDay:snapshot.examDay});
  const imported=makePlan(snapshot,keepInc);if(snapshot.preset)applyPreset(imported,snapshot.preset);
  const allTopics=[...state.topics,...imported.created],same=existingContest(imported.plan,allTopics,state.plans);
  if(!updating&&same>=0&&state.plans[same].archived)throw Error('Este objetivo está arquivado. Restaure-o em Objetivos.');
@@ -3064,6 +3120,7 @@ async function applyContestDraft(d,action,{keepInc=false,keepPractice=true}={}){
   for(const prev of state.plans)if(prev!==plan())reuseContestProgress(next,prev,contestPlanTopics(prev));
  }
  if(!next.priorityConfig?.deadline&&/^\d{4}-\d{2}-\d{2}$/.test(snapshot.examDay||''))next.priorityConfig={mode:'adaptive',coverage:85,unknownShare:20,...next.priorityConfig,deadline:snapshot.examDay};
+ if(snapshot.preset&&snapshot.preset.inventory&&next.ids.filter(id=>!next.practiceOnly?.includes(id)).length!==snapshot.preset.inventory.groups.reduce((n,a)=>n+a.count,0))throw Error('O número de assuntos mudou durante a importação. Confira os vínculos.');
  const candidate=structuredClone({...state,topics:allTopics,plans:fresh?[next,...state.plans.slice(1)]:updating?state.plans.map((p,i)=>i===active?next:p):[...state.plans,next],active:fresh?0:updating?active:state.plans.length});
  validate(candidate);
  await createStudyCheckpoint('antes-importacao',before);
@@ -3099,7 +3156,7 @@ document.addEventListener('click',async e=>{const button=e.target.closest('[data
   if(action==='saveKey'){
    try{localStorage.setItem(GEMINI_LOCAL_KEY,JSON.stringify({key:geminiKey,model:modelName}));geminiSaved=true;aiStatus='Chave salva neste aparelho.'}
    catch{aiStatus='Chave em uso nesta sessão. O navegador não permitiu salvar.'}
-  }else{await gemini('');aiStatus='Conexão confirmada. Modelo acessível.'+(geminiSaved?' Chave salva.':' Use Salvar neste aparelho para manter a chave.')}
+  }else{const connection=await gemini('');aiStatus='Conexão confirmada com '+connection.usedModel+'.'+(geminiSaved?' Chave salva.':' Use Salvar neste aparelho para manter a chave.')}
  }
  }else if(action==='apply'||action==='update'){
    const applied=await applyContestDraft(d,action,{keepInc:$('#keepInc').checked,keepPractice:$('#keepPractice').checked});
@@ -3236,11 +3293,11 @@ async function tutorGemini(packageText,signal){
  if(!geminiKey)throw Error('Configure sua chave em Edital e IA ou use Copiar/Baixar pacote.');
  if(!/^gemini-[\w.-]+$/.test(modelName))throw Error('Confira o modelo configurado em Edital e IA.');
  if(!packageText||packageText.length>24000)throw Error('Prepare uma prévia válida antes de enviar.');
- const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(modelName)+':generateContent',{method:'POST',headers:{'x-goog-api-key':geminiKey,'Content-Type':'application/json'},body:JSON.stringify({systemInstruction:{parts:[{text:'Protocolo: '+TUTOR_PROTOCOL_VERSION+'\n'+TUTOR_RULES}]},contents:[{role:'user',parts:[{text:packageText}]}],generationConfig:{maxOutputTokens:2048}}),signal});
+ const {r,model}=await tutorGeminiFetch(':generateContent',{method:'POST',headers:{'x-goog-api-key':geminiKey,'Content-Type':'application/json'},body:JSON.stringify({systemInstruction:{parts:[{text:'Protocolo: '+TUTOR_PROTOCOL_VERSION+'\n'+TUTOR_RULES}]},contents:[{role:'user',parts:[{text:packageText}]}],generationConfig:{maxOutputTokens:2048}}),signal});
  if(!r.ok)throw Error(({400:'Confira a chave e o modelo em Edital e IA.',403:'A chave não tem acesso ao modelo.',404:'Modelo indisponível.',429:'Limite do Gemini atingido. Você pode copiar o pacote e tentar depois.'})[r.status]||'Gemini indisponível. Tente depois ou copie o pacote.');
  const data=await r.json(),candidate=data.candidates?.[0],text=(candidate?.content?.parts||[]).filter(p=>!p.thought&&typeof p.text==='string').map(p=>p.text).join('').trim();
  if(!text)throw Error('O Gemini não retornou uma orientação em texto. Você pode copiar o pacote e usar outra conversa.');
- return text.slice(0,40000)+(text.length>40000||candidate.finishReason==='MAX_TOKENS'?'\n\n[Resposta interrompida pelo limite de saída.]':'');
+ return (model===modelName?'':'Modelo reserva · '+model+'\n\n')+text.slice(0,40000)+(text.length>40000||candidate.finishReason==='MAX_TOKENS'?'\n\n[Resposta interrompida pelo limite de saída.]':'');
 }
 async function tutorSend(){
  const ui=tutorUI;if(!ui?.packet||ui.busy||!tutorCheckCurrent())return;
@@ -5827,7 +5884,7 @@ function scheduleSave(snapshot,baseOverride){
  const job=studyQueue.then(async()=>{if(storageBlocked||!studyDB)throw Error('Estudos em proteção: a gravação local está indisponível. Exporte as cópias disponíveis e reabra o aplicativo.');const base=baseOverride===undefined?driveBase:baseOverride;await dbWrite(copy,base)});
  studyQueue=job.catch(e=>{storageBlocked=true;showStorage(e.message+' Os dados em memória continuam disponíveis para exportar em Estudos em proteção.');}).finally(()=>{pendingWrites--});job.then(()=>{void autoStudyCheckpoint(copy)},()=>{});return job;
 }
-async function commitStudyReplacement(next,{previous=state,edit=driveEdit,base}={}){
+async function commitStudyReplacement(next,{previous=state,edit=driveEdit,base,keepSubjectView=false}={}){
  if(storageBlocked||studyReplacementBusy)throw Error('A gravação local está bloqueada ou há outra alteração em andamento.');
  if(state!==previous||driveEdit!==edit)throw Error('O histórico mudou. Confira os dados e tente novamente.');
  const candidate=validate(structuredClone(next)),before=structuredClone(previous),previousBase=base===undefined?undefined:driveBase;
@@ -5842,6 +5899,7 @@ async function commitStudyReplacement(next,{previous=state,edit=driveEdit,base}=
    await scheduleSave(state,previousBase);
    throw Error('O histórico mudou durante a gravação. A edição mais recente foi preservada; confira novamente.');
   }
+  if(keepSubjectView)subjectViews.set(candidate.plans[candidate.active],subjectView(previous.plans[previous.active]));
   state=candidate;driveEdit++;
   if(storageMode==='IndexedDB')showStorage('');
   render();queueDrive();return true;
