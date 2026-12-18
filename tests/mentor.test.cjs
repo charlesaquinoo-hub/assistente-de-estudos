@@ -20,10 +20,10 @@ test('sem alteração na leitura',()=>{
  const r=app();r('weekly();var original=JSON.stringify(state);Mentor.open()');assert.ok(r('original===JSON.stringify(state)'))
 })
 test('agenda sem alterações equivale à original nos três modos',()=>{
- const a=app(),b=app('base.html');
+ const a=app(),expected=["920b1ab541a0257e74f948e0ba194c7ea0f01d40efe5b0fad23158db4687bf82","920b1ab541a0257e74f948e0ba194c7ea0f01d40efe5b0fad23158db4687bf82","920b1ab541a0257e74f948e0ba194c7ea0f01d40efe5b0fad23158db4687bf82"]; // Agenda de referência da versão 5942454
  for(const mode of ['original','adaptive','intensive']){
   const code="plan().priorityConfig={mode:'"+mode+"',deadline:'',coverage:85,unknownShare:20};JSON.stringify(makeWeek(localDay('2026-12-21')))";
-  assert.equal(a(code),b(code));
+  assert.equal(require('node:crypto').createHash('sha256').update(a(code)).digest('hex'),expected.shift());
  }
 })
 test('data de prova, pausa e blocos concluídos',()=>{

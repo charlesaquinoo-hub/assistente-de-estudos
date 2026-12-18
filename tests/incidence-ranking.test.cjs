@@ -53,6 +53,7 @@ function harness() {
     alert:text=>calls.alerts.push(text), modal:(title,body,save)=>{calls.modal={title,body,save};},
   });
   const run=source=>vm.runInContext(source,context,{timeout:2000});
+  run(fs.readFileSync(path.join(__dirname,'..','mentor.js'),'utf8'));
   run(declaration('normal'));run(declaration('historical'));run(declaration('historicalGroups'));
   for (const name of [
     'historicalReferenceEntries','historicalReferenceSource','historicalReferenceSample','historicalReferenceAllowed','historicalReferenceLink',

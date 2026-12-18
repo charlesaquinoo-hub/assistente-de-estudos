@@ -120,6 +120,7 @@ function createHarness(options = {}) {
   const loaded = new Set();
   const declarations = new Set();
   function run(code) { return vm.runInContext(code, context, { timeout: 2000, filename: 'study-regression.vm.js' }); }
+  run(fs.readFileSync(path.join(__dirname,'..','mentor.js'),'utf8'));
   function load(...names) {
     for (const name of names.flat()) {
       if (!loaded.has(name)) {
@@ -144,6 +145,7 @@ function createHarness(options = {}) {
     state() { return json(context.state); },
   };
   declare('plan', 'normal', 'equalStudy', '$');
+  load('dayKey','dayPlus','localDay','weekSignature');
   return api;
 }
 
@@ -323,14 +325,14 @@ function tutorHarness() {
   return { ...h, dialog, element, timers };
 }
 
-test('tutor: contexto limitado separa inéditas, autoavaliação e gabarito sem segredos ou outro objetivo', () => {
+test('tutor: usa inéditas e exclui autoavaliação legada, segredos e outros objetivos', () => {
   const h = tutorHarness();
   h.context.state.plans[0].startingLevels = { Tributário: 'intermediario' };
   h.context.state.secret = 'SECRET_STATE_FIELD'; h.context.state.plans[1].name = 'PRIVATE_OTHER_PLAN';
   h.context.attachment = { kind: 'quiz', topic: 'tax', question: 'O que muda?', options: ['A', 'B', 'C', 'D', 'E'], referenceAnswer: 'A', referenceExplanation: 'Referência', secret: 'SECRET_ATTACHMENT_FIELD' };
   const before = h.state(); const context = json(h.run("tutorCollectContext('tax',attachment)"));
   assert.deepEqual(context.evidence.unseenQuestions, { correct: 6, total: 10, scope: context.evidence.unseenQuestions.scope });
-  assert.equal(context.evidence.startingLevel.value, 'intermediario');
+  assert.equal(context.evidence.startingLevel, undefined); assert.doesNotMatch(JSON.stringify(context),/intermediario/);
   assert.equal(context.material.attempt, undefined); assert.equal(context.material.options.length, 5);
   assert.match(context.material.referenceLabel, /não evidência/);
   h.context.context = context;
