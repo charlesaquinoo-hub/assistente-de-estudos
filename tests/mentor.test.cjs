@@ -1,0 +1,181 @@
+'use strict';
+const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path'),test=require('node:test'),assert=require('node:assert/strict');
+function app(file='index.html'){
+ const html=fs.readFileSync(path.resolve(__dirname,'..',file),'utf8');
+ const source=html.split('<script>').pop().split('</script>')[0];
+ new vm.Script(source);
+ const el=new Proxy(function(){return el},{get:(obj,k)=>k===Symbol.iterator?function*(){}:obj[k]??el});
+ el.querySelector=k=>["#mAI","#scenarioDate","#post26","#restDays","#resumeHint","#saveRest"].includes(k)?{}:el;
+ const ctx=vm.createContext({console,TextEncoder,TextDecoder,URL,structuredClone,crypto:globalThis.crypto,document:el,location:{protocol:'file:'},Simulados:require('../simulados.js'),navigator:{},clearTimeout(){},clearInterval(){},requestAnimationFrame(){},setTimeout(){},setInterval(){},addEventListener(){},matchMedia:el,localStorage:{getItem(){return null}},FormData:class{*[Symbol.iterator](){yield* Object.entries({unit:'30',reserve:'20',deadline:'',start:'',end:'',part0:'',part1:'',part2:''});for(let i=0;i<7;i++)yield ['day'+i,'60']}}});
+ const run=s=>vm.runInContext(s,ctx);
+ run('var window=globalThis,self=globalThis;');
+ run(fs.readFileSync(path.resolve(__dirname,'../mentor.js'),'utf8'));
+ run(source.split('\ninitStorage();')[0]);
+ return run;
+}
+test('projeção até a véspera com pausa',()=>{
+ const r=app();assert.deepEqual(Array.from(r("Mentor.projection(localDay('2026-12-18'),'2026-12-21',[60,60,60,60,60,60,60],{start:'2026-12-19',end:'2026-12-19'},121,0)"),v=>v.net),[120,180,240])
+})
+test('sem alteração na leitura',()=>{
+ const r=app();r('weekly();var original=JSON.stringify(state);Mentor.open()');assert.ok(r('original===JSON.stringify(state)'))
+})
+test('agenda sem alterações equivale à original nos três modos',()=>{
+ const a=app(),b=app('base.html');
+ for(const mode of ['original','adaptive','intensive']){
+  const code="plan().priorityConfig={mode:'"+mode+"',deadline:'',coverage:85,unknownShare:20};JSON.stringify(makeWeek(localDay('2026-12-21')))";
+  assert.equal(a(code),b(code));
+ }
+})
+test('data de prova, pausa e blocos concluídos',()=>{
+ const r=app();
+ r("var id=studyItems()[0].id;var w=makeWeek(localDay('2026-12-21'),[{date:'2026-12-21',slots:[{id,min:15,done:true}]}],null,{pause:{start:'2026-12-22',end:'2026-12-22'},strategy:{deadline:'2026-12-24'}})")
+ assert.ok(r("w[0].slots[0].done&&!w[1].slots.length&&w[2].slots.length&&w.slice(3).every(d=>!d.slots.length)"))
+})
+test('atraso desconta tempo parcial e ignora disciplina complementar',()=>{
+ const r=app();assert.equal(r("Mentor.overdue({ids:['a','b'],practiceOnly:['b'],week:{days:[{date:'2026-12-17',slots:[{id:'a',min:30},{id:'b',min:40}]}]},focusHistory:[{id:'a',date:'2026-12-17',ms:600000}]},'2026-12-18').reduce((s,x)=>s+x.min,0)"),20)
+})
+test('sem disponibilidade, sem previsão',()=>{
+ assert.ok(app()("Mentor.projection(new Date(),'',Array(7).fill(0),null,50,0).every(d=>!d.finish&&d.net===0)"))
+})
+test('link de assunto, disciplina e isolamento de objetivos',()=>{
+ const r=app();r("var t=studyItems()[0],p=plan();state.plans.push(structuredClone(p));p.materials={['g:'+JSON.stringify([t.group,t.subject])]:{label:'Curso',ref:'A',url:'https://example.org/curso'},['t:'+t.id]:{label:'Aula',ref:'B',url:'https://example.org/aula'}}");
+ assert.match(r("Mentor.link(t)"),/org\/aula/);assert.match(r("delete p.materials['t:'+t.id];Mentor.link(t)"),/org\/curso/);assert.equal(r('state.active=1;Mentor.link(t)'),'')
+})
+test('links com credenciais e protocolos ativos são rejeitados',()=>assert.ok(app()("['javascript:x','https://a:b@example.org','https://example.org/?token=a'].every(u=>!Mentor.safe(u))")))
+test('conflito entre dois materiais',()=>assert.throws(()=>app()("driveMerge({url:'a'},{url:'b'},{url:'c'},'estudos.plans[0].materials.t:id')"),/Duas edições/))
+test('cartões e histórico preservados na cópia completa',()=>{
+ const r=app();assert.ok(r("var id=studyItems()[0].id;state.cards=Array.from({length:10000},(_,i)=>({id,ankiKey:'a'+i,q:'Q'+i,a:'A',due:i,step:i%5,ankiHeld:i%2===0}));var before=JSON.stringify(state.cards);plan().materials={['t:'+id]:{label:'ABC',ref:'A',url:'https://example.org'}};Mentor.open();var restored=validate(JSON.parse(JSON.stringify(state)));JSON.stringify(restored.cards)===before&&restored.plans[0].materials['t:'+id].label==='ABC'&&Mentor.facts(plan(),syllabusTopics(),new Date()).due===5000"))
+})
+test('domingo e segunda não misturam as semanas',()=>{
+ const r=app();assert.equal(r("var id=studyItems()[0].id;state.logs=[{id,time:+localDay('2026-12-20'),n:25,ok:15,fresh:true}];Mentor.facts(plan(),syllabusTopics(),localDay('2026-12-21')).current.questions"),0);
+ assert.equal(r("Mentor.facts(plan(),syllabusTopics(),localDay('2026-12-20')).current.questions"),25)
+})
+test('aplicar, reabrir e aplicar de novo mantém a distribuição',async()=>{
+ const r=app();r("scheduleSave=async()=>{};queueDrive=()=>{};createStudyCheckpoint=async()=>{};render=()=>{};var id=studyItems()[0].id;plan().week={days:[{date:'2020-01-01',slots:[{id,min:30,done:false}]}]};Mentor.open()");
+ await r('document.onclick()');assert.ok(r("!!plan().mentor"),r('document.textContent')+'');
+ const saved=r("JSON.stringify(plan().week.days)");assert.equal(saved,r('JSON.stringify(weekly())'));
+ r('Mentor.open()');await r('document.onclick()');assert.equal(saved,r('JSON.stringify(weekly())'));assert.equal(r('weekly().flatMap(d=>d.slots).filter(s=>s.recovered).length'),1)
+})
+test('recusa uma prévia desatualizada',async()=>{
+ const r=app();r("Mentor.open();plan().name='mudou'");await r('document.onclick()');assert.match(r('document.textContent'),/mudaram/);assert.ok(r('!plan().mentor'))
+})
+test('falha de escrita mantém a agenda anterior',async()=>{
+ const r=app();r("scheduleSave=async()=>{throw Error('sem espaço')};createStudyCheckpoint=async()=>{};weekly();var snap=JSON.stringify(state);Mentor.open()");await r('document.onclick()');assert.ok(r('snap===JSON.stringify(state)'));assert.match(r('document.textContent'),/sem espaço/)
+})
+test('tempo zerado na pausa e nenhuma reposição perdida na fila',()=>{
+ const r=app();assert.ok(r("var queue=[{id:studyItems()[0].id,min:65}];var days=makeWeek(localDay('2026-12-21'),[],null,{cfg:{minutes:[0,30,30,0,0,0,0],block:30},queue,pause:{start:'2026-12-21',end:'2026-12-21'}});days[0].slots.length===0&&queue[0].min===35&&days[1].slots[0].recovered"))
+})
+test('RFB 2026 · atualização preserva o histórico completo, outros objetivos e 10 mil cartões',()=>{
+ const r=app();r(`var p=plan(),id=syllabusTopics()[0].id;
+ p.stages={[id]:2};p.materials={['t:'+id]:{url:'https://example.org/aula',label:'Teste',ref:'1'}};
+ p.focusHistory=[{id,ms:50000,ended:Date.now()}];state.logs=[{id,n:32,ok:22,time:Date.now(),fresh:true}];
+ state.cards=Array.from({length:10000},(_,i)=>({id,q:'Q'+i,a:'A',due:i,step:i%5,ankiKey:'anki-'+i,ankiHeld:i%5===0}));
+ state.plans.push(structuredClone(p));var before=structuredClone(state);
+ Mentor.update26(state);state=validate(JSON.parse(JSON.stringify(state)))`);
+ assert.ok(r("['cards','logs'].every(k=>equalStudy(state[k],before[k]))&&equalStudy(state.plans[1],before.plans[1])&&['materials','focusHistory'].every(k=>equalStudy(plan()[k],before.plans[0][k]))&&plan().stages[id]===2&&studyItems().every(t=>t.id===id||!plan().stages[t.id])&&before.plans[0].ids.every(id=>plan().ids.includes(id))"));
+ assert.equal(r('syllabusTopics().length'),766);assert.equal(r("Mentor.facts(plan(),syllabusTopics(),new Date()).due"),8000);
+ assert.throws(()=>r("Mentor.update26(state)"),/Confira/);
+})
+test('RFB 2026 · 220 pontos e módulos corrigidos',()=>{
+ const r=app();r("var p=Mentor.update26(state),rules=examStudyRules(p)");
+ assert.equal(r("resolveExamWeights(p,studyItems()).total"),220);
+ assert.ok(r("rules.modules[0].groups.includes('Direito Constitucional')&&rules.modules[0].groups.includes('Direito Administrativo')&&rules.modules[1].groups.includes('Contabilidade Geral')&&rules.discursive.groups.length===1&&rules.discursive.groups[0]==='Direito Tributário e Previdenciário'"));
+ assert.equal(r("priorityConfig().deadline"),'2027-03-21')
+})
+test('RFB 2026 · risco de módulo e zero com simulados compatíveis',()=>{
+ const r=app();r(`var p=Mentor.update26(state),mock={id:'simulado1',name:'Teste',date:'2026-12-18',penalty:0,weighted:true,rows:Object.keys(p.weights).map((subject,i)=>({subject,total:p.examWeights[subject].questions,weight:i<7?1:2,correct:i<7?i:10,wrong:0}))};p.externalMocks={simulado1:mock};var a=Mentor.evidence26(p,+localDay('2026-12-19'))`);
+ assert.ok(r("a[0].zero&&a[0].factor===2.5&&a[1].danger&&!a[10].danger&&!Mentor.mockReadiness(mock).passes"));
+ assert.ok(r("mock.rows[1].total++;!Mentor.mockReadiness(mock)"))
+})
+test('RFB 2026 · redação somente no conteúdo correto, carga diária e véspera',()=>{
+ const r=app();r("var p=Mentor.update26(state);p.capacity={minutes:Array(7).fill(120),block:30,auto:false};var w=makeWeek(localDay('2027-03-16')),writing=w.flatMap(d=>d.slots).filter(s=>s.discursive)");
+ assert.ok(r("w.every(d=>d.slots.reduce((n,s)=>n+s.min,0)<=120)&&w.slice(5).every(d=>!d.slots.length)&&writing.length===1&&studyItems().find(t=>t.id===writing[0].id).group==='Direito Tributário e Previdenciário'"))
+})
+test('RFB 2026 · correspondências não assinalam conclusões por aproximação',()=>{
+ const r=app();assert.equal(r("var links=Mentor.related26(plan(),topics());new Set(links.map(l=>l.prev.id)).size"),102);
+ assert.ok(r("links.every(l=>l.block.length && l.block.every(t=>t.group===l.v.group))"));
+ assert.ok(r("Mentor.correlate([{group:'A',name:'1. Exemplos.'}],[{group:'B',name:'1. Exemplos.'}]).length===0"));
+ assert.equal(r("Mentor.update26(state);followMetrics().complete"),0)
+})
+test('RFB 2026 · sessão ativa impede migração',()=>{
+ const r=app();assert.throws(()=>r("plan().timer={};Mentor.update26(state)"));assert.ok(r('!plan().post26'))
+})
+test('RFB 2026 · prazo curto exibe os dois conjuntos sem apagar assuntos',()=>{
+ const r=app();r(`Mentor.update26(state);var orig=JSON.stringify(state);FormData=class{*[Symbol.iterator](){yield* Object.entries({unit:'120',reserve:'25',deadline:dayKey(dayPlus(new Date(),3)),start:'',end:'',part0:'',part1:'',part2:''});for(let i=0;i<7;i++)yield ['day'+i,'90']}};Mentor.open()`);
+ assert.match(r("document.innerHTML"),/Fora do tempo estimado · 765/);assert.match(r("document.innerHTML"),/Priorizar até a prova · 1/);
+ assert.ok(r("JSON.stringify(state)===orig&&studyItems().length===766"))
+})
+test('RFB 2026 · reposições limitadas a um quarto dos minutos flexíveis',()=>{
+ const r=app();r("var p=Mentor.update26(state);var queue=[{id:studyItems()[0].id,min:180}],w=makeWeek(localDay('2027-03-01'),[],null,{cfg:{minutes:Array(7).fill(120),block:30},queue})");
+ assert.ok(r('w.every(d=>d.slots.filter(s=>s.recovered).reduce((n,s)=>n+s.min,0)<=30)&&queue.length===0'))
+})
+test('ciclo padrão · domingo prova, segunda descanso e terça pré-edital',()=>{
+ const r=app();r("var p=Mentor.update26(state);p.capacity={minutes:Array(7).fill(90),block:30,auto:true}");
+ assert.equal(r("Mentor.cycle(p,localDay('2027-03-20')).phase"),'post');
+ assert.equal(r("Mentor.cycle(p,localDay('2027-03-21')).phase"),'exam');
+ assert.equal(r("Mentor.cycle(p,localDay('2027-03-22')).phase"),'rest');
+ assert.equal(r("Mentor.cycle(p,localDay('2027-03-23')).phase"),'pre');
+ assert.ok(r("var w=makeWeek(localDay('2027-03-21'));!w[0].slots.length&&!w[1].slots.length&&w[2].slots.length>0&&!w.flatMap(d=>d.slots).some(s=>s.discursive||s.mixed)"))
+})
+test('descanso zero, personalizado e virada de ano',()=>{
+ const r=app();r("var p=plan();p.priorityConfig={deadline:'2026-12-31'};p.restDays=0");
+ assert.equal(r("Mentor.cycle(p,localDay('2027-01-01')).phase"),'pre');
+ assert.equal(r("p.restDays=4;Mentor.cycle(p,localDay('2027-01-02')).resume"),'2027-01-05');
+ assert.ok(r("var w=makeWeek(localDay('2027-01-01'));w.slice(0,4).every(d=>!d.slots.length)&&!!w[4].slots.length"));
+ assert.throws(()=>r("p.restDays=-1;validate(state)"))
+})
+test('data antiga não bloqueia estudos nem traz atrasos antigos para o novo ciclo',()=>{
+ const r=app();r("var p=plan(),id=p.ids[0];p.priorityConfig={deadline:'2025-12-01'};p.week={start:'2025-11-25',days:[{date:'2025-11-26',slots:[{id,min:30,done:false}]}],backlog:[{id,min:30}]}");
+ assert.equal(r("Mentor.overdue(p,'2026-12-18').length"),0);
+ assert.ok(r("weekly().some(d=>d.slots.length)&&priorityConfig().deadline==='2025-12-01'"))
+})
+test('pré-edital respeita pausa e dia livre na retomada',()=>{
+ const r=app();r("var p=plan();p.priorityConfig={deadline:'2027-03-21'};p.capacity={minutes:[0,30,0,30,30,30,0],block:30};var w=makeWeek(localDay('2027-03-22'),[],null,{pause:{start:'2027-03-24',end:'2027-03-24'}})");
+ assert.ok(r("w.slice(0,3).every(d=>!d.slots.length)&&w[3].slots.length===1"))
+})
+test('autoavaliação antiga não interfere nos pesos nem na agenda',()=>{
+ const r=app();assert.ok(r("var p=plan(),g=studyItems()[0].group;p.startingLevels={[g]:'avancado'};var a=JSON.stringify(makeWeek(localDay('2026-12-21')));p.startingLevels[g]='novo';JSON.stringify(makeWeek(localDay('2026-12-21')))===a"))
+})
+test('inéditas separadas de revisões, dias distintos, amostra recente e histórico',()=>{
+ const r=app();r(`var id=studyItems()[0].id;state.logs=[['2026-01-01',10,5,true],['2026-12-16',5,4,true],['2026-12-16',4,3,true],['2026-12-17',10,10,false],['2026-12-19',5,3,true]].map(([day,n,ok,fresh])=>({id,n,ok,fresh,time:+localDay(day)}));var a=Mentor.records(studyItems(),localDay('2026-12-18')).get(id)`);
+ assert.ok(r("a.dates.size===2&&a.n===19&&a.ok===12&&a.recentN===9&&a.recentOK===7"))
+})
+test('acerto inseguro preserva pontuação, explica a revisão e escapa a anotação',()=>{
+ const r=app();r(`var id=studyItems()[0].id,l={id,fresh:true,time:Date.now(),n:10,ok:9,...Mentor.sessionData(new Map([['uncertain','3'],['cause','prazo'],['gap','<img src=x>']]),10,9)};state.logs=[l];var a=Mentor.records(studyItems(),Date.now()).get(id)`);
+ assert.ok(r("a.ok===9&&a.action.includes('inseguros')&&Mentor.reviewList(new Map([[id,studyItems()[0]]]),new Date()).includes('&lt;img')"));
+ assert.throws(()=>r("Mentor.sessionData(new Map([['uncertain','4']]),5,3)"));
+ assert.ok(r("validate(JSON.parse(JSON.stringify(state))).logs[0].uncertain===3"))
+})
+test('simulado misto único no mês final e sem exceder o dia disponível',()=>{
+ const r=app();r("var p=Mentor.update26(state);p.capacity={minutes:Array(7).fill(120),block:30,auto:true};var w=makeWeek(localDay('2027-03-02')),mixed=w.flatMap(d=>d.slots).filter(s=>s.mixed)");
+ assert.ok(r("mixed.length===1&&mixed[0].min>=60&&mixed[0].min<=90&&w.every(d=>d.slots.reduce((n,s)=>n+s.min,0)<=120)"));
+ assert.ok(r("!makeWeek(localDay('2027-01-02')).flatMap(d=>d.slots).some(s=>s.mixed)"))
+})
+test('terceiro objetivo reaproveita histórico do primeiro mesmo ao sair do segundo',async()=>{
+ const r=app();r(`var id=syllabusTopics()[0].id,t=syllabusTopics()[0];plan().stages={[id]:2};plan().focusHistory=[{id,ms:1000,ended:Date.now()}];state.logs=[{id,n:15,ok:12,time:Date.now(),fresh:true}];state.plans.push({name:'Outro',ref:'Teste',own:true,ids:[],weights:{}});state.active=1;scheduleSave=async()=>{};render=queueDrive=()=>{};createStudyCheckpoint=async()=>{};var draft={role:'Terceiro',groups:[{name:'Língua Portuguesa',body:t.name,weight:10}],pages:[],examDay:'2027-07-01'}`);
+ await r("applyContestDraft(draft,'apply')");
+ assert.ok(r("plan().ids.includes(id)&&plan().stages[id]===2&&stats(id).n===15&&plan().focusHistory.length===1&&priorityConfig().deadline==='2027-07-01'"))
+})
+test('objetivo manual · sessão reaproveitada uma vez, registro idêntico e assunto ambíguo',()=>{
+ const r=app();r(`var t=syllabusTopics()[0],p=plan();p.stages={[t.id]:2};p.focusHistory=[{id:t.id,ended:Date.now(),ms:8000}];var dst={ids:[t.id]};manualReuse(dst,[t]);manualReuse(dst,[t])`);
+ assert.ok(r('dst.stages[t.id]===2&&dst.focusHistory.length===1&&manualMatch(t.name,t.group).id===t.id'));
+ assert.ok(r("state.topics.push({...t,id:'teste-outro'});manualMatch(t.name,t.group)===null"))
+})
+test('registro opcional guarda dúvida sem exigir nota de domínio',()=>{
+ const r=app();r("var t=syllabusTopics()[0];study(t.id);onSave(new Map([['n','8'],['ok','7'],['kind','Inéditas'],['q',''],['a',''],['uncertain','2'],['cause','atencao']]))");
+ assert.ok(r("stats(t.id).ok===7&&state.logs[0].uncertain===2&&state.logs[0].cause==='atencao'"))
+})
+test('ISS Niterói e RFB mantêm cursos e históricos separados',()=>{
+ const r=app();
+ r("Mentor.update26(state);var iss=Mentor.nitConfig(),draft=contestPresetDraft(iss,'teste.json'),built=makePlan(draft,false);applyPreset(built,iss);state.plans.push(built.plan);state.topics.push(...built.created);state.active=1;validate(state)");
+ assert.ok(r("Mentor.isNit(plan())&&!Mentor.isRfb26(plan())&&studyItems().length===126&&studyItems().every(t=>Mentor.link(t).includes('niteroi'))"));
+ assert.ok(r("var first=studyItems()[0];plan().materials={['t:'+first.id]:{url:'https://example.org/',label:'Minha aula',ref:''}};Mentor.link(first).includes('Minha aula')"));
+ assert.ok(r("state.active=0;studyItems().length===766&&studyItems().every(t=>Mentor.link(t).includes('receita-federal'))"));
+ assert.throws(()=>r("Mentor.update26(state)"));
+});
+test('bloco dividido não multiplica nem transfere nota para cada subtópico',()=>{
+ const r=app();r(`var rows=[{id:'1',name:'1. Parte geral.',group:'Teste'},{id:'2',name:'1.1. Conceito.',group:'Teste'},{id:'3',name:'1.2. Aplicação.',group:'Teste'}],old={id:'4',group:'Teste',name:'1. Parte geral. 1.1. Conceito. 1.2. Aplicação.'};
+ state.topics=[...rows,old];state.plans=[{ids:['1','2','3','4'],name:'Teste',practiceOnly:['4']}];state.active=0;state.logs=[{id:'4',fresh:true,time:Date.now(),n:10,ok:7}]`);
+ assert.ok(r("var blocks=Mentor.groupedEvidence(rows,Date.now());blocks.length===1&&blocks[0].block.length===3&&blocks[0].n===10&&blocks[0].ok===7"));
+ assert.ok(r("[...Mentor.records(rows,Date.now()).values()].every(a=>a.n===0&&a.prior)"));
+});

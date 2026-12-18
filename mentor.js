@@ -1,0 +1,604 @@
+'use strict';
+const Mentor=(()=>{
+ const sum=a=>a.reduce((n,v)=>n+v,0),time=m=>Math.floor(m/60)+'h'+String(Math.round(m%60)).padStart(2,'0'),br=d=>d.split('-').reverse().join('/');
+ const date=s=>typeof s==='string'&&/^\d{4}-\d\d-\d\d$/.test(s)&&dayKey(localDay(s))===s;
+ const obj=x=>x&&typeof x==='object'&&!Array.isArray(x);
+ function cycle(p,now=new Date(),days=p.restDays??1,exam=priorityConfig(p).deadline){
+  const today=dayKey(now);
+  if(!date(exam))return {phase:'pre',days,exam:'',resume:'',today};
+  const resume=dayKey(dayPlus(localDay(exam),days+1));
+  return {phase:today<exam?'post':today===exam?'exam':today<resume?'rest':'pre',days,exam,resume,today}
+ }
+ function phaseLabel(c){
+  return ({post:'Pós-edital',exam:'Dia da prova',rest:'Descanso',pre:'Pré-edital'})[c.phase]
+ }
+ function phaseText(c){
+  if(!c.exam)return 'Sem prova agendada. Continue com seu objetivo atual.';
+  return 'Prova em '+br(c.exam)+' · '+(c.days?c.days+' dia'+(c.days===1?'':'s')+' de descanso':'sem dia extra de descanso')+' · pré-edital a partir de '+br(c.resume)+'. Dias livres e pausas continuam valendo.'
+ }
+ function cyclePanel(c){
+  return '<section><p class="tag">CICLO DE ESTUDOS</p><h3>'+phaseLabel(c)+'</h3><p>'+phaseText(c)+'</p>'+
+   (c.exam?'<label>Descanso após a prova, em dias<input id="restDays" type="number" min="0" step="1" required value="'+c.days+'"></label><small id="resumeHint" aria-live="polite"></small><button type="button" id="saveRest">Salvar descanso neste objetivo</button>':'')+
+   '<small>O plano anterior permanece como referência. Após a prova, os atrasos daquela preparação deixam de ser cobrados. O histórico e os vencimentos dos cartões são preservados.</small></section>'
+ }
+function correlate(previous,active){
+ const norm=s=>normal(s).replace(/^lingua portuguesa$/,'portugues').replace(/^lingua inglesa$/,'ingles');
+ const parse=s=>{const m=s.trim().match(/^(\d+(?:\.\d+)*)\.\s+(.+)$/);return m?{id:m[1],name:normal(m[2])}:{id:'',name:normal(s)}};
+ const groups=new Map(),out=[];
+ for(const t of active){
+  const key=norm(t.group);if(!groups.has(key))groups.set(key,[]);
+  groups.get(key).push({...parse(t.name),t});
+ }
+ for(const prev of previous){
+  const rows=groups.get(norm(prev.group));if(!rows)continue;
+  const pieces=prev.name.split('›').map(s=>s.trim()),tail=pieces.pop(),parents=pieces.map(parse);
+  const parts=tail.split(/\s+(?=\d+(?:\.\d+)*\.\s+)/).map(parse);
+  if(parts.some(x=>!x.name)||parts.length>1&&parts.some(x=>!x.id))continue;
+  const matches=[];
+  for(let i=0;i<=rows.length-parts.length;i++){
+   const first=rows[i];if(first.name!==parts[0].name)continue;
+   if(!parents.length&&first.id.includes('.')&&!parts[0].id.includes('.'))continue;
+   const base=first.id.split('.').slice(0,-1).join('.');
+   if(parents.length&&!first.id.includes('.'))continue;
+   const ancestor=first.id.split('.').slice(0,-1).map((_,k)=>first.id.split('.').slice(0,k+1).join('.'));
+   if(parents.length&&(parents.length!==ancestor.length||parents.some((v,k)=>!rows.some(r=>r.id===ancestor[k]&&r.name===v.name))))continue;
+   if(!parents.length&&base&&parts[0].id!==first.id)continue;
+   const block=rows.slice(i,i+parts.length);
+   if(!block.every((x,j)=>x.name===parts[j].name&&(!j||parts[j].id.startsWith(parts[0].id+'.')&&x.id===first.id+parts[j].id.slice(parts[0].id.length))))continue;
+   if(parts.length===1&&!parents.length&&first.id!==parts[0].id&&first.name.length<14)continue;
+   matches.push(block.map(x=>x.t));
+  }
+  if(matches.length===1)out.push({prev,block:matches[0],v:matches[0][0]});
+ }
+ return out;
+}
+function groupedEvidence(items,now){
+ const earlier=new Set(plan().practiceOnly||[]),logs=new Map();
+ if(!earlier.size)return [];
+ for(const l of state.logs){
+  if(!earlier.has(l.id)||!l.fresh||!(l.n>0)||!(l.time<=+now))continue;
+  const a=logs.get(l.id)||{n:0,ok:0};a.n+=l.n;a.ok+=l.ok;logs.set(l.id,a);
+ }
+ if(!logs.size)return [];
+ return correlate(topics().filter(t=>logs.has(t.id)),items.filter(t=>!earlier.has(t.id))).map(x=>({...x,...logs.get(x.prev.id)}));
+}
+ function priorPanel(items,now){
+  const blocks=groupedEvidence(items,now);
+  if(!blocks.length)return '';
+  return '<section><h3>Resultados de blocos anteriores</h3>'+blocks.map(b=>'<p><b>'+esc(b.block[0].name)+'</b> · '+b.ok+'/'+b.n+' inéditas no bloco anterior. A pontuação pertence ao conjunto. Teste os subitens sem consulta antes de voltar à teoria.</p><details><summary>Ver subitens</summary>'+b.block.slice(1).map(t=>'<p>'+esc(t.name)+'</p>').join('')+'</details>').join('')+'</section>';
+ }
+ function records(items,now){
+  const m=new Map(items.map(t=>[t.id,{t,n:0,ok:0,dates:new Set(),last:0,recentN:0,recentOK:0}]));
+  const cut=dayPlus(new Date(now),-27);cut.setHours(0,0,0,0);
+  for(const l of state.logs){
+   const a=m.get(l.id);
+   if(!a||!l.fresh||!Number.isFinite(l.time)||l.time>+now||!(l.n>0))continue;
+   a.n+=l.n;a.ok+=l.ok;a.last=Math.max(a.last,l.time);a.dates.add(dayKey(new Date(l.time)));
+   if(l.time>=+cut){a.recentN+=l.n;a.recentOK+=l.ok;if(l.uncertain&&l.time>=(a.uncertainAt||0))a.uncertainAt=l.time;if(l.uncertain===0&&l.time>=(a.checkedAt||0))a.checkedAt=l.time}
+  }
+  for(const a of m.values()){
+   const n=a.recentN,k=a.recentOK;
+   a.action=!a.n?'Comece com questões inéditas para identificar lacunas.':!n?'Reteste com inéditas antes de decidir se precisa rever teoria.':a.dates.size===1?'Confira os erros e faça outra série em outro dia.':k<n?'Corrija os erros e teste novamente com questões diferentes.':'Varie as questões e confira o resultado em outra sessão.';
+   if(a.uncertainAt>(a.checkedAt||0))a.action='Confirme os acertos inseguros. Explique a resposta antes de ler o comentário e tente uma questão diferente.';
+   a.factor=1+(n-2*k)/(n+20)*.4;
+  }
+  for(const b of groupedEvidence(items,now))for(const t of b.block){
+   const a=m.get(t.id);if(!a||a.n)continue;
+   a.prior=true;a.action='Bloco anterior · '+b.ok+'/'+b.n+' acertos no conjunto. Faça 5 a 10 inéditas deste assunto e revise os erros antes da teoria.';
+  }
+  return m
+ }
+ function report(items,now){
+  const rows=[...records(items,+now).values()],measured=rows.filter(a=>a.n),retested=measured.filter(a=>a.dates.size>1);
+  const ranked=measured.sort((a,b)=>b.factor-a.factor||a.last-b.last);
+  return '<section><h3>Desempenho acumulado</h3><p>'+measured.length+' de '+rows.length+' assuntos com inéditas · '+retested.length+' avaliados em mais de um dia.</p><p>'+(rows.length-measured.length)+' sem amostra individual. Comece com questões para descobrir o que precisa rever.</p>'+
+   reviewList(new Map(items.map(t=>[t.id,t])),now)+(ranked.length?'<details><summary>Resultados por assunto</summary>'+ranked.map(a=>'<p><strong>'+esc(a.t.subject+' · '+a.t.name)+'</strong><br>'+a.ok+'/'+a.n+' no histórico · '+a.dates.size+' dia(s) · '+(a.recentN?a.recentOK+'/'+a.recentN:'sem amostra')+' nos últimos 28 dias<br>'+a.action+'</p>').join('')+'</details>':'')+
+   '<small>Inéditas do mesmo assunto contam uma vez, mesmo em objetivos diferentes. Revisões e simulados ficam separados. Concluir a teoria não atesta domínio. O ajuste recente usa 28 dias e reduz o efeito de amostras pequenas. É uma regra de planejamento.</small></section>'
+ }
+ const reasons={
+  teoria:['Conceito ou regra','Consulte só o ponto que faltou e explique a regra sem olhar.'],
+  atencao:['Leitura ou distração','Releia o comando e destaque negativas, exceções e quantificadores.'],
+  confusao:['Confusão entre hipóteses','Compare dois casos parecidos e diga qual detalhe muda a resposta.'],
+  prazo:['Prazo, alíquota ou detalhe','Monte uma tabela curta ou um cartão e tente lembrar antes de consultar.'],
+  calculo:['Cálculo ou procedimento','Refaça os passos sem conferir a solução até terminar.'],
+  tempo:['Tempo insuficiente','Cronometre uma série curta e identifique em qual passo perdeu tempo.']
+ };
+ function sessionFields(){
+  return '<details><summary>Acertos com dúvida e erros · opcional</summary><p>Confira os comentários, inclusive quando acertar sem saber justificar. Marque a causa principal que quer rever.</p><label>Dos acertos, quantos foram inseguros?<input type="number" min="0" step="1" name="uncertain" placeholder="Não informado"></label><label>Motivo principal<select name="cause"><option value="">Não informado</option>'+Object.entries(reasons).map(([k,[name]])=>'<option value="'+k+'">'+name+'</option>').join('')+'</select></label><label>O que conferir na próxima revisão?<textarea name="gap" maxlength="350" placeholder="Anote a regra, exceção ou página"></textarea></label></details>'
+ }
+ function sessionData(f,n,ok){
+  const u=f.get('uncertain'),cause=f.get('cause'),gap=String(f.get('gap')||'').trim();
+  if(!Number.isSafeInteger(n)||!Number.isSafeInteger(ok)||n<1||ok<0||ok>n)throw Error('Confira o total e os acertos.');
+  const result={};
+  if(u!==null&&u!==''){
+   if(!Number.isSafeInteger(+u)||+u<0||+u>ok)throw Error('Acertos inseguros não podem superar o total de acertos.');
+   result.uncertain=+u;
+  }
+  if(cause&&Object.hasOwn(reasons,cause))result.cause=cause;
+  if(gap)result.gap=gap.slice(0,350);
+  return result;
+ }
+ function reviewList(ids,now){
+  const latest=new Map();
+  for(const l of state.logs)if(ids.has(l.id)&&l.time<=+now&&l.time>=(latest.get(l.id)?.time??0))latest.set(l.id,l);
+  const flagged=[...latest.values()].filter(l=>l.uncertain||l.cause||l.gap||l.ok<l.n).sort((a,b)=>b.time-a.time);
+  if(!flagged.length)return '';
+  return '<details><summary>O que conferir na revisão · '+flagged.length+'</summary><p>Última sessão por assunto, incluindo revisões. Tente responder antes de consultar a anotação.</p>'+flagged.map(l=>'<details><summary>'+esc(ids.get(l.id).name)+' · '+l.ok+'/'+l.n+(l.uncertain?' · '+l.uncertain+' acerto(s) com dúvida':'')+'</summary><p>'+esc(Object.hasOwn(reasons,l.cause)?reasons[l.cause].join(' · '):'Justifique a alternativa correta e descarte as demais.')+'</p>'+(l.gap?'<p>'+esc(l.gap)+'</p>':'')+'</details>').join('')+'</details>';
+ }
+ function guideToday(t,slot,context,p){
+  if(slot?.discursive)return '<p>Faça uma resposta sem consulta. Revise estrutura, precisão e o que deixou de justificar.</p>';
+  if(slot?.mixed)return '<p>Use o cronômetro por '+slot.min+' min. Misture assuntos de '+esc(t.group)+', sem consultar a teoria. Corrija os erros depois e lance o resultado apenas em Simulados.</p>';
+  const a=context?.entries.get(t.id)?.performance;
+  if(!a)return '';
+  const focus=isRfb26(p)&&context.cycle.phase==='post'?'Priorize a FGV. Se faltarem inéditas, complemente com questões compatíveis de outras bancas.':'Varie as bancas quando não houver uma definida.';
+  const series=/portugues|raciocinio|estatistica|contabilidade|matematica/.test(normal(t.group))?'15 a 20':'30 a 40';
+  const advice=!a.n&&!a.prior?'Antes da teoria, tente 5 a 10 questões sem consulta. Use os erros para escolher o que ler.':a.action;
+  return '<p>'+esc(advice)+'</p><details><summary>Como praticar neste bloco</summary><p>'+focus+'</p><p>Para uma aula completa, use '+series+' questões como referência flexível. Guarde inéditas para outro dia. Verifique as justificativas, inclusive nos acertos incertos. Se persistir uma dúvida, consulte apenas o trecho necessário e anote a exceção.</p></details>';
+ }
+ function safe(url){
+  if(typeof url!=='string'||url.length>2048||!/^https?:\/\//i.test(url))return false;
+  try{const a=new URL(url);return !a.username&&!a.password&&![...a.searchParams.keys()].some(k=>/token|signature|password|secret|api[_-]?key/i.test(k))}catch{return false}
+ }
+ function valid(p){
+  if(p.materials!==undefined&&(!obj(p.materials)||!Object.entries(p.materials).every(([k,m])=>
+   (k.startsWith('g:')||k.startsWith('t:')&&p.ids.includes(k.slice(2)))&&obj(m)&&safe(m.url)&&[m.label,m.ref].every(v=>typeof v==='string'&&v.length<=200))))return false;
+  if(p.mentor!==undefined){
+   const m=p.mentor;if(!obj(m)||!Number.isInteger(m.unit)||m.unit<0||m.unit>6000||!Number.isInteger(m.reserve)||m.reserve<0||m.reserve>90)return false;
+   if(m.parts!=null&&(!Array.isArray(m.parts)||m.parts.length!==3||!m.parts.every(x=>Number.isInteger(x)&&x>=0&&x<=2000)||!sum(m.parts)))return false;
+   if(m.pause&&(!date(m.pause.start)||!date(m.pause.end)||m.pause.start>m.pause.end))return false;
+  }
+  const b=p.week?.backlog;return b===undefined||Array.isArray(b)&&b.every(x=>obj(x)&&p.ids.includes(x.id)&&Number.isInteger(x.min)&&x.min>0&&x.min<=720)
+ }
+ function overdue(p,today){
+  const active=new Set(p.ids.filter(id=>!p.practiceOnly?.includes(id)));
+  const c=cycle(p,localDay(today)),reset=c.exam&&c.phase!=='post';
+  const pending=(reset&&p.week?.start<c.resume?[]:p.week?.backlog||[]).filter(x=>active.has(x.id)).map(x=>({...x}));
+  const spent=new Map();
+  for(const f of p.focusHistory||[]){
+   if(f.mixed)continue;
+   const key=JSON.stringify([f.date||dayKey(new Date(f.ended)),f.id]);
+   spent.set(key,(spent.get(key)||0)+f.ms);
+  }
+  for(const d of p.week?.days||[]){
+   if(d.date>=today||reset&&d.date<c.resume)continue;
+   for(const s of [...d.slots].sort((a,b)=>Number(b.done)-Number(a.done))){
+    if(!active.has(s.id)||s.mixed)continue;
+    const k=JSON.stringify([d.date,s.id]),ms=spent.get(k)||0;
+    spent.set(k,Math.max(0,ms-60000*s.min));
+    const min=Math.ceil(s.min-ms/60000);
+    if(!s.done&&min>0)pending.push({id:s.id,min,discursive:!!s.discursive})
+   }
+  }
+  return pending;
+ }
+ function projection(start,deadline,minutes,pause,work,reserve){
+  const out=[0,30,60].map(extra=>({extra,capacity:0,finish:null}));
+  const stop=deadline?localDay(deadline):dayPlus(start,3653);
+  for(let i=0;i<3653;i++){
+   const d=dayPlus(start,i),k=dayKey(d);
+   if(k>=dayKey(stop))break;
+   if(pause&&k>=pause.start&&k<=pause.end)continue;
+   const min=minutes[d.getDay()];if(!min)continue;
+   for(const r of out){
+    r.capacity+=Math.min(720,min+r.extra);
+    if(work&&r.capacity*(100-reserve)>=work*100&&!r.finish)r.finish=k;
+   }
+   if(!deadline&&(!work||!minutes.some(Boolean)||out[0].finish))break;
+  }
+  for(const r of out)r.net=Math.floor(r.capacity*(100-reserve)/100);
+  return out
+ }
+const subjects=[
+ ['Português',10,/portugues/],['Inglês',8,/ingles/],['Raciocínio Lógico-Matemático e Estatística',8,/raciocinio|estatistica/],['Direito Constitucional',8,/constitucional/],['Direito Administrativo',8,/administrativo/],['Administração Geral e Pública e Finanças Públicas',8,/administracao|financas publicas/],['Fluência em Dados',10,/dados/],['Contabilidade Geral',16,/contabilidade/],['Direito Tributário e Previdenciário',20,/direito tributario|previdenciario/],['Legislação Tributária',22,/legislacao tributaria/],['Legislação Aduaneira',22,/legislacao aduaneira/]
+].map(([name,n,pattern],i)=>({name,n,pattern,k:i,weight:i<7?1:2,points:n*(i<7?1:2),block:i<7?'Básicas':'Específicas'}));
+const identify=s=>subjects.find(t=>normal(t.name)===normal(s).replace(/^lingua /,''))?.k;
+const checks26=[[["1", 2342480229], ["2", 1053956956], ["2.1", 4051882849], ["2.2", 2205775130], ["2.3", 3813852953], ["3", 2363699882], ["3.1", 4080284462], ["3.1.1", 1002266541], ["3.1.2", 718238307], ["3.1.3", 831485230], ["4", 229941174], ["4.1", 2077175982], ["4.2", 4182378805], ["4.3", 826638551], ["5", 268385419], ["5.1", 3296775681], ["5.2", 3186050059], ["5.3", 3073108538], ["6", 4193544761], ["6.1", 1396382409], ["6.2", 2814356367], ["6.3", 119840518], ["6.4", 2972017062], ["6.5", 846444149], ["6.6", 396957818], ["7", 1133855026], ["7.1", 1149311445], ["7.2", 1872054225], ["8", 3157688709], ["9", 1983388806], ["9.1", 3007302802], ["9.2", 762399825], ["10", 155899805], ["10.1", 3610770874], ["10.2", 3181572963], ["10.3", 2313067556], ["10.4", 762089626], ["11", 872417569], ["11.1", 789950729], ["11.2", 1291297367]], [["1", 3102040031], ["1.1", 2748993013], ["1.2", 2530638648], ["1.3", 2483282129], ["1.4", 3780645157]], [["1", 1098895257], ["1.1", 1097245102], ["1.1.1", 2867109886], ["1.1.2", 2962188206], ["1.1.3", 1947812842], ["1.1.4", 2112923139], ["1.1.5", 624126030], ["1.2", 1847135603], ["1.2.1", 513663934], ["1.3", 2726254703], ["1.4", 1684622347], ["1.5", 3064214314], ["1.5.1", 3090114205], ["1.5.2", 1404852710], ["1.5.3", 3507223082], ["1.5.4", 1679276088], ["1.5.5", 1958328285], ["1.6", 3981448763], ["1.6.1", 1005633840], ["1.6.2", 2348583888], ["1.7", 3404352372], ["1.7.1", 4120852220], ["1.7.2", 1778357071], ["1.7.3", 2984969570], ["1.7.4", 3981849880], ["1.7.5", 3324184383], ["1.7.6", 1896644327], ["1.7.7", 1779716681], ["1.8", 1715276416], ["1.9", 2107320383], ["1.10", 1722532986], ["1.11", 540080516], ["1.11.1", 1933049064], ["1.11.2", 932574632], ["1.11.3", 3936803845], ["1.11.4", 3993991429], ["1.11.5", 3384274044], ["1.11.6", 1526708235], ["1.11.7", 3531264850], ["1.12", 4150972966], ["1.12.1", 2889840636], ["1.12.2", 264325679], ["1.13", 2168640072], ["2", 1546592177], ["2.1", 2517792300], ["2.1.1", 1853789779], ["2.1.2", 2597127918], ["2.1.3", 4113488073], ["2.1.4", 1593956452], ["2.1.5", 4029153775], ["2.2", 1171173775], ["2.2.1", 2763115643], ["2.2.2", 3361754446], ["2.2.3", 1295300562], ["2.2.4", 2616144397], ["2.2.4.1", 1905301307], ["2.2.4.2", 980944090], ["2.2.4.3", 4046710579], ["2.2.4.4", 1563509839], ["2.3", 1687164118], ["2.3.1", 529502289], ["2.3.2", 2017156485], ["2.3.3", 2228396885], ["2.3.4", 3028132485], ["2.3.5", 2081418115], ["2.3.6", 4089458296], ["2.4", 1014117676], ["2.4.1", 925258353], ["2.4.2", 3814005704], ["2.4.3", 3840077092], ["2.4.4", 2109790427]], [["1", 3848879112], ["2", 3403473389], ["3", 1539662271], ["3.1", 2255511915], ["3.2", 318503711], ["3.3", 3225634083], ["3.4", 1595455905], ["3.5", 744125760], ["3.6", 1861473209], ["4", 3402476387], ["5", 1698769327], ["5.1", 2631851101], ["5.2", 3038462073], ["6", 1696220310], ["7", 912058451], ["8", 3431521156], ["8.1", 2822956539], ["8.2", 35041918], ["8.3", 4227395783], ["8.4", 3796550476], ["8.5", 3319683636], ["9", 2590293677], ["10", 249013281], ["11", 3452576631], ["12", 1827827567], ["13", 3362601525], ["13.1", 1918427655], ["13.2", 1928659230], ["13.3", 96750643], ["14", 3337260221], ["14.1", 3507061847], ["14.1.1", 3794506585], ["14.1.2", 1396867360], ["14.1.3", 1141964523], ["14.1.4", 1730479742], ["14.2", 1707895683], ["14.2.1", 4277260263], ["14.2.2", 519465286], ["14.2.3", 3444712953], ["14.2.4", 835310533], ["14.3", 745356287], ["14.3.1", 1453699486], ["14.3.2", 2544224725], ["14.3.3", 540622365], ["14.3.4", 4254685638], ["15", 1796216521], ["16", 2090908035], ["17", 2039340890], ["17.1", 634698690], ["17.1.1", 992701507], ["17.1.2", 1824648852], ["17.2", 3631548329], ["17.2.1", 3822445297], ["18", 1514109935], ["19", 1146481794], ["20", 1652781447]], [["1", 962570373], ["2", 3425781108], ["2.1", 1674358950], ["2.2", 846257357], ["2.3", 1452885363], ["2.4", 3704617103], ["2.5", 3185880983], ["3", 3121148864], ["3.1", 2828838507], ["3.2", 41048394], ["3.3", 3684181329], ["4", 882339321], ["4.1", 363876783], ["4.2", 4050975497], ["4.2.1", 1582743708], ["4.2.2", 3656075429], ["4.2.3", 296413], ["4.2.4", 1565064237], ["5", 1048006327], ["6", 314025777], ["6.1", 419666542], ["6.2", 1319898927], ["6.3", 862771261], ["7", 2312261813], ["7.1", 2571510439], ["7.2", 863262185], ["7.3", 3808229447], ["8", 1137090259], ["8.1", 1642909580], ["8.1.1", 3098587238], ["8.1.2", 1679386540], ["8.1.3", 2057308079], ["8.1.4", 1209014643], ["8.1.5", 1004023682], ["8.2", 3930272554], ["8.2.1", 1180184612], ["8.2.2", 2249978157], ["8.2.3", 2313120881], ["8.2.4", 4261171285], ["8.2.5", 924820970], ["8.2.6", 3138381557], ["8.2.7", 2488331080], ["8.3", 76674473], ["8.3.1", 2945014885], ["8.3.2", 3908636545], ["8.3.3", 3441649401], ["8.3.4", 1555756070], ["8.4", 607035281], ["9", 364376415], ["10", 3585756464], ["10.1", 1581753323], ["10.2", 3095404441], ["10.3", 3566568524], ["11", 4033108864], ["12", 1439322677], ["13", 1474522034], ["14", 740570161], ["14.1", 1929692979], ["14.1.1", 3383062336], ["14.1.2", 649007336], ["14.1.3", 1471037470], ["14.1.4", 3110433761], ["14.1.5", 1756749178], ["14.1.6", 2685110677], ["14.2", 4225041493], ["14.2.1", 3885783707], ["14.2.2", 2195015311], ["14.2.3", 2299921659], ["15", 646713506], ["15.1", 963055592], ["15.1.1", 75848811], ["15.1.2", 3879766483], ["15.1.3", 1014099324], ["15.1.4", 1056796563], ["15.1.5", 385075292], ["15.2", 3839221797], ["15.2.1", 582018938], ["15.2.2", 1953364370], ["15.2.3", 419972694], ["15.2.4", 3608316950], ["15.2.5", 1512387488], ["16", 912002551], ["16.1", 2595169966], ["16.2", 4012348223], ["16.3", 352965893], ["16.4", 1391245491], ["16.5", 4027789488], ["16.6", 2197677309], ["17", 3276845913], ["17.1", 929646019], ["18", 2966147876], ["19", 1556868706]], [["1", 1876692820], ["1.1", 3970922589], ["1.1.1", 1357254361], ["1.1.2", 4027762290], ["1.1.3", 1123432065], ["1.1.4", 3786446765], ["1.1.5", 2178713496], ["1.2", 3631949023], ["1.2.1", 3711058305], ["1.2.2", 2380240690], ["1.2.3", 395691962], ["1.2.4", 3200598094], ["1.3", 86845074], ["1.3.1", 844871712], ["1.3.2", 1685820311], ["1.3.3", 2687929625], ["1.4", 887272612], ["1.4.1", 2662972762], ["1.4.1.1", 2945598657], ["1.4.1.2", 2857926694], ["1.4.1.3", 3915373217], ["1.4.1.4", 3686126376], ["1.4.1.5", 2434557662], ["1.4.1.6", 2566708688], ["1.4.2", 600328316], ["1.4.2.1", 3436850435], ["1.4.2.2", 362356609], ["1.4.2.3", 1791090773], ["1.5", 2655784529], ["1.5.1", 2090125264], ["1.5.1.1", 2456553009], ["1.5.1.2", 162745894], ["1.5.1.3", 2621999814], ["1.5.2", 4144367042], ["1.5.2.1", 1603459522], ["1.5.2.2", 3406007776], ["1.5.2.3", 2431235034], ["1.5.2.4", 3002646956], ["1.5.3", 3195885960], ["1.5.3.1", 1357694479], ["1.5.3.2", 1934325478], ["1.5.4", 159386848], ["1.5.4.1", 2018092883], ["1.5.4.2", 799282796], ["1.5.4.3", 686182235], ["1.5.4.4", 2900896045], ["2", 54989638], ["2.1", 3853767257], ["2.1.1", 1174209083], ["2.1.1.1", 2562256376], ["2.1.1.2", 4158928556], ["2.1.1.3", 2921962882], ["2.1.2", 2053155108], ["2.1.3", 1321858582], ["2.1.3.1", 2008419981], ["2.1.3.2", 1992948057], ["2.1.3.3", 1278897135], ["2.1.3.4", 3405132316], ["2.1.4", 1988483566], ["2.2", 2186697797], ["2.2.1", 1784031413], ["2.2.2", 119426717], ["2.2.3", 3804021847], ["2.2.3.1", 3961456672], ["2.2.3.2", 3989130895], ["2.2.4", 22236256], ["2.2.4.1", 3463739000], ["2.2.4.2", 4231702586], ["2.3", 512946372], ["2.3.1", 4184489152], ["2.3.2", 763596979], ["2.3.3", 4061701328], ["2.3.4", 904845428], ["2.3.5", 122259386], ["3", 1582968228], ["3.1", 2331355622], ["3.1.1", 1880329282], ["3.1.2", 251089429], ["3.1.3", 2847820512], ["3.2", 2756937273], ["3.2.1", 1423172508], ["3.2.2", 3166186837], ["3.2.3", 3074177153]], [["1", 3315353739], ["1.1", 3582543476], ["1.2", 2782637770], ["1.3", 2539105647], ["2", 2856696340], ["2.1", 1687431488], ["2.2", 2676342125], ["2.3", 2539115920], ["2.4", 3791855741], ["3", 2734435205], ["3.1", 3343421386], ["3.2", 3081224759], ["4", 607592743], ["4.1", 3693156225], ["4.2", 1924919835], ["4.3", 1312883609], ["5", 2355280988], ["5.1", 2542234998], ["5.2", 3864748257], ["6", 3335521748], ["6.1", 4267034648], ["6.2", 919478629], ["7", 2221735564], ["7.1", 955052287], ["7.2", 3378935326], ["7.3", 1623558295], ["8", 624398751], ["8.1", 1260214730], ["8.2", 448575983], ["8.3", 2370948895], ["8.4", 2444112458], ["8.5", 3581818670], ["9", 2837002578], ["9.1", 3203000212], ["9.2", 4122547185], ["9.3", 1194917489], ["9.4", 640410725], ["10", 3127226299], ["10.1", 1614529657], ["11", 486253251], ["11.1", 2555816249], ["11.2", 1083073060], ["11.3", 1303776198], ["12", 1283824416], ["12.1", 2382127078], ["13", 4101016065], ["13.1", 1103751092], ["13.2", 790042182], ["13.3", 2107563076], ["13.4", 1702184535], ["14", 3263767273], ["14.1", 3405637407], ["14.2", 2575986350], ["14.3", 2139048184], ["14.4", 1856028658], ["14.5", 852589645], ["15", 2128837369], ["16", 2907941667], ["16.1", 29599039], ["16.2", 2376957877], ["16.3", 2765767025], ["16.4", 199561739], ["16.5", 3786125538], ["16.6", 2863554821], ["17", 3627092790], ["17.1", 121223035], ["17.2", 4130580944], ["18", 3131997055], ["18.1", 4166131700], ["19", 1582452502], ["19.1", 1130458846], ["19.2", 4136246801]], [["1", 3783066689], ["1.1", 4294039686], ["1.2", 3812793445], ["1.3", 3464512067], ["1.4", 3340518000], ["1.5", 3123836375], ["1.6", 3627077768], ["2", 2147807857], ["3", 2665515769], ["4", 4053416635], ["4.1", 351592625], ["5", 1316751431], ["6", 1970161033], ["7", 4134706790], ["8", 692187707], ["9", 1943671505], ["10", 325232730], ["11", 3970929202], ["12", 4206364538], ["13", 1663318135], ["14", 4236853654], ["14.1", 480521494], ["14.2", 2875654841], ["14.3", 2080380374], ["14.4", 3636209978], ["14.5", 266541032], ["14.6", 1075608530]], [["1", 2079965851], ["1.1", 3257393672], ["1.2", 3270762383], ["1.2.1", 711811380], ["1.2.2", 2369829257], ["1.3", 989489010], ["1.4", 3157630854], ["1.5", 663413636], ["1.6", 3716989299], ["1.7", 1306928168], ["1.7.1", 113556135], ["1.7.2", 397063463], ["1.7.3", 624802595], ["1.7.4", 2022711296], ["1.8", 1071795969], ["1.9", 3084548956], ["1.10", 3285210213], ["1.10.1", 3595598794], ["1.10.2", 1845413319], ["1.11", 720040300], ["1.12", 2376157643], ["1.12.1", 225052676], ["1.12.2", 3723752719], ["1.12.3", 3309250772], ["1.12.4", 3303797683], ["1.12.5", 103702904], ["1.13", 3908015005], ["1.13.1", 2674446925], ["1.13.2", 4281211003], ["1.13.3", 2647281809], ["1.13.3.1", 1703047422], ["1.13.3.2", 764099151], ["1.13.4", 745711406], ["1.13.4.1", 4274167640], ["1.13.5", 4073311412], ["1.13.5.1", 3101544655], ["1.13.6", 2155084254], ["1.13.6.1", 3202607478], ["1.14", 2798663366], ["1.15", 108754554], ["1.16", 4009652221], ["1.16.1", 3859222923], ["1.16.2", 3178337635], ["1.16.3", 3399402596], ["1.17", 818114227], ["1.18", 3368358173], ["1.19", 1455712587], ["2", 3177512095], ["2.1", 2788368069], ["2.2", 443211327], ["2.2.1", 2673904961], ["2.2.2", 3196099337], ["2.2.3", 2841764366], ["2.3", 2656895420], ["2.3.1", 1293931139], ["2.3.2", 3179248266], ["2.3.2.1", 2357323892], ["2.3.2.2", 1126602622], ["2.3.3", 3090840402], ["2.4", 2250272861], ["2.5", 3948690694], ["2.5.1", 3642261715], ["2.5.2", 3437988813], ["2.5.3", 2221580916], ["2.5.4", 992127304], ["2.5.4.1", 3919714581], ["2.5.4.2", 2717660867], ["2.5.5", 1109012258], ["2.5.6", 1588997985], ["2.5.7", 1919517812], ["2.5.7.1", 1158861747], ["2.5.8", 4112634454], ["2.6", 3930403204], ["2.7", 3722410215], ["2.8", 2957960970], ["2.8.1", 873806538], ["2.8.1.1", 1836544451], ["2.8.2", 1585458454], ["2.8.3", 2243100708], ["2.8.4", 313457216], ["2.8.5", 140528210], ["2.8.5.1", 2309024607], ["2.8.5.2", 2132244121], ["2.8.5.3", 2590899845], ["2.8.5.4", 1364263591], ["2.8.5.5", 3450107032], ["2.8.5.6", 1920203582], ["2.8.6", 2058678103], ["2.8.6.1", 708792433], ["2.8.6.2", 3089466199], ["2.9", 313064424], ["2.9.1", 1642091811], ["2.10", 1345874064], ["2.11", 4197901310]], [["1", 2167705305], ["1.1", 2066834207], ["1.2", 1834776527], ["1.2.1", 1150906272], ["1.2.2", 3323257437], ["1.2.3", 402215769], ["1.3", 904431539], ["1.3.1", 41543726], ["1.3.2", 999569509], ["1.3.3", 976340005], ["1.3.4", 2599048321], ["1.3.5", 974028256], ["1.3.6", 1011385897], ["1.3.7", 3297370854], ["1.3.8", 3342105058], ["1.3.9", 2388585815], ["1.4", 1788639098], ["1.4.1", 2789666751], ["1.4.2", 4106057860], ["1.4.3", 3883501792], ["1.4.4", 4036245000], ["1.4.5", 3709621734], ["1.4.6", 126564001], ["1.4.7", 2578159134], ["1.4.8", 4030375949], ["1.4.9", 1779093123], ["1.4.10", 960077759], ["1.4.11", 1301698375], ["1.4.12", 1021451886], ["1.4.13", 4276157149], ["1.4.14", 3425072247], ["2", 1691106288], ["2.1", 2252730716], ["2.2", 3865327429], ["2.3", 302849152], ["2.4", 2607853018], ["2.5", 349643670], ["3", 2477525452], ["3.1", 3495963274], ["3.2", 3651316975], ["3.2.1", 2395011939], ["3.2.2", 2397922167], ["3.2.2.1", 2068644661], ["3.2.2.2", 2113855466], ["3.2.2.3", 21858278], ["3.2.2.4", 3861260160], ["3.2.3", 1608387696], ["3.2.3.1", 474551234], ["3.2.3.2", 3457217361], ["3.2.3.3", 576273845], ["3.2.3.4", 1307892814], ["3.2.3.5", 3013289498], ["4", 265946192], ["4.1", 3904951212], ["4.2", 1754308679], ["4.3", 4047123094], ["4.4", 3005132996], ["4.5", 119751084], ["5", 1379822019], ["5.1", 2057093347], ["5.2", 3406464700], ["5.3", 818980617], ["5.4", 1511643983], ["5.5", 538910701], ["6", 1746555216], ["6.1", 2869757178], ["6.2", 1913337377], ["6.3", 4056403380], ["6.4", 3064327134], ["6.5", 688713066], ["7", 3257911520], ["7.1", 1260641759], ["7.2", 3428405702], ["7.3", 3737317039], ["7.4", 1280893681], ["7.5", 772868739], ["8", 3848429943], ["8.1", 2116871242], ["8.2", 4293376213], ["8.3", 1534449945], ["8.4", 233071417], ["8.5", 3366625926], ["8.6", 3160016042], ["8.7", 3539340789], ["8.8", 2749532629], ["8.9", 2742584903], ["8.10", 1928179147], ["8.11", 2245428246], ["8.12", 339141425], ["8.13", 2512629556], ["8.14", 1742028459], ["8.15", 3852865258], ["8.16", 2656605278], ["9", 1753781470], ["9.1", 2426591159], ["9.2", 3411835784], ["9.3", 4156389373], ["9.4", 874199043], ["9.5", 2949034513], ["10", 683906902], ["10.1", 2038854247], ["10.2", 2384572173], ["10.3", 107107435], ["10.3.1", 2809811356], ["10.3.2", 324803277], ["10.3.3", 2789635093], ["10.3.4", 85461924], ["10.3.5", 1136931654], ["10.3.6", 891565402], ["10.3.7", 4232900853], ["10.3.8", 230613861], ["10.3.9", 255659089], ["10.3.10", 2374931177], ["10.3.11", 1827431695], ["10.3.12", 2848600912], ["10.3.13", 4173366732]], [["1", 3593389365], ["1.1", 2049599158], ["1.2", 1310656754], ["1.3", 127665941], ["1.3.1", 1290239815], ["1.3.2", 4019397804], ["1.3.3", 2120041421], ["1.3.4", 3177613634], ["2", 590599728], ["3", 2061710097], ["3.1", 2549623246], ["3.1.1", 1665628607], ["3.1.2", 2530602275], ["3.1.3", 427367870], ["3.1.4", 852066680], ["3.2", 904581532], ["3.2.1", 1001319177], ["3.2.2", 4276019495], ["3.2.3", 2307522982], ["3.2.4", 3529278485], ["4", 393580859], ["4.1", 1004664365], ["4.1.1", 2102659405], ["4.1.2", 248754910], ["4.1.2.1", 3833359904], ["4.1.2.2", 1210561406], ["4.1.3", 2949993941], ["4.1.3.1", 2944636585], ["4.1.3.2", 1501008234], ["4.1.3.3", 726754365], ["4.1.3.4", 331820655], ["4.1.3.5", 3644024856], ["4.1.3.6", 1761469040], ["4.1.3.7", 3429134378], ["4.1.4", 3039282107], ["4.1.4.1", 732579737], ["4.1.4.2", 667506195], ["4.1.4.3", 4213915537], ["4.1.4.4", 53971019], ["4.1.5", 1420460657], ["4.2", 884186616], ["4.2.1", 4062325679], ["4.2.2", 1120290505], ["4.2.3", 657113585], ["5", 3252508910], ["5.1", 1345632226], ["5.1.1", 2277423268], ["5.1.2", 1596153755], ["5.1.3", 716144904], ["5.1.4", 1405411912], ["5.2", 899800046], ["5.2.1", 3317134367], ["5.2.2", 4228620138], ["5.2.3", 2260768321], ["5.2.4", 1835657507], ["5.3", 2304173143], ["5.3.1", 2001997231], ["5.3.1.1", 571981677], ["5.3.1.2", 4002636740], ["5.3.1.3", 36102575], ["5.3.1.4", 3917995261], ["5.3.1.5", 3659998495], ["5.3.2", 900590102], ["5.3.2.1", 3113421222], ["5.3.2.2", 1763202985], ["5.3.2.3", 1838093642], ["5.3.2.4", 2156239910], ["5.3.3", 1339137483], ["5.3.3.1", 3046639310], ["5.3.3.1.1", 3782070474], ["5.3.3.1.2", 2057492517], ["5.3.3.1.3", 1166324062], ["5.3.3.1.4", 3188819410], ["5.3.3.1.5", 1836766466], ["5.3.3.2", 1455689116], ["5.3.4", 3231570054], ["5.3.4.1", 3644993840], ["5.3.4.2", 4154167759], ["5.3.4.3", 2610814212], ["5.3.4.4", 3157665132], ["5.3.5", 341785011], ["5.3.5.1", 610815153], ["5.3.5.2", 1759450128], ["5.3.5.3", 593535299], ["5.3.5.4", 3078198905], ["5.3.6", 2514374939], ["5.3.7", 3209686066], ["5.4", 2912575202], ["5.4.1", 3441971566], ["5.4.2", 2809794385], ["5.4.3", 1670868940], ["5.4.4", 2758816074], ["5.5", 328663948], ["5.6", 2736856948], ["6", 159805725], ["6.1", 1713640986], ["6.2", 1519506857], ["6.3", 23006652], ["7", 930510829], ["7.1", 4159345859], ["7.2", 2361241560], ["7.3", 3807962587], ["7.4", 1932786641], ["8", 1494187393], ["9", 1915594722], ["9.1", 753878351], ["9.2", 512874398], ["10", 3756675778], ["10.1", 3553876332], ["10.2", 74504237]]],base26={"format": "assistente-concurso-v1", "name": "Receita Federal · Analista-Tributário", "source": "RFB · Edital 1/2026 · Analista-Tributário · programa numerado do Anexo I · FGV · https://conhecimento.fgv.br/sites/default/files/concursos/rfb_concuro_edital_2026_minuta_rev_mw_17_12_26-1-1_0.pdf", "examDay": "2027-03-21", "groups": [{"name": "Português", "questions": 10, "weight": 10, "basis": "pontos", "source": "Edital RFB 1/2026 · itens 9.6 e 9.7 · Anexo I, p. 47", "note": "Módulo I · Básicas · 10 questões × 1 = 10 pontos. Mínimo de 50% no módulo e pelo menos um acerto por disciplina.", "body": "1. Compreensão e interpretação de textos de gêneros variados.\n2. Tipos ou modos de organização textual.\n2.1. Narração.\n2.2. Descrição.\n2.3. Argumentação.\n3. Organização e estruturação do texto.\n3.1. Coerência e coesão textual.\n3.1.1. Referenciação, substituição e repetição.\n3.1.2. Emprego de conectores e relações de sentido por eles estabelecidas.\n3.1.3. Encadeamento e progressão das ideias no texto.\n4. Semântica.\n4.1. Significado e emprego de palavras e expressões no contexto.\n4.2. Sinonímia, antonímia e polissemia.\n4.3. Sentido literal e figurado.\n5. Morfologia.\n5.1. Reconhecimento, emprego e sentido das classes de palavras.\n5.2. Processos de formação e flexão de palavras.\n5.3. Emprego de tempos e modos verbais.\n6. Sintaxe.\n6.1. Frase, oração e período.\n6.2. Termos da oração.\n6.3. Relações de coordenação e subordinação.\n6.4. Concordância nominal e verbal.\n6.5. Transitividade verbal e regência nominal e verbal.\n6.6. Colocação dos pronomes átonos.\n7. Ortografia e acentuação gráfica.\n7.1. Ortografia.\n7.2. Acentuação gráfica.\n8. Emprego do sinal indicativo de crase.\n9. Pontuação.\n9.1. Emprego dos sinais de pontuação.\n9.2. Efeitos de sentido decorrentes da pontuação.\n10. Reescrita de frases, períodos e parágrafos.\n10.1. Substituição de palavras e trechos.\n10.2. Deslocamento e reorganização de estruturas.\n10.3. Paralelismo.\n10.4. Preservação e alteração de sentidos.\n11. Variação linguística.\n11.1. Níveis de formalidade.\n11.2. Adequação à norma-padrão. Observação: os conteúdos deste programa serão abordados sob a perspectiva textual, considerando-se sua função na organização, na compreensão e na construção dos sentidos dos textos, sem ênfase em nomenclaturas, classificações ou exceções gramaticais descontextualizadas."}, {"name": "Inglês", "questions": 8, "weight": 8, "basis": "pontos", "source": "Edital RFB 1/2026 · itens 9.6 e 9.7 · Anexo I, p. 47", "note": "Módulo I · Básicas · 8 questões × 1 = 8 pontos. Mínimo de 50% no módulo e pelo menos um acerto por disciplina.", "body": "1. Compreensão e interpretação de textos em língua inglesa.\n1.1. Vocabulário e estruturas gramaticais relevantes à construção dos sentidos do texto.\n1.2. Identificação de ideias principais e secundárias.\n1.3. Identificação de informações explícitas e implícitas e realização de inferências.\n1.4. Relações entre informações e ideias apresentadas em um mesmo texto ou em textos distintos. Observação: os conhecimentos de vocabulário e de estruturas gramaticais serão avaliados de forma contextualizada, em função de sua contribuição para a compreensão e a construção dos sentidos dos textos."}, {"name": "Raciocínio Lógico-Matemático e Estatística", "questions": 8, "weight": 8, "basis": "pontos", "source": "Edital RFB 1/2026 · itens 9.6 e 9.7 · Anexo I, p. 47–48", "note": "Módulo I · Básicas · 8 questões × 1 = 8 pontos. Mínimo de 50% no módulo e pelo menos um acerto por disciplina.", "body": "1. Raciocínio Lógico-Matemático.\n1.1. Lógica.\n1.1.1. Proposições.\n1.1.2. Conectivos.\n1.1.3. Equivalências lógicas.\n1.1.4. Quantificadores.\n1.1.5. Predicados.\n1.2. Conjuntos e suas operações.\n1.2.1. Diagramas.\n1.3. Números inteiros, racionais e reais, suas operações, porcentagem e juros.\n1.4. Proporcionalidade direta e inversa.\n1.5. Medidas.\n1.5.1. Comprimento.\n1.5.2. Área.\n1.5.3. Volume.\n1.5.4. Massa.\n1.5.5. Tempo.\n1.6. Estrutura lógica de relações arbitrárias entre pessoas, lugares, objetos ou eventos fictícios.\n1.6.1. Dedução de novas informações das relações fornecidas.\n1.6.2. Avaliação das condições usadas para estabelecer a estrutura das relações fornecidas.\n1.7. Compreensão e análise da lógica de uma situação, utilizando as funções intelectuais.\n1.7.1. Raciocínio verbal.\n1.7.2. Raciocínio matemático.\n1.7.3. Raciocínio sequencial.\n1.7.4. Orientação espacial.\n1.7.5. Orientação temporal.\n1.7.6. Formação de conceitos.\n1.7.7. Discriminação de elementos.\n1.8. Compreensão de dados apresentados em gráficos e tabelas.\n1.9. Raciocínio lógico envolvendo problemas aritméticos, geométricos e matriciais.\n1.10. Problemas de contagem e noções de probabilidade.\n1.11. Geometria básica.\n1.11.1. Ângulos.\n1.11.2. Triângulos.\n1.11.3. Polígonos.\n1.11.4. Distâncias.\n1.11.5. Proporcionalidade.\n1.11.6. Perímetro.\n1.11.7. Área.\n1.12. Plano cartesiano.\n1.12.1. Sistema de coordenadas.\n1.12.2. Distância.\n1.13. Problemas de lógica e raciocínio.\n2. Estatística.\n2.1. Estatística descritiva.\n2.1.1. Tabelas.\n2.1.2. Gráficos.\n2.1.3. Medidas de tendência central.\n2.1.4. Dispersão.\n2.1.5. Posição.\n2.2. Probabilidade.\n2.2.1. Probabilidade condicional.\n2.2.2. Independência.\n2.2.3. Teorema de Bayes.\n2.2.4. Distribuições de probabilidade.\n2.2.4.1. Binomial.\n2.2.4.2. Poisson.\n2.2.4.3. Normal.\n2.2.4.4. Exponencial.\n2.3. Inferência estatística.\n2.3.1. Amostragem.\n2.3.2. Estimação pontual.\n2.3.3. Estimação intervalar.\n2.3.4. Testes de hipóteses.\n2.3.5. Valor-p.\n2.3.6. Poder do teste.\n2.4. Correlação e regressão.\n2.4.1. Correlação.\n2.4.2. Regressão linear simples.\n2.4.3. Regressão linear múltipla.\n2.4.4. Regressão logística."}, {"name": "Direito Constitucional", "questions": 8, "weight": 8, "basis": "pontos", "source": "Edital RFB 1/2026 · itens 9.6 e 9.7 · Anexo I, p. 48", "note": "Módulo I · Básicas · 8 questões × 1 = 8 pontos. Mínimo de 50% no módulo e pelo menos um acerto por disciplina.", "body": "1. Teoria Geral do Estado.\n2. Os Poderes do Estado e as respectivas funções.\n3. Teoria geral da Constituição.\n3.1. Conceito.\n3.2. Origens.\n3.3. Conteúdo e elementos.\n3.4. Estrutura.\n3.5. Classificação.\n3.6. Hermenêutica e interpretação constitucional.\n4. Supremacia da Constituição.\n5. Aplicabilidade e eficácia das normas constitucionais.\n5.1. Normas de eficácia plena, contida e limitada.\n5.2. Normas programáticas.\n6. Poder constituinte.\n7. Os princípios constitucionais.\n8. Controle de constitucionalidade.\n8.1. Conceito, espécies e modelos de controle de constitucionalidade.\n8.2. Inconstitucionalidade por ação e por omissão.\n8.3. Controle difuso e controle concentrado.\n8.4. Competência dos tribunais.\n8.5. Efeitos das decisões no controle de constitucionalidade.\n9. Emenda, reforma e revisão constitucional.\n10. Hierarquia das normas jurídicas.\n11. Dos princípios fundamentais da Constituição da República Federativa do Brasil.\n12. Dos direitos e garantias fundamentais.\n13. Da organização político-administrativa do Estado: União, Estados, Distrito Federal e Municípios.\n13.1. Repartição constitucional de competências.\n13.2. Da Administração Pública: princípios e disposições gerais.\n13.3. Dos servidores públicos.\n14. A organização dos Poderes.\n14.1. O Poder Legislativo.\n14.1.1. A fiscalização contábil, financeira e orçamentária.\n14.1.2. Controle externo e sistemas de controle interno.\n14.1.3. Tribunal de Contas da União.\n14.1.4. Processo legislativo.\n14.2. O Poder Executivo.\n14.2.1. O Presidente e o Vice-Presidente da República.\n14.2.2. As atribuições do Presidente da República.\n14.2.3. A responsabilidade do Presidente da República.\n14.2.4. Os Ministros de Estado.\n14.3. O Poder Judiciário.\n14.3.1. Disposições gerais.\n14.3.2. O Supremo Tribunal Federal.\n14.3.3. O Superior Tribunal de Justiça.\n14.3.4. Os Tribunais Regionais Federais e os Juízes Federais.\n15. Funções essenciais à Justiça: Ministério Público, Advocacia Pública, Advocacia e Defensoria Pública.\n16. A defesa do Estado e das instituições democráticas.\n17. Da tributação e do orçamento.\n17.1. Sistema Tributário Nacional.\n17.1.1. Disposições gerais.\n17.1.2. Repartição das receitas tributárias.\n17.2. Das finanças públicas.\n17.2.1. Do orçamento.\n18. Da ordem econômica e financeira.\n19. Da ordem social.\n20. Das disposições constitucionais gerais e do Ato das Disposições Constitucionais Transitórias (ADCT)."}, {"name": "Direito Administrativo", "questions": 8, "weight": 8, "basis": "pontos", "source": "Edital RFB 1/2026 · itens 9.6 e 9.7 · Anexo I, p. 48–49", "note": "Módulo I · Básicas · 8 questões × 1 = 8 pontos. Mínimo de 50% no módulo e pelo menos um acerto por disciplina.", "body": "1. Administração pública: princípios básicos.\n2. Poderes administrativos.\n2.1. Poder hierárquico.\n2.2. Poder disciplinar.\n2.3. Poder regulamentar.\n2.4. Poder de polícia.\n2.5. Uso e abuso do poder.\n3. Ato administrativo.\n3.1. Conceito, requisitos e atributos.\n3.2. Anulação, revogação e convalidação.\n3.3. Discricionariedade e vinculação.\n4. Organização administrativa.\n4.1. Administração direta e indireta.\n4.2. Administração centralizada e descentralizada.\n4.2.1. Autarquias.\n4.2.2. Fundações.\n4.2.3. Empresas públicas.\n4.2.4. Sociedades de economia mista.\n5. Consórcios públicos (Lei nº 11.107/2005).\n6. Órgãos públicos.\n6.1. Conceito.\n6.2. Natureza.\n6.3. Classificação.\n7. Servidores públicos.\n7.1. Cargo.\n7.2. Emprego público.\n7.3. Função pública.\n8. Regime Jurídico dos Servidores Públicos Civis da União (Lei nº 8.112/1990).\n8.1. Disposições preliminares.\n8.1.1. Provimento.\n8.1.2. Vacância.\n8.1.3. Remoção.\n8.1.4. Redistribuição.\n8.1.5. Substituição.\n8.2. Direitos e vantagens.\n8.2.1. Vencimento.\n8.2.2. Remuneração.\n8.2.3. Vantagens.\n8.2.4. Férias.\n8.2.5. Licenças.\n8.2.6. Afastamentos.\n8.2.7. Direito de petição.\n8.3. Regime disciplinar.\n8.3.1. Deveres e proibições.\n8.3.2. Acumulação.\n8.3.3. Responsabilidades.\n8.3.4. Penalidades.\n8.4. Processo administrativo disciplinar.\n9. Processo administrativo (Lei nº 9.784/1999).\n10. Controle e responsabilização da administração.\n10.1. Controle administrativo.\n10.2. Controle judicial.\n10.3. Controle legislativo.\n11. Responsabilidade extracontratual do Estado.\n12. Improbidade Administrativa (Lei nº 8.429/1992).\n13. Lei de Licitações e Contratos da Administração Pública (Lei nº 14.133/2021).\n14. Serviços públicos.\n14.1. Disposições Preliminares.\n14.1.1. Conceito.\n14.1.2. Pressupostos constitucionais.\n14.1.3. Regime jurídico.\n14.1.4. Princípios do serviço público.\n14.1.5. Usuário.\n14.1.6. Titularidade.\n14.2. Delegação de serviço público.\n14.2.1. Autorização.\n14.2.2. Permissão.\n14.2.3. Concessão.\n15. Bens públicos.\n15.1. Disposições Preliminares.\n15.1.1. Regime jurídico.\n15.1.2. Classificação.\n15.1.3. Administração.\n15.1.4. Aquisição.\n15.1.5. Alienação.\n15.2. Utilização por terceiros.\n15.2.1. Autorização de uso.\n15.2.2. Permissão de uso.\n15.2.3. Concessão de uso.\n15.2.4. Concessão de direito real de uso.\n15.2.5. Cessão de uso.\n16. Intervenção do Estado na propriedade.\n16.1. Desapropriação.\n16.2. Servidão administrativa.\n16.3. Tombamento.\n16.4. Requisição administrativa.\n16.5. Ocupação temporária.\n16.6. Limitação administrativa.\n17. Terceiro Setor.\n17.1. Entes paraestatais.\n18. Lei Geral de Proteção de Dados Pessoais (Lei nº 13.709/2018).\n19. Lei de Acesso à Informação (Lei nº 12.527/2011)."}, {"name": "Administração Geral e Pública e Finanças Públicas", "questions": 8, "weight": 8, "basis": "pontos", "source": "Edital RFB 1/2026 · itens 9.6 e 9.7 · Anexo I, p. 49", "note": "Módulo I · Básicas · 8 questões × 1 = 8 pontos. Mínimo de 50% no módulo e pelo menos um acerto por disciplina.", "body": "1. Administração Geral:\n1.1. Fundamentos da Administração e das Organizações.\n1.1.1. Abordagem clássica.\n1.1.2. Abordagem burocrática.\n1.1.3. Abordagem das relações humanas.\n1.1.4. Abordagem sistêmica.\n1.1.5. Abordagem contingencial.\n1.2. Funções da administração.\n1.2.1. Planejamento.\n1.2.2. Organização.\n1.2.3. Direção.\n1.2.4. Controle.\n1.3. Níveis de planejamento.\n1.3.1. Planejamento estratégico.\n1.3.2. Planejamento tático.\n1.3.3. Planejamento operacional.\n1.4. Comportamento Organizacional e Gestão de Pessoas.\n1.4.1. Comportamento organizacional.\n1.4.1.1. Cultura organizacional.\n1.4.1.2. Motivação.\n1.4.1.3. Liderança.\n1.4.1.4. Comunicação organizacional.\n1.4.1.5. Trabalho em equipe.\n1.4.1.6. Gestão de conflitos e negociação.\n1.4.2. Gestão de pessoas.\n1.4.2.1. Planejamento da força de trabalho.\n1.4.2.2. Gestão por competências.\n1.4.2.3. Gestão do desempenho.\n1.5. Gestão Organizacional.\n1.5.1. Gestão por resultados.\n1.5.1.1. Objetivos e metas.\n1.5.1.2. Indicadores de desempenho.\n1.5.1.3. Monitoramento e avaliação de resultados.\n1.5.2. Gestão de processos.\n1.5.2.1. Abordagem por processos.\n1.5.2.2. Mapeamento e análise de processos.\n1.5.2.3. Racionalização e melhoria de processos.\n1.5.2.4. Gerenciamento de Processos de Negócio (Business Process Management – BPM).\n1.5.3. Gestão de projetos.\n1.5.3.1. Ciclo de vida de projetos.\n1.5.3.2. Planejamento, execução, monitoramento e encerramento de projetos.\n1.5.4. Gestão de riscos.\n1.5.4.1. Identificação de riscos.\n1.5.4.2. Avaliação de riscos.\n1.5.4.3. Tratamento de riscos.\n1.5.4.4. Monitoramento de riscos.\n2. Administração Pública:\n2.1. Administração e Governança Públicas.\n2.1.1. Evolução da Administração Pública.\n2.1.1.1. Modelo patrimonial.\n2.1.1.2. Modelo burocrático.\n2.1.1.3. Modelo gerencial.\n2.1.2. Nova Gestão Pública (New Public Management – NPM).\n2.1.3. Governança e gestão públicas.\n2.1.3.1. Conceitos, distinções e relações.\n2.1.3.2. Funções da governança pública: avaliar, direcionar e monitorar.\n2.1.3.3. Mecanismos de governança pública: liderança, estratégia e controle.\n2.1.3.4. Entregas, resultados e geração de valor público.\n2.1.4. Transparência, accountability, participação e controle social.\n2.2. Governo Digital, Serviços Públicos e Inovação.\n2.2.1. Princípios e diretrizes do governo digital e da eficiência pública.\n2.2.2. Transformação digital e integração de serviços e canais de atendimento.\n2.2.3. Prestação de serviços públicos com foco no usuário.\n2.2.3.1. Simplificação e acessibilidade.\n2.2.3.2. Experiência e satisfação dos usuários.\n2.2.4. Inovação e transformação de processos e serviços públicos.\n2.2.4.1. Redesenho e melhoria de processos e serviços.\n2.2.4.2. Incorporação de tecnologias aos processos de trabalho.\n2.3. Ciclo de políticas públicas.\n2.3.1. Formação da agenda.\n2.3.2. Formulação.\n2.3.3. Implementação.\n2.3.4. Monitoramento.\n2.3.5. Avaliação.\n3. Finanças Públicas:\n3.1. Funções econômicas do Estado.\n3.1.1. Função alocativa.\n3.1.2. Função distributiva.\n3.1.3. Função estabilizadora.\n3.2. Financiamento da atuação estatal.\n3.2.1. Ingressos e receitas públicos: conceitos, distinções e classificações fundamentais.\n3.2.2. Fontes tributárias e não tributárias de financiamento público.\n3.2.3. Tributação como instrumento de financiamento do Estado e de atuação econômica e social"}, {"name": "Fluência em Dados", "questions": 10, "weight": 10, "basis": "pontos", "source": "Edital RFB 1/2026 · itens 9.6 e 9.7 · Anexo I, p. 49–50", "note": "Módulo I · Básicas · 10 questões × 1 = 10 pontos. Mínimo de 50% no módulo e pelo menos um acerto por disciplina.", "body": "1. Conceitos.\n1.1. Atributos.\n1.2. Métricas.\n1.3. Transformação de dados.\n2. Análise de Dados.\n2.1. Conceitos de analytics.\n2.2. Agrupamentos.\n2.3. Tendências.\n2.4. Projeções.\n3. Visualização de dados.\n3.1. Microsoft Fabric.\n3.2. Bibliotecas de visualização de dados para Python, R e JavaScript.\n4. Governança de Dados.\n4.1. Conceitos.\n4.2. Papéis.\n4.3. Tipos: centralizada, compartilhada e federada.\n5. Qualidade de Dados.\n5.1. Conceitos.\n5.2. Dimensões.\n6. Versionamento de códigos.\n6.1. Ferramentas.\n6.2. Comandos.\n7. Linguagens de programação.\n7.1. SQL.\n7.2. Python.\n7.3. R.\n8. Bancos de dados.\n8.1. Bancos de dados relacionais.\n8.2. Bancos de dados não relacionais.\n8.3. Modelagem de dados.\n8.4. Principais SGBDs relacionais.\n8.5. Principais SGBDs não relacionais (NoSQL).\n9. Big Data.\n9.1. Soluções para Big Data.\n9.2. Big Data em relação a outras disciplinas.\n9.3. Arquitetura de Big Data.\n9.4. Modelos de entrega e distribuição de serviços de Big Data.\n10. Computação em nuvens.\n10.1. Plataformas de computação em nuvem para Big Data.\n11. Ciência de dados.\n11.1. Importância da informação.\n11.2. Ciclo de vida do processo de ciência de dados.\n11.3. Papéis dos envolvidos em projetos de ciência de dados.\n12. Inteligência Artificial.\n12.1. Conceitos e aplicações de inteligência artificial e de aprendizado de máquina.\n13. Inteligência artificial generativa.\n13.1. Modelos de linguagem de grande escala (LLMs).\n13.2. Capacidades e limitações.\n13.3. Erro probabilístico, alucinação e viés algorítmico.\n13.4. Conceitos básicos de engenharia de prompts e de verificação de resultados gerados.\n14. Ética, riscos e governança da inteligência artificial.\n14.1. Transparência e explicabilidade.\n14.2. Mitigação de vieses.\n14.3. Supervisão humana e responsabilidade decisória do agente público.\n14.4. Proteção de dados pessoais e protegidos por sigilo legal em sistemas de inteligência artificial.\n14.5. Política de Inteligência Artificial no âmbito da Secretaria Especial da Receita Federal do Brasil (Portaria RFB nº 647/2026).\n15. Processamento de linguagem natural.\n16. Segurança da informação aplicada à fluência em dados.\n16.1. Conceitos fundamentais de confidencialidade, integridade, disponibilidade e autenticidade.\n16.2. Classificação da informação.\n16.3. Privacidade e proteção de dados.\n16.4. Controle de acesso.\n16.5. Principais riscos em projetos orientados por dados: vazamento, alteração indevida, acesso não autorizado, perda de dados e uso inadequado.\n16.6. Compartilhamento seguro de arquivos, pastas, dashboards e relatórios.\n17. Criptografia e proteção técnica básica.\n17.1. Noções de criptografia em repouso e em trânsito.\n17.2. HTTPS, VPN e armazenamento criptografado.\n18. Riscos humanos e engenharia social: phishing, smishing, golpes por e-mail e mensagens falsas.\n18.1. Manipulação para obtenção de dados.\n19. Segurança em dados usados por IA e automação.\n19.1. Riscos ao inserir dados sensíveis em ferramentas de IA e vazamento de informações em prompts.\n19.2. Cuidados com bases usadas para treinamento, teste e validação."}, {"name": "Contabilidade Geral", "questions": 16, "weight": 32, "basis": "pontos", "source": "Edital RFB 1/2026 · itens 9.6 e 9.7 · Anexo I, p. 50–51", "note": "Módulo II · Específicas · 16 questões × 2 = 32 pontos. Mínimo de 50% no módulo e pelo menos um acerto por disciplina.", "body": "1. Estrutura Conceitual para Elaboração e Divulgação de Relatório Contábil-Financeiro aprovado pelo Conselho Federal de Contabilidade (Normas Brasileiras de Contabilidade – Técnicas Gerais (NBC TG)).\n1.1. Patrimônio: componentes patrimoniais, ativo, passivo e situação líquida. Equação fundamental do patrimônio.\n1.2. Características fundamentais e de melhoria da informação contábil.\n1.3. Entidade que Reporta versus Pessoa Jurídica.\n1.4. Ativos: conceitos, estrutura, classificações, contas, processos de avaliação, registros contábeis e evidenciações.\n1.5. Passivos: conceitos, estrutura, classificações, contas, processos de avaliação, registros contábeis e evidenciações.\n1.6. Patrimônio líquido: capital social, adiantamentos para aumento de capital, ajustes de avaliação patrimonial, ações em tesouraria, prejuízos acumulados, reservas de capital e de lucros, cálculos, constituição, utilização, reversão, registros contábeis e formas de evidenciação.\n2. Fatos contábeis e respectivas variações patrimoniais.\n3. Sistema de contas, contas patrimoniais, de resultado e plano de contas.\n4. Escrituração: conceito e métodos, partidas dobradas, lançamento contábil, rotina, fórmulas, processos de escrituração.\n4.1. Livros Contábeis Obrigatórios, SPED Contábil.\n5. Balancete de verificação: conceito, forma, apresentação, finalidade, elaboração.\n6. Provisões, Passivos Contingentes e Ativos Contingentes (NBC TG 25).\n7. Tratamento das Depreciações, amortização e exaustão, conceitos, determinação da vida útil, forma de cálculo e registros (NBC TG 27 (R4)).\n8. Operações financeiras ativas e passivas, tratamento contábil e cálculo das variações monetárias, das receitas e despesas financeiras, empréstimos e financiamentos: apropriação de principal, juros transcorridos e a transcorrer e tratamento técnico dos ajustes a valor presente.\n9. Despesas antecipadas e receitas antecipadas.\n10. Folha de pagamentos: cálculos, tratamento de encargos e contabilização.\n11. Operações com mercadorias, fatores que alteram valores de compra e venda, forma de registro e apuração do custo das mercadorias ou dos serviços vendidos (NBC TG 16 (R2)).\n12. Ativos Intangíveis, conceito, apropriação, forma de avaliação e registros contábeis (NBC TG 04(R4)).\n13. Apuração do Resultado, incorporação e distribuição do resultado, compensação de prejuízos, tratamento dos dividendos e juros sobre capital próprio, transferência do lucro líquido para reservas, forma de cálculo, utilização e reversão de Reservas (Lei n. 6.404/76 e NBC).\n14. Demonstrações Contábeis, obrigatoriedade de apresentação e elaboração (Lei n. 6.404/76 e NBC).\n14.1. Balanço Patrimonial: obrigatoriedade, apresentação, conteúdo dos grupos e subgrupos.\n14.2. Demonstração do Resultado do Exercício: estrutura, evidenciação, características e elaboração.\n14.3. Demonstração do Resultado Abrangente: conceito, conteúdo e forma de apresentação.\n14.4. Demonstração de Mutações do Patrimônio Líquido: conceito, conteúdo e forma de apresentação.\n14.5. Demonstração do Fluxo de Caixa: obrigatoriedade, conceito, métodos de elaboração e forma de apresentação.\n14.6. Demonstração do Valor Adicionado: conceito, forma de apresentação e elaboração."}, {"name": "Direito Tributário e Previdenciário", "questions": 20, "weight": 40, "basis": "pontos", "source": "Edital RFB 1/2026 · itens 9.6 e 9.7 · Anexo I, p. 51–52", "note": "Módulo II · Específicas · 20 questões × 2 = 40 pontos. Mínimo de 50% no módulo e pelo menos um acerto por disciplina. Discursiva de 20 a 30 linhas, mínimo de 15 dos 30 pontos.", "body": "1. Direito Tributário.\n1.1. Competência tributária.\n1.2. Limitações constitucionais ao poder de tributar.\n1.2.1. Imunidades.\n1.2.2. Princípios constitucionais tributários.\n1.3. Tributos: conceito, espécies, elementos e classificação.\n1.4. Tributos de competência da União.\n1.5. Tributos de competência dos Estados e do Distrito Federal.\n1.6. Tributos de competência dos Municípios.\n1.7. Legislação tributária.\n1.7.1. Fontes do Direito Tributário.\n1.7.2. Vigência da legislação tributária.\n1.7.3. Aplicação da legislação tributária.\n1.7.4. Interpretação e integração da legislação tributária.\n1.8. Obrigação tributária principal e acessória.\n1.9. Fato gerador da obrigação tributária.\n1.10. Sujeição ativa e passiva.\n1.10.1. Solidariedade.\n1.10.2. Capacidade tributária.\n1.11. Domicílio tributário.\n1.12. Responsabilidade tributária.\n1.12.1. Conceito.\n1.12.2. Responsabilidade dos sucessores.\n1.12.3. Responsabilidade de terceiros.\n1.12.4. Responsabilidade por infrações.\n1.12.5. Substituição tributária.\n1.13. Crédito tributário.\n1.13.1. Conceito.\n1.13.2. Constituição do crédito tributário.\n1.13.3. Lançamento.\n1.13.3.1. Modalidades de lançamento.\n1.13.3.2. Hipóteses de alteração do lançamento.\n1.13.4. Suspensão da exigibilidade do crédito tributário.\n1.13.4.1. Modalidades.\n1.13.5. Extinção do crédito tributário.\n1.13.5.1. Modalidades.\n1.13.6. Exclusão do crédito tributário.\n1.13.6.1. Modalidades.\n1.14. Pagamento indevido, repetição do indébito e compensação.\n1.15. Garantias e privilégios do crédito tributário.\n1.16. Administração tributária.\n1.16.1. Fiscalização.\n1.16.2. Dívida ativa.\n1.16.3. Certidões negativas.\n1.17. Sigilo fiscal.\n1.18. Código de Defesa do Contribuinte (Lei Complementar nº 225/2026).\n1.19. Processo Administrativo Fiscal (Decreto nº 70.235/1972).\n2. Direito Previdenciário.\n2.1. Aspectos teóricos e conceituais da Seguridade Social e Previdência Social.\n2.2. Seguridade Social.\n2.2.1. Origem e evolução legislativa no Brasil.\n2.2.2. Conceituação e distinções: saúde, previdência e assistência.\n2.2.3. Organização e princípios constitucionais.\n2.3. Legislação previdenciária.\n2.3.1. Conteúdo, fontes e autonomia.\n2.3.2. Aplicação das normas previdenciárias.\n2.3.2.1. Vigência, hierarquia, interpretação, integração e eficácia das normas.\n2.3.2.2. Direito intertemporal, direito adquirido, expectativa de direito e proteção da confiança.\n2.3.3. Orientação dos tribunais superiores.\n2.4. Previdência Social: modelos, noções sobre Regime Geral, Regimes Próprios, Regimes Especiais e Previdência Complementar.\n2.5. Regime Geral de Previdência Social.\n2.5.1. Princípios e objetivos.\n2.5.2. O Conselho Nacional de Previdência Social (CNPS).\n2.5.3. Organização da Seguridade Social e Plano de Custeio (Lei nº 8.212/1991).\n2.5.4. Relação Jurídica de Previdência Social.\n2.5.4.1. Filiação e inscrição.\n2.5.4.2. Período de carência.\n2.5.5. Segurados obrigatórios.\n2.5.6. Conceito, características e abrangência de: empregado, empregado doméstico, empresário, contribuinte individual, equiparado ao contribuinte individual, microempreendedor individual (MEI), trabalhador avulso e segurado especial e segurado facultativo.\n2.5.7. Qualidade de segurado: manutenção e perda.\n2.5.7.1. Período de graça.\n2.5.8. Dependentes: conceito, características, filiação e inscrição.\n2.6. Trabalhadores excluídos do Regime Geral.\n2.7. Empresa e empregador doméstico: conceito previdenciário.\n2.8. Financiamento da seguridade social.\n2.8.1. Fontes de custeio.\n2.8.1.1. Contribuições sociais: natureza e espécies.\n2.8.2. Receitas da União.\n2.8.3. Receitas das contribuições sociais: dos segurados, das empresas, do empregador doméstico, do produtor rural, do clube de futebol profissional, de concursos de prognósticos e de outras fontes.\n2.8.4. Prescrição e decadência.\n2.8.5. Salário de contribuição.\n2.8.5.1. Conceito.\n2.8.5.2. Parcelas integrantes e parcelas não integrantes.\n2.8.5.3. Limites mínimo e máximo.\n2.8.5.4. Salário-base: enquadramento, fracionamento, progressão e regressão.\n2.8.5.5. Proporcionalidade.\n2.8.5.6. Reajustamento.\n2.8.6. Arrecadação e recolhimento das contribuições destinadas à seguridade social.\n2.8.6.1. Obrigações da empresa e demais contribuintes.\n2.8.6.2. Prazo de recolhimento.\n2.9. Responsabilidade solidária: conceito, natureza jurídica e características.\n2.9.1. Aplicação na construção civil, na cessão de mão de obra e em grupo econômico.\n2.10. Isenções e parcelamentos de contribuições: requisitos, manutenção e perda.\n2.11. Ilícito tributário: ilícito administrativo tributário, infrações à legislação previdenciária, ilícito penal previdenciário, crimes contra a seguridade social."}, {"name": "Legislação Tributária", "questions": 22, "weight": 44, "basis": "pontos", "source": "Edital RFB 1/2026 · itens 9.6 e 9.7 · Anexo I, p. 52", "note": "Módulo II · Específicas · 22 questões × 2 = 44 pontos. Mínimo de 50% no módulo e pelo menos um acerto por disciplina.", "body": "1. Imposto sobre a Renda e Proventos de Qualquer Natureza.\n1.1. Princípios e regras constitucionais aplicáveis ao imposto.\n1.2. Critérios orientadores.\n1.2.1. Renda e Proventos. Conceito.\n1.2.2. Disponibilidade econômica ou jurídica.\n1.2.3. Acréscimo patrimonial.\n1.3. Tributação das Pessoas Físicas.\n1.3.1. Fato Gerador.\n1.3.2. Sujeição Passiva.\n1.3.3. Base de Cálculo.\n1.3.4. Deduções.\n1.3.5. Tributação exclusiva.\n1.3.6. Sistema de bases correntes.\n1.3.7. Recolhimento mensal obrigatório (carnê-leão).\n1.3.8. Tributação definitiva.\n1.3.9. Ajuste anual.\n1.4. Tributação das Pessoas Jurídicas.\n1.4.1. Fato Gerador.\n1.4.2. Sujeição Passiva.\n1.4.3. Base de Cálculo.\n1.4.4. Despesas dedutíveis e indedutíveis.\n1.4.5. Lucro Real.\n1.4.6. Lucro Presumido.\n1.4.7. Lucro Arbitrado.\n1.4.8. Lucros, rendimentos e ganhos de capital obtidos no exterior.\n1.4.9. Preços de transferência.\n1.4.10. Investimentos em sociedades coligadas e controladas avaliados pelo método do patrimônio líquido.\n1.4.11. Reorganizações societárias.\n1.4.12. Tributação na fonte.\n1.4.13. Regime de caixa e regime de competência.\n1.4.14. Apuração.\n2. Contribuição Social sobre o Lucro Líquido.\n2.1. Princípios e regras constitucionais aplicáveis à contribuição.\n2.2. Fato Gerador.\n2.3. Sujeição Passiva.\n2.4. Base de Cálculo.\n2.5. Apuração.\n3. Contribuições Sociais.\n3.1. Princípios e regras constitucionais aplicáveis às contribuições sociais.\n3.2. Contribuição para o PIS/Pasep e Contribuição para o Financiamento da Seguridade Social – COFINS.\n3.2.1. Princípios e regras constitucionais aplicáveis às contribuições.\n3.2.2. Regime de apuração cumulativa.\n3.2.2.1. Fato Gerador.\n3.2.2.2. Sujeição Passiva.\n3.2.2.3. Base de Cálculo.\n3.2.2.4. Apuração.\n3.2.3. Regime de apuração não cumulativa.\n3.2.3.1. Fato Gerador.\n3.2.3.2. Sujeição Passiva.\n3.2.3.3. Créditos.\n3.2.3.4. Base de Cálculo.\n3.2.3.5. Apuração.\n4. Imposto sobre Produtos Industrializados.\n4.1. Princípios e regras constitucionais aplicáveis ao imposto.\n4.2. Fato Gerador.\n4.3. Sujeição Passiva.\n4.4. Base de Cálculo.\n4.5. Apuração.\n5. Imposto sobre Operações de Crédito, Câmbio e Seguro, ou relativas a Títulos ou Valores Mobiliários.\n5.1. Princípios e regras constitucionais aplicáveis ao imposto.\n5.2. Fato Gerador.\n5.3. Sujeição Passiva.\n5.4. Base de Cálculo.\n5.5. Apuração.\n6. Imposto sobre a Propriedade Territorial Rural.\n6.1. Princípios e regras constitucionais aplicáveis ao imposto.\n6.2. Fato Gerador.\n6.3. Sujeição Passiva.\n6.4. Base de Cálculo.\n6.5. Apuração.\n7. Contribuição de Intervenção no Domínio Econômico incidente sobre a comercialização de petróleo e seus derivados, gás natural e seus derivados, e álcool etílico combustível.\n7.1. Princípios e regras constitucionais aplicáveis à contribuição.\n7.2. Fato Gerador.\n7.3. Sujeição Passiva.\n7.4. Base de Cálculo.\n7.5. Apuração.\n8. Contribuição Social sobre Bens e Serviços nas Operações sobre Bens e Serviços.\n8.1. Princípios e regras constitucionais aplicáveis à contribuição.\n8.2. Hipóteses de Incidência.\n8.3. Imunidades.\n8.4. Fato Gerador.\n8.5. Local da operação.\n8.6. Base de Cálculo.\n8.7. Alíquotas.\n8.8. Sujeição passiva.\n8.9. Modalidades de extinção dos débitos.\n8.10. Pagamento indevido ou a maior.\n8.11. Ressarcimento.\n8.12. Regimes de Apuração.\n8.13. Não Cumulatividade.\n8.14. Devolução e Cancelamento.\n8.15. Correção do valor do débito.\n8.16. Bens e Serviços de uso ou consumo pessoal.\n9. Imposto Seletivo.\n9.1. Princípios e regras constitucionais aplicáveis ao imposto.\n9.2. Fato Gerador.\n9.3. Sujeição Passiva.\n9.4. Base de Cálculo.\n9.5. Apuração.\n10. Simples Nacional.\n10.1. Definição de Microempresa e Empresa de Pequeno Porte.\n10.2. Inscrição e Baixa.\n10.3. Tributos e Contribuições.\n10.3.1. Instituição e Abrangência.\n10.3.2. Vedações ao ingresso.\n10.3.3. Alíquotas e Base de Cálculo.\n10.3.4. Recolhimento dos tributos devidos.\n10.3.5. Repasse da arrecadação.\n10.3.6. Créditos.\n10.3.7. Obrigações Fiscais Acessórias.\n10.3.8. Exclusão.\n10.3.9. Fiscalização.\n10.3.10. Omissão de receita.\n10.3.11. Acréscimos legais.\n10.3.12. Processo Administrativo.\n10.3.13. Processo Judicial."}, {"name": "Legislação Aduaneira", "questions": 22, "weight": 44, "basis": "pontos", "source": "Edital RFB 1/2026 · itens 9.6 e 9.7 · Anexo I, p. 52–53", "note": "Módulo II · Específicas · 22 questões × 2 = 44 pontos. Mínimo de 50% no módulo e pelo menos um acerto por disciplina.", "body": "1. Jurisdição Aduaneira.\n1.1. Território Aduaneiro.\n1.2. Locais e Recintos Alfandegados.\n1.3. Sujeitos de Comércio Exterior.\n1.3.1. Administração Aduaneira.\n1.3.2. Órgãos Públicos Intervenientes no Comércio Exterior.\n1.3.3. Pessoas Intervenientes no Comércio Exterior.\n1.3.4. Coordenação e Cooperação dos Sujeitos de Comércio Exterior.\n2. Controle Aduaneiro de Veículos.\n3. Controle Aduaneiro de Mercadorias.\n3.1. Despacho Aduaneiro.\n3.1.1. Despacho Aduaneiro de Importação.\n3.1.2. Despacho Aduaneiro de Exportação.\n3.1.3. Novos Procedimentos de Importação e Exportação - Portal Único de Comércio Exterior.\n3.1.4. Casos Especiais.\n3.2. Normas Especiais.\n3.2.1. Abandono de Mercadoria.\n3.2.2. Mercadorias Presumidas Idênticas.\n3.2.3. Tráfego Postal.\n3.2.4. Mercadoria de Importação não Autorizada.\n4. Regimes Aduaneiros Especiais e Aplicados em Áreas Especiais.\n4.1. Regimes Aduaneiros Especiais.\n4.1.1. Trânsito Aduaneiro.\n4.1.2. Regimes de Permanência Temporária.\n4.1.2.1. Admissão Temporária.\n4.1.2.2. Exportação Temporária.\n4.1.3. Regimes de Depósito Aduaneiro.\n4.1.3.1. Entreposto Aduaneiro.\n4.1.3.2. Depósito Especial.\n4.1.3.3. Depósito Afiançado.\n4.1.3.4. Depósito Franco.\n4.1.3.5. Depósito Alfandegado Certificado.\n4.1.3.6. Loja Franca.\n4.1.3.7. Entreposto Industrial da Zona Franca de Manaus.\n4.1.4. Regimes de Aperfeiçoamento.\n4.1.4.1. Drawback Suspensão.\n4.1.4.2. Regime de Entreposto Aduaneiro sob Controle Aduaneiro Informatizado – Recof.\n4.1.4.3. Admissão Temporária para Aperfeiçoamento Ativo.\n4.1.4.4. Exportação Temporária para Aperfeiçoamento Passivo.\n4.1.5. Regime Aduaneiro Especial de Exportação e de Importação de Bens Destinados às Atividades de Pesquisa e Lavra das Jazidas de Petróleo e Gás Natural – Repetro.\n4.2. Regimes Aduaneiros Aplicados em Áreas Especiais.\n4.2.1. Zona Franca de Manaus.\n4.2.2. Áreas de Livre Comércio.\n4.2.3. Zonas de Processamento de Exportação (ZPE).\n5. Tributos Incidentes sobre as Mercadorias nas Operações de Comércio Exterior.\n5.1. Imposto de Importação.\n5.1.1. Incidência e Fato Gerador.\n5.1.2. Sujeição Passiva.\n5.1.3. Cálculo e Pagamento.\n5.1.4. Imunidades, Isenções e Reduções.\n5.2. Imposto de Exportação.\n5.2.1. Incidência e Fato Gerador.\n5.2.2. Sujeição Passiva.\n5.2.3. Cálculo e Pagamento.\n5.2.4. Isenções e Incentivos Fiscais na Exportação.\n5.3. Demais Tributos nas Operações de Comércio Exterior.\n5.3.1. Imposto sobre Produtos Industrializados Vinculados à Importação.\n5.3.1.1. Incidência e Fato Gerador.\n5.3.1.2. Sujeição Passiva.\n5.3.1.3. Cálculo e Pagamento.\n5.3.1.4. Imunidades, Isenções e Suspensões.\n5.3.1.5. Impactos da Reforma Tributária.\n5.3.2. Imposto Seletivo Vinculado à Importação.\n5.3.2.1. Incidência e Fato Gerador.\n5.3.2.2. Sujeição Passiva.\n5.3.2.3. Cálculo e Pagamento.\n5.3.2.4. Isenções.\n5.3.3. Contribuição Social sobre Bens e Serviços na Importação e na Exportação.\n5.3.3.1. Contribuição Social sobre Bens e Serviços na Importação.\n5.3.3.1.1. Incidência e Fato Gerador.\n5.3.3.1.2. Sujeição Passiva.\n5.3.3.1.3. Cálculo e Pagamento.\n5.3.3.1.4. Isenções.\n5.3.3.1.5. Regimes Aduaneiros Especiais, Zonas de Processamento de Exportação (ZPE) e Bens de Capital.\n5.3.3.2. Contribuição Social sobre Bens e Serviços na Exportação.\n5.3.4. Contribuição de Intervenção no Domínio Econômico – Combustíveis na Importação (CIDE-Combustíveis Importação).\n5.3.4.1. Incidência e Fato Gerador.\n5.3.4.2. Sujeição Passiva.\n5.3.4.3. Cálculo e Pagamento.\n5.3.4.4. Isenções.\n5.3.5. Adicional ao Frete para Renovação da Marinha Mercante (AFRMM).\n5.3.5.1. Incidência e Fato Gerador.\n5.3.5.2. Sujeição Passiva.\n5.3.5.3. Cálculo e Pagamento.\n5.3.5.4. Isenções.\n5.3.6. Taxa de Utilização do Siscomex.\n5.3.7. Taxa de Utilização do Mercante.\n5.4. Regimes de Tributação Diferenciada.\n5.4.1. Regime de Tributação Especial (RTE).\n5.4.2. Regime de Tributação Simplificada (RTS).\n5.4.3. Regime de Tributação Unificada (RTU).\n5.4.4. Tributação das Mercadorias não Identificadas.\n5.5. Extravio e Acréscimo.\n5.6. Restituição e Compensação.\n6. Noções sobre Infrações e Penalidades Aduaneiras.\n6.1. Definição de Infração e Aplicação e Graduação das Penalidades.\n6.2. Denúncia Espontânea e Autorregularização.\n6.3. Espécies de Penalidades.\n7. Noções sobre Processos Administrativos Específicos da Área Aduaneira.\n7.1. Processo de Determinação e Exigência de Salvaguardas.\n7.2. Processo de Perdimento.\n7.3. Processo de Aplicação de Penalidade pelo Transporte Rodoviário de Mercadoria Sujeita à Pena de Perdimento.\n7.4. Processo de Aplicação de Sanções Administrativas aos Intervenientes nas Operações de Comércio Exterior.\n8. Atividades Relacionadas aos Serviços Aduaneiros.\n9. Noções sobre Facilitação do Comércio.\n9.1. Acordo sobre Facilitação de Comércio (AFC/OMC).\n9.2. Convenção de Quioto Revisada (CQR/OMA).\n10. Programas de Conformidade na Área Aduaneira.\n10.1. Operador Econômico Autorizado (OEA).\n10.2. Programa Remessa Conforme (PRC)."}], "examRules": {"nonZero": true, "modules": [{"groups": ["Português", "Inglês", "Raciocínio Lógico-Matemático e Estatística", "Direito Constitucional", "Direito Administrativo", "Administração Geral e Pública e Finanças Públicas", "Fluência em Dados"], "minimum": 50}, {"groups": ["Contabilidade Geral", "Direito Tributário e Previdenciário", "Legislação Tributária", "Legislação Aduaneira"], "minimum": 50}], "discursive": {"groups": ["Direito Tributário e Previdenciário"], "points": 30, "minimum": 50}}, "strategy": {"mode": "intensive", "deadline": "2027-03-21", "coverage": 85, "unknownShare": 20}};
+const link26='https://conhecimento.fgv.br/sites/default/files/concursos/rfb_concuro_edital_2026_minuta_rev_mw_17_12_26-1-1_0.pdf';
+function compact26(s){return s.normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'')}
+function signature26(s){let h=2166136261;for(const c of compact26(s))h=Math.imul(h^c.charCodeAt(0),16777619);return h>>>0}
+function verify26(p){
+ if(p.groups.length!==11)throw Error('Confira as 11 disciplinas de Analista.');
+ p.groups.forEach((g,i)=>{
+ const rows=g.body.trim().split(/\r?\n/),ref=checks26[i];
+ if(g.name!==subjects[i].name||rows.length!==ref.length)throw Error(subjects[i].name+' · esperadas '+ref.length+' entradas. Recebi '+rows.length+'.');
+ const literal=base26.groups[i].body.split('\n');rows.forEach((s,j)=>{const [id,sig]=ref[j];if(!s.startsWith(id+'. ')||signature26(s)!==sig||s!==literal[j])throw Error('Reveja o item '+id+' de '+g.name+'. O texto diverge da edição de referência.');});
+ });return p
+}
+function extract26(pages){
+ const text=pages.map(p=>p.text.replace(/^\s*\d+\s+MINISTÉRIO DA FAZENDA\s*[–—-]\s*SECRETARIA\s+ESPECIAL DA RECEITA FEDERAL DO BRASIL\s*EDITAL\s*[–—-]\s*N[ºo°]\s*1\s*\/\s*2026\s*/i,'').replace(/^(?:Consulte a página de autenticação|APYC\.98SF|Documento de 56 página\(s\))[^\n]*/gmi,'')).join('\n').normalize('NFC').replace(/\u00ad/g,'').replace(/\s+/g,' ')
+ .replace(/MINISTÉRIO DA FAZENDA\s*[–—-]\s*SECRETARIA ESPECIAL DA RECEITA FEDERAL DO BRASIL\s*EDITAL\s*[–—-]\s*N[ºo°]\s*1\s*\/\s*2026\s*(?:\d+\s*)?FGV CONHECIMENTO/gi,' ')
+ .replace(/MÓDULO II\s*[–—-]\s*CONHECIMENTOS ESPECÍFICOS/gi,' ').replace(/\s+/g,' ');
+ const start=/CONTEÚDO PROGRAMÁTICO\s*[–—-]\s*ANALISTA[-– ]TRIBUTÁRIO/i.exec(text);
+ if(!start)throw Error('Não encontrei o Anexo I de Analista. Use o PDF integral da FGV, edição original.');
+ let rest=text.slice(start.index).replace(/político- administrativa/g,'político-administrativa');
+ const p=structuredClone(base26);
+ const starts=subjects.map((g,i)=>{const name=['Língua Portuguesa','Língua Inglesa'][i]||g.name;const pos=rest.search(new RegExp(name+' *[.:]\\s*1\\.\\s','i'));if(pos<0)throw Error('Não localizei '+name+'.');return [pos,pos+name.length]});
+ const last=/10\.2\.\s*Programa Remessa Conforme\s*\(PRC\)\./i.exec(rest.slice(starts[10][1]));
+ if(!last)throw Error('Não localizei o final de Legislação Aduaneira.');
+ starts.forEach(([pos,end],i)=>{
+ const part=rest.slice(end,starts[i+1]?.[0]??(end+last.index+last[0].length)).replace(/^[\s:.]+/,'').trim();
+ p.groups[i].body=part.replace(/(\d+(?:\.\d+)*)\.(?=[A-ZÀ-Ú])/g,'$1. ').split(/\s+(?=\d+(?:\.\d+)*\.\s+)/).join('\n');
+ });
+ return verify26(p)
+}
+function isRfb26(p){
+ if(!p.ref?.startsWith(base26.source.split(' · FGV')[0])||!p.examRules?.nonZero||p.ids.length-(p.practiceOnly?.length||0)!==766)return false;
+ const r=p.examRules,d=r.discursive;
+ return r.modules?.length===2&&r.modules[0].groups?.length===7&&r.modules[1].groups?.length===4&&
+  d?.points===30&&d.minimum===50&&d.groups?.length===1&&d.groups[0]===subjects[8].name&&
+  subjects.every(({name,n,points,k})=>p.weights[name]===points&&p.examWeights?.[name]?.questions===n&&r.modules[k<7?0:1].minimum===50&&r.modules[k<7?0:1].groups.includes(name));
+}
+function group26(g){
+ const k=normal(g);
+ if(k==='administracao geral e publica')return 5;
+ if(k==='raciocinio logico e estatistica')return 2;
+ return identify(g);
+}
+function related26(p,list,conf=base26){
+ const old=list.filter(t=>p.ids.includes(t.id)&&!p.practiceOnly?.includes(t.id));
+ const active=conf.groups.flatMap(g=>g.body.split('\n').map(name=>({name,group:g.name})));
+ const links=correlate(old,active),seen=new Set(links.map(l=>l.prev));
+ const less=active.map(t=>({...t,name:t.name.split(' Observação:')[0]}));
+ for(const a of correlate(old.filter(t=>!seen.has(t)),less)){
+   const block=a.block.map(t=>active[less.indexOf(t)]);
+   if(!block.some(t=>t.name.includes(' Observação:')))continue;
+   links.push({...a,block,detail:'Observação nova'});seen.add(a.prev);
+ }
+ for(const prev of old.filter(t=>!seen.has(t))){
+  const value=normal(prev.name),group=normal(prev.group);
+  let idx,ids;
+  if(group==='fluencia em dados'&&value.includes('ia generativa')&&value.includes('647 2026')){idx=6;ids=['13','13.2','13.3','13.4','14.3','14.5']}
+  if(group.startsWith('administracao geral e publica')&&value.includes('funcoes alocativa distributiva e estabilizadora')&&value.includes('fontes tributarias')){idx=5;ids=['3.1.1','3.1.2','3.1.3','3.2.1','3.2.2']}
+  if(group==='direito tributario e previdenciario'&&value.includes('codigo de defesa do contribuinte')&&value.includes('225 2026')){idx=8;ids=['1.18']}
+  if(!ids)continue;
+  const block=active.filter(t=>t.group===subjects[idx].name&&ids.includes(t.name.split(' ')[0].slice(0,-1)));
+  if(block.length===ids.length)links.push({prev,block,v:block[0],detail:'Relação parcial'});
+ }
+ return links;
+}
+function linkSummary(links){
+ const exact=links.filter(t=>!t.detail),split=exact.filter(t=>t.block.length>1);
+ return '<p>'+exact.length+' correspondências de texto, incluindo '+split.length+' blocos divididos. '+links.filter(t=>t.detail==='Observação nova').length+' com observação nova e '+links.filter(t=>t.detail==='Relação parcial').length+' relações parciais. O histórico original permanece acessível. A comparação não atribui domínio aos novos subitens.</p>';
+}
+function update26(x,conf=base26){
+ verify26(conf);
+ const p=x.plans[x.active];
+ if(isRfb26(p)||x.plans.some(a=>a.timer))throw Error('Confira o objetivo e finalize a sessão em andamento.');
+ if(!(p.officialATRFB||isRevenueAnalyst(p)||/analista/i.test(p.name)&&/rfb|receita/i.test(p.name)))throw Error('Selecione o objetivo de Analista da Receita.');
+ const draft=contestPresetDraft(conf,'RFB.json');draft.role=p.name;
+ const imported=makePlan(draft,false);applyPreset(imported,draft.preset);
+ const next=updateContestPlan(p,imported.plan,topics(),false);
+ next.priorityConfig={...priorityConfig(p),mode:'intensive',deadline:conf.examDay};
+ next.post26=true;next.mentor={reserve:25,unit:0,...p.mentor};
+ x.topics.push(...imported.created);x.plans[x.active]=next;return next;
+}
+function postSetup(root,save,p){
+ const d=popup('Conferir o edital de Analista', '<p>O programa da edição original da FGV de dezembro de 2026 já está incluído. A leitura de outro arquivo é opcional. <a href="'+link26+'" target="_blank" rel="noopener noreferrer">Abrir edital na FGV</a></p><label>Conferir novamente com o PDF ou TXT da mesma edição<input type="file" id="pdf26" accept=".pdf,.txt"></label><p id="res26" role="status"></p><div id="review26"></div><button id="down26" hidden>Baixar JSON do edital</button> <button id="apply26" class="primary" hidden>Ativar neste objetivo</button>');
+ const el=id=>d.querySelector('#'+id),input=el('pdf26'),notice=el('res26'),review=el('review26'),download=el('down26'),activate=el('apply26');
+ async function load26(preloaded=false){
+ const f=input.files[0];download.hidden=activate.hidden=true;review.replaceChildren();if(!preloaded&&!f)return;input.disabled=true;notice.textContent='Lendo e verificando a edição…';
+ try{
+ const conf=validateContestPreset(preloaded?verify26(structuredClone(base26)):extract26(await extractPages(f)));
+ const links=related26(p,topics(),conf);
+ notice.textContent='766 entradas numeradas · 140 questões · 220 pontos. Confira os itens e eventuais retificações antes de usar.';
+ review.innerHTML=linkSummary(links)+coursePanel()+conf.groups.map(g=>'<details><summary>'+esc(g.name)+' · '+g.body.split('\n').length+'</summary><p style="white-space:pre-wrap">'+esc(g.body)+'</p></details>').join('')+'<details><summary>Comparar com a base anterior</summary>'+links.map(({prev,v,block,detail})=>'<p>'+esc((detail||'Mesmo conteúdo textual')+' · '+v.group+' · '+prev.name+' → '+block.map(x=>x.name).join(' / '))+'</p>').join('')+'</details>';
+ download.hidden=activate.hidden=false;download.onclick=()=>downloadStudyFile(JSON.stringify(conf,null,2),'Receita_Analista_2026_Conferir.json');
+ activate.onclick=async()=>{if(await save(d,(_,x)=>update26(x,conf))){root.close();open()}};
+ }catch(e){notice.textContent=e.message}finally{input.disabled=false;input.value=''}
+ }
+ input.onchange=()=>load26(false);load26(true);
+}
+function evidence26(p,now){
+ const scores=subjects.map(()=>({n:0,ok:0})),ids=new Map(topics().map(t=>[t.id,group26(t.group)]));
+ for(const l of state.logs){
+  const s=scores[ids.get(l.id)];if(s&&l.fresh&&l.time<=now&&l.time>=now-28*86400000){s.n+=l.n;s.ok+=l.ok}
+ }
+ const exam=Object.values(p.externalMocks||{}).filter(m=>m.date<=dayKey(new Date(now))&&mockReadiness(m)).sort((a,b)=>b.date.localeCompare(a.date))[0];
+ const checks=exam&&mockReadiness(exam);
+ return scores.map((s,i)=>{
+  const row=exam?.rows.find(r=>identify(r.subject)===i);
+  const danger=!!checks&&(i<7?checks.basic<30:checks.specific<40);
+  const zero=row?.correct===0;
+  const factor=(danger?1.25:1)*(zero?2:1)*(s.n>=20&&s.ok*2<s.n?1.2:1);
+  return {...s,zero,danger,factor,exam:exam?.date,correct:row?.correct}
+ })
+}
+function postInfo(p,now){
+ const data=evidence26(p,+now);
+ const old=topics().filter(t=>p.practiceOnly?.includes(t.id)&&p.stages?.[t.id]===2);
+
+ const days=Math.max(0,Math.round((localDay(priorityConfig(p).deadline||'2027-03-21')-localDay(dayKey(now)))/86400000));
+ return `<section><p class="tag">PÓS-EDITAL · ANALISTA · ${days} DIAS</p><h3>Onde concentrar seu tempo</h3>
+ <details><summary>${old.length} assuntos concluídos preservados no acervo anterior</summary><p>O programa contém 766 entradas, inclusive títulos numerados. Consulte abaixo as referências antigas. Confira a cobertura e ajuste em Assuntos quando necessário.</p>${old.map(t=>'<p>'+esc(t.subject+' · '+t.name)+'</p>').join('')||'Nenhum assunto anterior marcado como concluído.'}</details>
+ <p>Específicas valem 160 de 220 pontos. Mínimos de 30/60 nas básicas e 40/80 nas específicas. Nenhuma disciplina pode ficar zerada.</p>
+ <p>Discursiva pela manhã · 20 a 30 linhas sobre Tributário e Previdenciário. Mínimo de 15/30. A correção depende da classificação.</p>
+ <p>${data[0].exam?'Último simulado compatível em '+br(data[0].exam):'Ainda sem simulado compatível'}. Inéditas dos últimos 28 dias incluem o histórico da disciplina.</p>
+ ${[0,7].map((start,i)=>'<details><summary>'+(i?'Específicas · 160 pontos':'Básicas · 60 pontos')+(data[start].danger?' · abaixo do mínimo':'')+'</summary>'+subjects.slice(start,i?11:7).map(s=>{
+  const a=data[s.k];return '<p><strong>'+esc(s.name)+' · '+s.points+' pts</strong><br>'+(a.n?a.ok+'/'+a.n+' inéditas':'Sem inéditas recentes')+(a.exam?' · simulado '+a.correct+'/'+s.n:'')+(a.zero?' · atenção ao zero':'')+'</p>'
+ }).join('')+'</details>').join('')}
+ <small>Critérios do Mentor, ajustados sobre os pesos oficiais. Multiplicamos por 2 se houve zero no último simulado compatível, por 1,25 se o módulo ficou abaixo do mínimo e por 1,2 se os acertos recentes ficaram abaixo da metade em pelo menos 20 inéditas. Os fatores podem se combinar. Não são previsões de nota.</small>
+ <p><a href="${link26}" target="_blank" rel="noopener noreferrer">Edital oficial e conteúdo detalhado ↗</a></p></section>`
+}
+
+function mockReadiness(test){
+ const map=new Map();
+ for(const r of test.rows){const k=identify(r.subject);if(k===undefined||map.has(k))return null;map.set(k,r)}
+ if(map.size!==11||!test.weighted||test.penalty!==0||subjects.some(s=>map.get(s.k).total!==s.n||map.get(s.k).weight!==s.weight))return null;
+ const basic=sum(subjects.slice(0,7).map(s=>map.get(s.k).correct));
+ const specific=sum(subjects.slice(7).map(s=>map.get(s.k).correct));
+ const zeros=subjects.filter(s=>map.get(s.k).correct===0).map(s=>s.name);
+ return {basic,specific,zeros,passes:basic>=30&&specific>=40&&!zeros.length};
+}
+ function facts(p,items,now){
+  const current=followMetrics(now),last=followMetrics(new Date(new Date(now).setDate(now.getDate()-7))),today=dayKey(now);
+  const ids=new Set(p.ids),selected=new Map(items.map(t=>[t.id,t]));
+  const byId=new Map(),spent=new Map();let due=0;
+  for(const c of state.cards)if(ids.has(c.id)&&!c.removed&&!c.ankiHeld&&c.due<=+now)due++;
+  for(const f of focusTimeSummary(p,0,+now).sessions)if(!f.mixed)spent.set(f.id,(spent.get(f.id)||0)+f.ms/60000);
+  for(const l of state.logs){
+   if(!selected.has(l.id)||!l.fresh||!Number.isFinite(l.time)||l.time>+now||dayKey(new Date(l.time))<current.start)continue;
+   const r=byId.get(l.id)||{name:selected.get(l.id).name,n:0,ok:0,id:l.id};
+   r.ok+=l.ok;r.n+=l.n;byId.set(l.id,r);
+  }
+  const samples=items.filter(t=>p.stages?.[t.id]===2&&spent.has(t.id)).map(t=>spent.get(t.id)).sort((a,b)=>a-b);
+  const unit=samples.length>=3?Math.max(1,Math.round((samples[Math.floor(samples.length/2)]+samples[Math.floor((samples.length-1)/2)])/2)):0;
+  const mocks=Object.values(p.externalMocks||{}).filter(m=>m.date<=today).sort((a,b)=>b.date.localeCompare(a.date)).map(m=>({...m,result:Simulados.score(m)}));
+  const weaknesses=[...byId.values()].filter(r=>r.n>=20&&r.ok<r.n).sort((a,b)=>a.ok/a.n-b.ok/b.n);
+  const acts=[];
+  if(weaknesses.length){
+   const r=weaknesses[0];acts.push(r.name+' merece atenção entre os assuntos com ao menos 20 inéditas ('+r.ok+'/'+r.n+'). Reserve até 30 min para revisar os erros e compare com novas questões na próxima semana.');
+  }
+  if(mocks.length){
+   const row=[...mocks[0].result.rows].sort((a,b)=>a.points/a.max-b.points/b.max)[0];
+   if(row.points<row.max)acts.push('Use até 20 min para conferir os erros do último simulado em '+row.subject+' ('+row.correct+'/'+row.total+'). Compare apenas com provas de regras e conteúdos semelhantes.');
+  }
+  if(due)acts.push('Há '+due+' cartões vencendo ou vencidos. Use até 15 min da reserva na fila de Flashcards e confira o saldo depois.');
+  if(!acts.length)acts.push('Se houver tempo disponível, registre 20 min de prática e compare os acertos em inéditas na próxima semana.');
+  return {current,last,unit,samples,weaknesses,sample:samples.length,mocks,acts,due,pending:items.filter(t=>p.stages?.[t.id]!==2).length,spent}
+ }
+ const keys=t=>['t:'+t.id,'g:'+JSON.stringify([t.group,t.subject])];
+const nitCourses={
+1:['lingua-portuguesa','Português'],2:['nocoes-de-informatica-tecnologia-da-informacao','Informática'],3:['direito-constitucional','Constitucional'],4:['direito-administrativo','Administrativo'],5:['direito-civil','Direito Civil'],6:['direito-empresarial','Empresarial'],7:['direito-tributario','Direito Tributário'],8:['legislacao-tributaria-municipal-codigo-tributario-do-municipio-de-niteroi-lei-no-2-597-08','Legislação municipal · Niterói'],9:['analise-das-demonstracoes-contabeis','Análise das demonstrações'],11:['contabilidade-geral-e-societaria','Contabilidade Geral e Societária'],12:['matematica-financeira','Matemática Financeira']};
+function nitURL(i){
+ const suffix=i===4?'municipal-de-niteroi-fiscal-de-tributos':i===2||i===12?'de-niteroi-rj':'de-niteroi-rj-iss-niteroi-fiscal-de-tributos';
+ return 'https://concursos.estrategia.com/ldi/'+nitCourses[i][0]+'-para-prefeitura-'+suffix+'-pre-edital?from_id=d5f5194c-552e-4e72-9e1f-8a749ea1a701&from_type=goal';
+}
+const nitChapters=[
+ ['12','10 e 13','11','2–5','7','5–6','','','9','','4','10','1','','8','',''],
+ ['1–2','3','5','5','3','3','6','4','2–3','7','7'],
+ ['17','17','1–2','11–14','18','19','3','6–7','8–9','4–5','15–16'],
+ ['1','4','2–3','1 e 14–16','19','5','6','3 e 6','6–7','','8','9–11','13','13','13','20','8–12','17–18'],
+ ['1–2','1 e 15','3','4–7','8','8','8','11','11','12','10','13','','14'],
+ ['1','2–3','2–3','4','','','6','5','10','7–9','11–12','','14','16','13 e 15'],
+ ['1','','2–3','4–5','5–6','7','8–9','10–11','12','13–14','13–14','13–14','15','16'],
+ ['1–2','1','2','3–4','3','4','6–7','6–7','12–13','10–11','8–9'],
+ ['1–2','3–5','3–5','6 e 17','','22','23','7 e 17','19','18 e 20','8–13','9–11','3–5','6–7','29']
+];
+function nitPair(i,j){
+ let k=[1,12,2,7,3,4,5,6,11][i];
+ if(i===3&&(j===14||j===16))k=8;
+ if(i===8&&(j===12||j===13))k=9;
+ return [k,nitChapters[i][j]];
+}
+function nitA(k,cap=''){
+ return '<a target="_blank" rel="noopener noreferrer" href="'+esc(nitURL(k))+'">'+esc(nitCourses[k][1])+' ↗</a>'+(cap?' · cap. '+esc(cap):' · consultar índice');
+}
+function nitPanel(){
+ return '<details><summary>Estratégia · 11 cursos do ISS Niterói</summary><p>Pré-edital · referência de 2015 e pesos específicos estimados. Confira atualizações. O link abre o curso. Localize o capítulo sugerido no índice do LDI.</p>'+[1,12,2,7,8,3,4,5,6,11,9].map(k=>'<p>'+nitA(k)+'</p>').join('')+'</details>';
+}
+
+const nitPreset={"format": "assistente-concurso-v1", "name": "ISS Niterói — Fiscal de Tributos | Pré-edital", "source": "Edital SMF Niterói nº 1, 06/10/2015, FGV, itens 9.9 e Anexo I, pp. 23–25. Conteúdo sintetizado e atualizações complementares identificadas. Pesos específicos provisórios: estimativa de planejamento, não oficiais. https://conhecimento.fgv.br/concursos/smfniteroi", "examDay": "Novo edital e data da prova não confirmados.", "groups": [{"name": "Língua Portuguesa", "weight": 20, "note": "20 questões no edital de 2015.", "body": "Interpretação de textos e gêneros textuais\nEstrutura e organização textual\nSemântica e vocabulário\nClasses gramaticais e flexões\nFormação de palavras\nTempos e modos verbais\nSintaxe da oração e do período\nCoordenação e subordinação\nConcordância nominal e verbal\nRegência e transitividade\nColocação pronominal\nCoesão textual\nOrtografia e acentuação\nCrase\nPontuação\nFiguras de linguagem\nReescrita, paralelismo e variação linguística"}, {"name": "Matemática Financeira", "weight": 10, "note": "10 questões no edital de 2015.", "body": "Juros simples e compostos; valor presente e futuro\nTaxas e prazos, inclusive fracionários\nEquivalência de capitais e fluxo de caixa\nSéries uniformes de pagamentos e perpetuidades\nTaxas proporcionais, equivalentes, nominais e efetivas\nTaxas reais, aparentes, brutas e líquidas; inflação\nAmortização: Price, SAC, misto e variável\nDescontos comerciais e racionais, simples e compostos\nTaxa implícita de juros\nAnálise de investimentos: VPL, TIR e fluxo incremental\nProjetos independentes e mutuamente excludentes"}, {"name": "Noções de Informática", "weight": 10, "note": "10 questões no edital de 2015.", "body": "Hardware, armazenamento e representação de dados\nPeriféricos\nRedes, equipamentos e protocolos\nAmeaças digitais e segurança da informação\nSistemas de informação e documentação\nFundamentos de bancos de dados e Access\nComputação em nuvem\nPlanilhas eletrônicas e Excel avançado\nEditores de texto\nNavegadores e mecanismos de busca\nSistemas operacionais"}, {"name": "Direito Tributário", "weight": 32, "note": "Peso de planejamento estimado, incluindo legislação municipal; o edital não individualizou os 80 pontos específicos.", "body": "Receitas públicas e Sistema Tributário Nacional\nCompetência e capacidade tributária\nPrincípios e limitações constitucionais ao poder de tributar\nEspécies tributárias e tributos federais, estaduais e municipais\nRepartição de receitas tributárias\nFontes, vigência, aplicação, interpretação e integração da legislação tributária\nObrigação principal e acessória; fato gerador\nIncidência, imunidade e isenção; domicílio tributário\nSujeitos ativo e passivo; responsabilidade e substituição tributária\nBase de cálculo e alíquota\nCrédito tributário e modalidades de lançamento\nSuspensão, extinção e exclusão do crédito tributário\nFiscalização, administração e sigilo fiscal; sonegação\nDívida ativa, certidões e restituição de indébito\nProcesso administrativo e judicial tributário\nExecução fiscal e Lei 6.830/1980; ações tributárias\nCódigo Tributário de Niterói (Lei 2.597/2008, texto vigente)\nReforma tributária e transição: atualização complementar pré-edital"}, {"name": "Direito Constitucional", "weight": 8, "note": "Peso estimado de planejamento, não distribuição oficial.", "body": "Teoria constitucional, poder constituinte e eficácia das normas\nInterpretação constitucional, emendas e limites à reforma\nPrincípios fundamentais e controle de constitucionalidade\nDireitos e garantias fundamentais e direitos sociais\nOrganização federativa e repartição de competências\nAutonomia e intervenção dos entes federados\nMunicípios e Lei Orgânica de Niterói\nControle externo e Tribunais de Contas\nPoder Legislativo, imunidades e CPIs\nProcesso legislativo e medidas provisórias\nPoder Executivo, regulamentação e prestação de contas\nPoder Judiciário e Ministério Público\nSistema Tributário Nacional e limitações constitucionais\nOrdem econômica, financeira e social"}, {"name": "Direito Administrativo", "weight": 8, "note": "Peso estimado; estudar legislação atualizada.", "body": "Conceito, fontes e princípios administrativos\nAdministração direta e indireta; descentralização e desconcentração\nAutarquias, agências, fundações, estatais e consórcios\nEntidades paraestatais e organizações sociais; órgãos públicos\nAgentes públicos; cargos, provimento e concurso\nRegime dos servidores: acumulação, estabilidade, remuneração e responsabilidade\nAtos administrativos: elementos, atributos, classificação e invalidação\nPoderes administrativos e poder de polícia; abuso de poder\nServiços públicos, concessão, permissão e autorização\nLicitações e contratos administrativos (legislação vigente, incluindo Lei 14.133/2021)\nConvênios, consórcios e contratos de gestão\nBens públicos\nResponsabilidade civil do Estado\nImprobidade e anticorrupção (legislação vigente)\nControle administrativo interno e externo"}, {"name": "Direito Civil", "weight": 8, "note": "Peso estimado de planejamento.", "body": "Normas jurídicas, interpretação e aplicação da lei no tempo e no espaço\nDireito subjetivo, potestativo, adquirido e expectativa de direito\nPessoas naturais e jurídicas, desconsideração e domicílio\nBens e fatos jurídicos\nNegócios jurídicos, atos ilícitos e abuso de direito\nPrescrição e decadência\nObrigações: modalidades, transmissão, adimplemento e inadimplemento\nContratos em geral e espécies; atos unilaterais\nResponsabilidade civil\nPosse, propriedade e direitos reais\nSuperfície, servidões, usufruto, uso e habitação\nPromessa de compra, penhor, hipoteca e anticrese\nDireito de família, união estável, tutela e curatela\nSucessão legítima e testamentária; inventário e partilha"}, {"name": "Direito Empresarial", "weight": 8, "note": "Peso estimado de planejamento; atualizar institutos revogados.", "body": "Empresário, registro, requisitos, impedimentos e escrituração\nEmpresário individual e sociedades limitadas unipessoais (atualização da antiga EIRELI)\nEstabelecimento empresarial e trespasse\nSociedades simples e empresárias\nSociedade em conta de participação\nSociedade limitada: capital, administração, sócios e dissolução\nSociedade anônima: capital, valores mobiliários, órgãos e acionistas\nTransformação, incorporação, fusão e cisão\nContratos empresariais: compra e venda, leasing, franquia e factoring\nTítulos de crédito: princípios, letra de câmbio, duplicata, cheque e cédulas\nInsolvência, falência e recuperação judicial e extrajudicial"}, {"name": "Contabilidade Geral e Societária", "weight": 16, "note": "Peso estimado; estudar CPC e normas vigentes.", "body": "Patrimônio, ativo, passivo e patrimônio líquido\nFatos contábeis, contas patrimoniais e de resultado\nPlano de contas, partidas dobradas, caixa e competência\nApuração de resultados e controle de estoques\nLegislação societária e pronunciamentos CPC vigentes\nEstrutura conceitual das demonstrações contábeis\nApresentação das demonstrações e notas explicativas\nBalanço patrimonial e DRE\nDFC pelos métodos direto e indireto\nDVA e DMPL\nMensuração de ativos e passivos\nImobilizado, depreciação e intangível\nAnálise vertical e horizontal e indicadores de liquidez, estrutura, rentabilidade e lucratividade\nPrazos e ciclos\nConsolidação de demonstrações e destinação do resultado"}], "incidences": [], "strategy": {"mode": "adaptive", "deadline": "", "coverage": 85, "unknownShare": 20}, "minimums": {}};
+function isNit(p){return normal(p.name)===normal(nitPreset.name)||(/niteroi/.test(normal(p.name))&&/fiscal de tributos/.test(normal(p.name))&&p.ref===nitPreset.source)}
+let nitCache;const nitTable=()=>nitCache??=new Map(nitPreset.groups.flatMap((g,i)=>g.body.split('\n').map((name,j)=>[normal(g.name)+'|'+normal(name),nitPair(i,j)])));
+function nitLesson(t){
+ const pair=nitTable().get(normal(t.group)+'|'+normal(t.name));
+ return pair?'<p>Estratégia · '+nitA(...pair)+'</p>':'';
+}
+const course26={
+0:['direito-constitucional','Direito Constitucional'],1:['financas-publicas-itens-3-1-ao-3-2','Finanças Públicas'],3:['lingua-inglesa','Inglês'],4:['direito-administrativo','Direito Administrativo'],5:['fluencia-em-dados','Fluência em Dados'],6:['contabilidade-geral','Contabilidade Geral','-profs-julio-cardozo-luciano-rosa-e-silvio-sande'],7:['direito-previdenciario','Previdenciário','-prof-rubens-mauricio'],9:['raciocinio-logico-matematico','Raciocínio Lógico'],10:['direito-tributario','Direito Tributário'],11:['financas-publicas-itens-3-2-1-a-3-2-3','Receitas públicas'],13:['passo-estrategico-de-lingua-portuguesa','Português · Passo Estratégico'],14:['discursiva','Discursiva'],16:['estatistica','Estatística'],17:['administracao-geral','Administração Geral'],18:['administracao-publica','Administração Pública'],21:['legislacao-tributaria','Legislação Tributária'],28:['legislacao-aduaneira','Legislação Aduaneira','-equipe-comercio-exterior-e-legislacao-aduaneira'],29:['portugues','Português · Felipe Luccas','-prof-felipe-luccas']};
+function courseUrl(i){
+ const [slug,,tail='']=course26[i];
+ return 'https://concursos.estrategia.com/ldi/'+slug+'-para-receita-federal-analista-tributario'+tail+(i>=28?'-pre-edital':'-pos-edital')+(i===29?'/':'')+'?from_id=266ceb91-ea45-442f-87d6-c486c7528363&from_type=goal'
+}
+function lesson26(i,id){
+ const [a,b,c]=id.split('.').map(Number);
+ let k=[29,3,a===2?16:9,0,4,a===1?17:a===2?18:b===2&&c?11:1,5,6,a===2?7:10,a===10?10:21,28][i];
+ const top=[['16','15','13','14','2–7','8–12','1','12','10','','17'],['1–8'],[],['10','12–15','1','1','1','1','2','23','','','2','3–9','10','12–15','16','17','18–19','20','21','22'],['1','2','3–4','5','6','5','8','9','15','18','19','20','10–12','13–14','16','17','7','21','22'],[],['7','15','4–6 e 24','8','','25','3, 5 e 12','9–13','16–17','1 e 18','20','21','22','26','23','2','2','2','2'],['21','4','3','5','','13','9','14','','12','8','11','6','7'],[],['5–12','15','16','2–4','14','13','15','','','20'],['1','1','3','4–5','2','6','7','3','8','8']];
+ const sub={ '0.6':['8–9','8','9','11','12','4'],'2.1':['22–27','2','3–4','7–8','5','20–21','19–21','18','19–21','16–17','13–14','15','20–21'],'2.2':['2–6','8–11','12–14','15–16'],'3.13':['10','11','11'],'3.14':['12–13','14','15'],'5.1':['2–3','4–10','4–5','7–9 e 11','12–13'],'5.2':['2–5','6','10–12'],'5.3':['2',c?'1':'3'],'6.3':['24','4–6'],'6.7':['12','3','5'],'7.1':['2','21','21','2','12','15–16'],'7.14':['7','17','18','','19','20'],'8.1':['5','3–4','2','15','16','17','6','7','7','7','7','8','9–12','12','13','14','14','22','21'],'8.2':['1','1–2','3','4','5–7','5','8','8–10','8','12','14'],'9.1':['5','5','6–8','9–12'],'10.4':['4','5']};
+ const specific={'8.2.2.1':'2','8.2.2.2':'1','8.2.2.3':'1','8.2.8.4':'11','8.2.8.5':'9','8.2.8.6':'10','8.1.13.4':'10','8.1.13.5':'12','8.1.13.6':'11','5.1.5.2':'12','5.1.5.3':'13','5.1.5.4':'','3.14.1.4':'13'};
+ let cap=specific[[i,a,b,c].join('.')]??sub[i+'.'+a]?.[b-1]??top[i]?.[a-1]??'';
+ if(i===0&&a===10){k=13;cap='12'}
+ return [k,cap];
+}
+function courseAnchor(i,cap=''){
+ const title=course26[i][1]+' · '+(i>=28?'pré-edital':'pós-edital');
+ return '<a href="'+esc(courseUrl(i))+'" rel="noopener noreferrer" target="_blank">'+esc(title)+' ↗</a>'+(cap?' · cap. '+esc(cap):' · consultar índice');
+}
+function coursePanel(){
+ return '<details><summary>Estratégia · 18 materiais por disciplina</summary><p>Abra o LDI e selecione o capítulo indicado. A plataforma mantém a mesma URL entre capítulos. Os números são referências de estudo e podem mudar. Confira atualizações, especialmente nos cursos pré-edital.</p>'+[13,29,3,9,16,0,4,17,18,1,11,5,6,10,7,21,28,14].map(i=>'<p>'+courseAnchor(i)+'</p>').join('')+'</details>';
+}
+const syllabus26=new Map(base26.groups.flatMap((g,i)=>g.body.split('\n').map(name=>[g.name+'|'+name,lesson26(i,name.split(' ')[0].slice(0,-1))])));
+function automaticLesson(t,slot){
+ if(isNit(plan())&&!plan().practiceOnly?.includes(t.id))return nitLesson(t);
+ if(!isRfb26(plan())||plan().practiceOnly?.includes(t.id))return '';
+ const pair=slot?.discursive?[14,'2–8']:syllabus26.get(t.group+'|'+t.name);
+ if(!pair)return '';
+ const [i,cap]=pair;
+ return '<p>Estratégia · '+courseAnchor(i,cap)+(i===29?'<br>Revisão · '+courseAnchor(13):'')+(i===28?'<br>Confira mudanças do edital antes de estudar.':'')+'</p>';
+}
+
+ function link(t,slot){
+  if(slot?.discursive&&isRfb26(plan()))return automaticLesson(t,slot);
+
+  const [topic,group]=keys(t).map(k=>plan().materials?.[k]),m=topic||group;
+  return m&&safe(m.url)?'<div class="actions"><a rel="noopener noreferrer" target="_blank" href="'+esc(m.url)+'">Abrir material ↗ '+(topic?'do assunto · ':'da disciplina · ')+esc([m.label,m.ref].filter(Boolean).join(' · '))+'</a>'+btn('Editar material','mentorLink',t.id)+'</div>':automaticLesson(t,slot);
+ }
+ const entry=()=>'<section class="box between"><div><h2>Mentor · '+phaseLabel(cycle(plan()))+'</h2><small>Desempenho, agenda e descanso</small></div>'+btn('Ver análise','mentorOpen')+'</section>';
+ function popup(title,html){
+  const d=document.createElement('dialog');d.className='mentorSheet';
+  d.innerHTML='<style>.mentorSheet{width:min(680px,95vw);max-height:90dvh;overflow:auto;padding:20px;overflow-wrap:anywhere}.mentorSheet section{border-top:1px solid #87949a55;margin-top:16px;padding-top:14px}.mentorSheet .mg{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(155px,100%),1fr));gap:10px}.mentorSheet .mg>div{min-width:0;border:1px solid #87949a66;padding:12px;border-radius:12px}.mentorSheet b{color:var(--blue);margin:5px 0;display:block;font-size:1.15em}.mentorSheet label{display:block;margin:10px 0}.mentorSheet input:not([type=checkbox]),.mentorSheet select{width:100%;min-width:0}.mentorSheet input[type=checkbox]{width:auto}.mentorSheet summary{cursor:pointer;padding:10px 0;font-weight:700}.mentorSheet p{line-height:1.5}.mentorSheet li{margin:10px 0;line-height:1.45}.mentorSheet .mtop{background:var(--panel);position:sticky;top:-20px;z-index:2;padding:10px 0;display:flex;align-items:center;justify-content:space-between;gap:10px}.mentorSheet [role=alert]{color:inherit;font-weight:bold}</style><div class="mtop"><h2>'+esc(title)+'</h2><button type="button" aria-label="Fechar mentor">Fechar</button></div>'+html+'<p role="alert"></p>';
+  document.body.append(d);d.querySelector('button').onclick=()=>d.close();d.onclose=()=>d.remove();d.showModal();return d;
+ }
+ function guard(){
+  const owner=plan(),edit=driveEdit,previous=state,today=dayKey(new Date()),snapshot=JSON.stringify(owner),logs=state.logs.length,cards=state.cards.length;
+  return async(d,modify)=>{
+   const check=()=>{if(state.logs.length!==logs||state.cards.length!==cards||state!==previous||plan()!==owner||driveEdit!==edit||dayKey(new Date())!==today||JSON.stringify(owner)!==snapshot||driveBusy||!d.open)throw Error('Os estudos mudaram ou estão sincronizando. Reabra para conferir antes de aplicar.')};
+   try{
+    check();const next=structuredClone(state);modify(next.plans[next.active],next);validate(next);
+    if(next.plans[next.active].post26&&!owner.post26||!owner.mentor&&!owner.materials){await createStudyCheckpoint('manual',previous);check()}
+    await commitStudyReplacement(next,{previous,edit});d.close();return true;
+   }catch(e){d.querySelector('[role=alert]').textContent=e.message||'Não foi possível salvar.'}
+  }
+ }
+ function edit(id){
+  const t=topics().find(x=>x.id===id);if(!t)return;
+  const save=guard(),k=keys(t),p=plan(),d=popup('Material de estudo','<p>'+esc(t.name)+'</p><form><label>Usar em<select name="scope"><option value="0">Neste assunto</option><option value="1">Na disciplina · '+esc(t.subject)+'</option></select></label><small>O link do assunto tem preferência. A troca mantém seus estudos.</small><label>Material<input name="label" maxlength="200" placeholder="Nome do curso"></label><label>Link<input name="url" required type="url" maxlength="2048" placeholder="https://"></label><label>Referência<input name="ref" maxlength="200" placeholder="Capítulo ou aula"></label><div class="actions"><button class="primary">Salvar</button><button type="button" id="unlink">Remover vínculo</button></div></form>');
+  const form=d.querySelector('form'),f=form.elements,remove=d.querySelector('#unlink');
+  const load=()=>{const m=p.materials?.[k[f.scope.value]];for(const field of ['label','url','ref'])f[field].value=m?.[field]||'';remove.hidden=!m};
+  f.scope.value=!p.materials?.[k[0]]&&p.materials?.[k[1]]?'1':'0';f.scope.onchange=load;load();
+  remove.onclick=()=>save(d,target=>{delete target.materials[k[f.scope.value]]});
+  form.onsubmit=e=>{e.preventDefault();const m={url:f.url.value.trim(),label:f.label.value.trim(),ref:f.ref.value.trim()};
+   if(!safe(m.url)){d.querySelector('[role=alert]').textContent='Use um link HTTP ou HTTPS sem senha ou chave de acesso.';return}
+   save(d,target=>{(target.materials??={})[k[f.scope.value]]=m})
+  }
+ }
+ function open(){
+  const p=plan(),save=guard(),now=new Date(),items=syllabusTopics(),data=facts(p,items,now),cfg=scheduleConfig(),pref=p.mentor||{};
+  const phase=cycle(p,now),live=phase.phase==='post',off=['exam','rest'].includes(phase.phase);
+  const {current:c,last,mocks}=data,deadline=live?phase.exam:'',today=dayKey(now);
+  const q=m=>m.questions?m.correct+'/'+m.questions+' · '+Math.round(100*m.correct/m.questions)+'%':'Sem amostra';
+  const field=(name,label,type,value,extra='')=>'<label>'+label+'<input type="'+type+'" name="'+name+'" value="'+esc(value)+'" '+extra+'></label>';
+  const fmt=externalMockText;
+  const rule=m=>JSON.stringify([m.penalty,m.rows.map(r=>[r.subject,r.total,m.weighted?r.weight:1]).sort((a,b)=>a[0].localeCompare(b[0]))]);
+  const previous=mocks.find(m=>m.date<mocks[0].date&&rule(m)===rule(mocks[0]));
+  const trend=previous?'Variação de '+fmt(mocks[0].result.scorePct-previous.result.scorePct)+' pontos percentuais desde '+br(previous.date)+' com as mesmas matérias, quantidades e regras. A dificuldade pode variar.':mocks.length?'Sem prova anterior do mesmo formato.':'';
+  const history=mocks.slice(0,5).map(m=>{
+   const r=m.result,check=mockReadiness(m);
+   const minimum=check&&/analista/i.test(p.name)?'<p>Analista · Edital RFB 1/2026. Básicas '+check.basic+'/60 (mínimo 30), específicas '+check.specific+'/80 (mínimo 40). '+(check.zeros.length?'Zero em '+esc(check.zeros.join(', '))+'. ':'')+(check.passes?'Mínimos objetivos atendidos.':'Abaixo de algum mínimo objetivo.')+' Discursiva separada.</p>':'';
+   return '<details><summary>'+br(m.date)+' · '+esc(m.name)+' · '+r.correct+'/'+r.total+'</summary>'+minimum+fmt(r.points)+' de '+fmt(r.max)+' pontos'+(m.penalty?' · '+r.wrong+' erros · '+r.blank+' em branco':'')+r.rows.map(l=>'<p>'+esc(l.subject)+' · '+l.correct+'/'+l.total+' · '+fmt(l.points)+' pts</p>').join('')+'</details>';
+  }).join('');
+  const done=items.filter(t=>p.stages?.[t.id]===2);
+  const d=popup('Mentor · '+phaseLabel(phase),`
+   ${cyclePanel(phase)}
+   ${isRfb26(p)?(live?postInfo(p,now):''):today<'2027-03-21'&&(p.officialATRFB||isRevenueAnalyst(p)||/analista/i.test(p.name)&&/rfb|receita/i.test(p.name))?'<section><p class="tag">EDITAL RFB 1/2026 · ANALISTA</p><h3>Prova prevista para 21/03/2027</h3><button type="button" id="post26" class="primary">Revisar e ativar pós-edital</button><p>Confira os vínculos antes de atualizar os pesos e a agenda neste objetivo. Os números abaixo ainda usam o objetivo anterior.</p></section>':''}
+   <p>${esc(p.name)} · ${br(c.start)} até ${br(today)}</p>
+   <div class="mg"><div>Tempo cronometrado<b>${time(c.minutes)}</b>Disponibilidade semanal atual de ${time(c.weeklyGoal)}</div><div>Questões inéditas<b>${q(c)}</b>${c.days.filter(v=>v.min>0).length} dias com tempo registrado</div><div>Assuntos concluídos<b>${c.complete} de ${c.total}</b>${data.due} cartões na fila do objetivo</div></div>
+   <p>Semana anterior até o mesmo horário · ${time(last.minutes)} · ${q(last)}</p>
+   ${data.weaknesses.length?'<details><summary>Assuntos com erros · amostra de 20 ou mais inéditas</summary>'+data.weaknesses.map(r=>'<p>'+esc(r.name)+' · '+r.ok+'/'+r.n+' acertos</p>').join('')+'</details>':'<small>Sem assunto com erros e pelo menos 20 inéditas nesta semana. O corte de 20 é uma regra de triagem.</small>'}
+   ${isRfb26(p)?coursePanel():isNit(p)?nitPanel():''}${priorPanel(items,now)}${report(items,now)}
+   <section><h3>Próximos passos</h3><ol>${(off?['Retome a partir de '+br(phase.resume)+', no próximo horário disponível.']:data.acts).map(a=>'<li>'+esc(a)+'</li>').join('')}</ol><small>Escolha o que couber nos blocos disponíveis. Sugestões calculadas localmente. Contagens de sessões e acertos não comprovam retenção.</small></section>
+   <details><summary>Organizar a semana</summary><p>Desconte trabalho, deslocamentos, refeições, sono e compromissos antes de informar os minutos disponíveis. Reserve tempo para corrigir erros. O objetivo ativo concentra a agenda.</p><p>Nas quatro semanas finais, se houver pelo menos 60 minutos livres, o plano pode reservar um bloco misto de até 90 minutos. Use questões de assuntos diferentes da mesma disciplina. O tempo faz parte da agenda.</p></details>
+   <section><h3>Simulados externos</h3><p>${trend}</p>${history||'Sem simulados até hoje.'}<small>Até cinco provas recentes. Pontuação de cada prova separada das questões inéditas.</small></section>
+   <section><h3>${live?'O que cabe até a prova?':'Planejar a continuidade'}</h3><p>${data.pending} assuntos sem conclusão. ${data.unit?'Mediana de '+data.sample+' assuntos concluídos com tempo registrado, incluindo prática.':'Com menos de três assuntos concluídos e cronometrados, informe o esforço médio se souber.'}</p>
+   <form><div class="mg">
+   ${field('deadline','Data da prova · simulação','date',deadline,'max="9999-12-31"')}
+   ${field('unit',isRfb26(p)?'Minutos por entrada':'Minutos restantes por assunto','number',pref.unit||data.unit||'','min="1" max="6000"')}
+   ${field('reserve','Reserva para revisão e prática (%)','number',pref.reserve??(data.unit?0:20),'required min="0" max="90"')}
+   </div><small>Estimativa uniforme para os assuntos pendentes. A reserva reduz as horas da projeção para acomodar prática, discursiva e revisão. Não cria blocos extras. Se já incluiu prática na média, ajuste para evitar dupla contagem. A projeção começa ${off?'na retomada':'amanhã'}.</small>
+   ${!isRfb26(p)&&today<'2027-03-21'&&/analista/i.test(p.name)?'<button type="button" id="scenarioDate">Testar 21/03/2027</button><small>Data provável do edital nº 1/2026. Só simula o prazo. Disciplinas e pesos continuam os do objetivo ativo.</small>':''}
+   <details><summary>Separar teoria, questões e revisão</summary><p>Preencha as três médias em minutos por assunto. Elas substituem a média única e já incluem a revisão dos cartões. Use zero quando não se aplicar.</p><div class="mg">${['Teoria','Questões','Revisão'].map((label,i)=>field('part'+i,label,'number',pref.parts?.[i]??'','min="0" max="2000"')).join('')}</div></details>
+   <details><summary>Disponibilidade por dia</summary><div class="mg">${dayNames.map((n,i)=>field('day'+i,n,'number',cfg.minutes[i],'required min="0" max="720"')).join('')}</div></details>
+   ${done.length?'<details><summary>Reestudar um assunto concluído</summary><label>Bloco extra de até 30 min, sem apagar o progresso<select name="again"><option value="">Nenhum</option>'+done.map(t=>'<option value="'+esc(t.id)+'">'+esc(t.subject+' · '+t.name)+'</option>').join('')+'</select></label></details>':''}
+   <h3>Pausa opcional</h3><div class="mg">${field('start','Primeiro dia','date',pref.pause?.start||'')}${field('end','Último dia','date',pref.pause?.end||'')}</div>
+   <p>Deixe as duas datas vazias para remover a pausa. A fila de flashcards mantém os vencimentos.</p>
+   <button class="primary" type="submit">Simular sem alterar</button></form>
+   <div id="mResult" aria-live="polite"></div></section>
+   <section><details><summary>Explicar com IA</summary>
+   <p>Texto opcional para colar na IA de sua escolha. Confira os totais antes de compartilhar. A interpretação pode conter erros e não altera sua agenda.</p>
+   <textarea readonly rows="7" id="mPayload" style="width:100%"></textarea>
+   <button id="mAI">Copiar resumo</button><p id="mAnswer" aria-live="polite"></p></details></section>`);
+  const form=d.querySelector('form'),out=d.querySelector('#mResult'),msg=d.querySelector('[role=alert]');
+  form.oninput=()=>{out.replaceChildren();msg.textContent=''};
+  function simulate(){
+   out.replaceChildren();msg.textContent='';
+   const v=Object.fromEntries(new FormData(form)),pause=v.start||v.end?{start:v.start,end:v.end}:null;
+   if(pause&&(!date(v.start)||!date(v.end)||v.start>v.end)){msg.textContent='Preencha o início e o fim da pausa em ordem.';return}
+   if(v.deadline&&(!date(v.deadline)||v.deadline>dayKey(dayPlus(now,3653)))){msg.textContent='Use uma data de prova dentro dos próximos dez anos.';return}
+   if(v.deadline&&v.deadline<=today){msg.textContent='A prova é hoje ou já passou. Escolha uma data futura.';return}
+   const raw=[v.part0,v.part1,v.part2],parts=raw.some(Boolean)?raw.map(Number):null;
+   if(parts&&(raw.includes('')||!sum(parts))){msg.textContent='Preencha as três atividades com um total positivo ou deixe todas vazias.';return}
+   const minutes=dayNames.map((_,i)=>Number(v['day'+i])),proposed={...cfg,minutes};
+   const unit=parts?sum(parts):Number(v.unit),reserve=parts?0:Number(v.reserve),work=data.pending*unit;
+   const start=off&&phase.resume>dayKey(dayPlus(now,1))?localDay(phase.resume):dayPlus(now,1);
+   const scenarios=projection(start,v.deadline,minutes,pause,work,reserve);
+   const blocks=overdue(p,today),old=p.week?.days||[];
+   const queue=structuredClone(blocks);
+   for(const day of old)if(day.date>=today)for(const s of day.slots)if((!phase.exam||live||day.date>=phase.resume)&&s.recovered&&!s.done&&!p.practiceOnly?.includes(s.id)&&!p.focusHistory?.some(f=>(f.date||dayKey(new Date(f.ended)))===day.date&&f.id===s.id))queue.push({...s});
+   const repeat=done.find(t=>t.id===v.again);
+   if(repeat&&!queue.some(row=>row.id===repeat.id))queue.push({id:repeat.id,min:30,discursive:false});
+   const days=makeWeek(now,old,null,{cfg:proposed,strategy:{deadline:v.deadline||phase.exam},pause:pause||false,queue,rebuild:true});
+   const names=new Map(items.map(t=>[t.id,t.subject+' · '+t.name]));
+   const seen=new Set(days.flatMap(day=>day.slots.map(s=>s.id)));
+   const missing=items.filter(t=>p.stages?.[t.id]!==2&&!seen.has(t.id));
+   const range=data.samples.length>=5&&unit===data.unit&&!parts?'<p>Metade central dos tempos observados por assunto concluído · '+Math.round(data.samples[Math.floor((data.sample-1)*.25)])+' a '+Math.round(data.samples[Math.ceil((data.sample-1)*.75)])+' min. Inclui as sessões de revisão registradas.</p>':'';
+   const coverage=work&&v.deadline?'<p>Com os horários indicados cabem até '+Math.min(data.pending,Math.floor(scenarios[0].net/unit))+' de '+data.pending+' assuntos à média informada. Reposições e reestudo consomem parte desse tempo.</p>':'';
+   const pending=sum(blocks.map(x=>x.min)),extra=sum(queue.map(x=>x.min));
+   let cut='';
+   if(isRfb26(p)&&live){
+    const totalMin=sum(days.flatMap(d=>d.slots.map(s=>s.min)));
+    const writing=sum(days.flatMap(d=>d.slots.filter(s=>s.discursive).map(s=>s.min)));
+    cut=(!work&&data.pending?'<p>Preencha os minutos por bloco e simule para ver o que pode ficar de fora.</p>':'')+'<p><b>'+totalMin+' min na agenda de sete dias</b>'+ (writing?writing+' min de discursiva incluídos.':'Sem nova discursiva alocada. Confira tempo livre e treinos já registrados.')+'</p>';
+    if(unit&&v.deadline){
+     const available=Math.floor(scenarios[0].net/unit);
+     const groups=subjects.map(s=>items.filter(t=>t.group===s.name&&p.stages?.[t.id]!==2));
+     const risk=evidence26(p,+now),used=subjects.map(()=>0),order=[];
+     const ctx=planningContext(items,p,+now);
+     for(const group of groups)group.sort((a,b)=>topicPriority(ctx.entries.get(b.id),ctx,p)-topicPriority(ctx.entries.get(a.id),ctx,p)||(ctx.counts.get(a.id)||0)-(ctx.counts.get(b.id)||0));
+     while(groups.some(g=>g.length)){
+      const score=i=>subjects[i].points*risk[i].factor/(used[i]+1);
+      const i=subjects.map(s=>s.k).filter(i=>groups[i].length).sort((a,b)=>(used[a]>0)-(used[b]>0)||score(b)-score(a))[0];
+      order.push(groups[i].shift());used[i]++;
+     }
+     const show=(label,list)=>'<details><summary>'+label+' · '+list.length+'</summary>'+list.map(t=>'<p>'+esc(names.get(t.id))+'</p>').join('')+'</details>';
+     cut+='<h3>Se o tempo acabar</h3><small>Triagem por blocos de duração média igual. Primeiro uma passagem por disciplina, depois pontos e riscos. A ordem dentro da disciplina usa incidências disponíveis, prática recente e a sequência do roteiro. É uma estimativa separada da agenda. Nenhum assunto é excluído.</small>'+show('Priorizar até a prova',order.slice(0,available))+show('Fora do tempo estimado',order.slice(available));
+    }
+   }
+   const frozen=state.plans.some(a=>a.timer)||v.deadline!==deadline;
+   out.innerHTML=range+coverage+(parts?'<p>Teoria '+time(parts[0]*data.pending)+' · questões '+time(parts[1]*data.pending)+' · revisão '+time(parts[2]*data.pending)+'. Sem reserva adicional.</p>':'')+'<p>'+(work?'Esforço estimado de '+time(work):data.pending?'Esforço desconhecido. Informe os minutos por assunto.':'Teoria concluída segundo as marcações. Mantenha a prática.')+'</p>'+
+    '<div class="mg">'+scenarios.map(r=>'<div>'+(r.extra?'+'+r.extra+' min por dia ativo':'Ritmo planejado')+'<b>'+(work?(r.finish?br(r.finish):v.deadline?'Faltam '+time(Math.max(0,work-r.net)):'Além de 10 anos'):'Sem projeção')+'</b>'+(v.deadline?time(r.net)+' úteis até a véspera':'Sem prazo definido')+'</div>').join('')+'</div>'+
+    '<small>Limite de 12h por dia. Estes cenários não alteram sua disponibilidade nem representam chance de aprovação.</small>'+
+    cut+'<h3>Prévia dos próximos sete dias</h3><p>'+pending+' min de atrasos registrados · '+extra+' min de reposição fora desta semana.</p>'+
+    days.map(day=>'<details><summary>'+br(day.date)+' · '+sum(day.slots.map(s=>s.min))+' min</summary>'+day.slots.map(s=>'<p>'+esc(names.get(s.id)||'Atividade')+' · '+s.min+' min'+(s.done?' · feito':s.recovered?' · reposição':s.mixed?' · simulado misto':s.discursive?' · discursiva':'')+'</p>').join('')+'</details>').join('')+
+    (missing.length?'<details><summary>'+missing.length+' assuntos pendentes sem bloco nesta semana</summary>'+missing.map(t=>'<p>'+esc(names.get(t.id))+'</p>').join('')+'</details>':'')+
+    '<p>A agenda respeita os horários e os dias de descanso. Blocos feitos e já iniciados ficam preservados. As reposições usam o espaço dos blocos flexíveis. O excedente fica pendente para o próximo replanejamento.</p>'+
+    (frozen?(deadline!==v.deadline?'A data é só para simulação. A prévia usa a data simulada. Para aplicar, use a mesma data configurada no objetivo.':'Conclua o cronômetro antes de aplicar.'):'<button type="button" class="primary">Aplicar semana, horários, pausa e estimativas</button>');
+   const b=out.querySelector('button');
+   if(b)b.onclick=()=>save(d,target=>{
+    if(minutes.some((n,i)=>n!==cfg.minutes[i]))target.capacity={...proposed,auto:cfg.auto!==false};
+    target.mentor={unit:!parts&&v.unit&&unit!==data.unit?unit:0,reserve,pause,parts};
+    target.week={start:today,sig:weekSignature(target,target.capacity?{auto:false,...target.capacity}:cfg,pause),days,backlog:queue};
+   });
+  }
+  const rest=d.querySelector('#restDays');
+  if(phase.exam&&rest){
+   const hint=d.querySelector('#resumeHint'),button=d.querySelector('#saveRest');
+   const preview=()=>{
+    const days=Number(rest.value);
+    const ok=rest.value!==''&&Number.isSafeInteger(days)&&days>=0&&days<=365000;
+    button.disabled=!ok||days===phase.days;hint.textContent=ok?phaseText(cycle(p,now,days)):'Informe dias inteiros a partir de zero.';
+    return ok
+   };
+   rest.oninput=preview;preview();
+   button.onclick=async()=>{
+    if(!preview()||button.disabled)return;
+    const days=Number(rest.value);
+    if(await save(d,target=>{target.restDays=days}))open()
+   }
+  }
+  const post=d.querySelector('#post26');
+  if(post)post.onclick=()=>postSetup(d,save,p);
+  const scenario=d.querySelector('#scenarioDate');
+  if(scenario)scenario.onclick=()=>{form.elements.deadline.value='2027-03-21';form.requestSubmit()};
+  form.onsubmit=e=>{e.preventDefault();simulate();(msg.textContent?msg:out).scrollIntoView({block:'start'})};simulate();
+  const totals={minutos:c.minutes,meta:c.weeklyGoal,inéditas:c.questions,acertos:c.correct,pendentes:data.pending,cartões:data.due,simulados:mocks.length};
+  const payload=d.querySelector('#mPayload'),answer=d.querySelector('#mAnswer');
+  payload.value='Explique meu estudo de segunda até agora. Diferencie fatos de hipóteses. Sugira uma ação verificável sem estimar chance de aprovação. A meta é a disponibilidade semanal atual. '+Object.entries(totals).map(([k,v])=>k+' '+v).join(' · ')+'. Semana anterior até o mesmo horário: '+last.minutes+' min, '+q(last)+' em inéditas.';
+  d.querySelector('#mAI').onclick=async()=>{
+   payload.select();
+   try{await navigator.clipboard.writeText(payload.value);answer.textContent='Resumo copiado.'}
+   catch{answer.textContent='Use Copiar no texto selecionado.'}
+  }
+ }
+ return {isRfb26,mockReadiness,nitConfig:()=>structuredClone(nitPreset),isNit,nitPanel,correlate,coursePanel,lesson26,courseUrl,courseAnchor,linkSummary,groupedEvidence,priorPanel,extract26,verify26,guideToday,sessionData,sessionFields,reviewList,cycle,phaseLabel,phaseText,records,update26,group26,evidence26,related26,entry,open,edit,link,valid,safe,projection,facts,overdue}
+})();
+if(typeof module!=='undefined')module.exports=Mentor;
