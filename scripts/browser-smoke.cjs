@@ -413,10 +413,34 @@ async function checkIndependentGoal(origin){
  assert.deepEqual(errors,[]);await context.close();
  checks.push('início neutro, remoção de exemplos, edital de Geografia e restauração do objetivo');
 }
+async function checkCountdownRelease(origin){
+ const {page,context,errors}=await startContext(origin,{width:393,height:852});
+ const before=await page.evaluate(()=>({history:(plan().focusHistory||[]).length,cards:state.cards.length}));
+ await navigate(page,'Hoje',true);
+ const start=page.getByRole('button',{name:'Iniciar regressivo',exact:true});
+ assert.equal(await start.count(),1);
+ await start.click();
+ await page.getByRole('spinbutton',{name:'Meta em minutos'}).fill('30');
+ await page.getByRole('button',{name:'Salvar',exact:true}).click();
+ await page.locator('.timerCountdown').waitFor();
+ assert.ok(await page.getByText('Mudar para crescente',{exact:true}).count());
+ await page.getByRole('button',{name:'Descartar sessão',exact:true}).click();
+ await start.waitFor();
+ assert.deepEqual(await page.evaluate(()=>({history:(plan().focusHistory||[]).length,cards:state.cards.length})),before);
+ await page.locator('#screen').getByRole('button',{name:'Iniciar',exact:true}).click();
+ assert.ok(await page.getByText('Mudar para regressivo',{exact:true}).count());
+ await page.getByRole('button',{name:'Parar e salvar',exact:true}).click();
+ await saved(page);
+ assert.equal(await page.evaluate(()=>plan().focusHistory.length),before.history+1);
+ assert.deepEqual(errors,[]);
+ await context.close();
+ checks.push('cronômetro no layout móvel: regressivo direto, descarte e crescente padrão');
+}
 async function run(){
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
  const origin='http://127.0.0.1:'+server.address().port;
  browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{})});
+ await checkCountdownRelease(origin);
  await checkIndependentGoal(origin);
  const desktop=await startContext(origin,{width:1365,height:900}),{page,context}=desktop;
  assert.equal(await page.locator('h1').innerText(),'Painel de desempenho');

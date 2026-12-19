@@ -257,7 +257,7 @@ test('sequência: mensagem acompanha hoje, mantém folgas como dias corridos e n
 });
 
 test('ritmo: encerrar cronômetro mantém o proprietário ao trocar o objetivo ativo', () => {
-  const h = reviewHarness().load('timerAction', 'watch', 'elapsed');
+  const h = reviewHarness().load('timerAction', 'watch', 'elapsed','focusSlotAt','focusSlotKey');
   h.run('let latestReceipt=0;');
   h.context.persist = () => Promise.resolve();
   h.context.storageBlocked = false;
@@ -561,7 +561,7 @@ for (const scenario of [
   {name:'objetivo trocado durante a gravação', minutes:30, switchPlan:true},
 ]) {
   test('comprovante de estudo: '+scenario.name, async () => {
-    const h=reviewHarness().load('watch','elapsed','timerAction','clock');
+    const h=reviewHarness().load('watch','elapsed','timerAction','clock','focusSlotAt','focusSlotKey');
     const notice={hidden:true,innerHTML:''};
     let finish,fail;
     const saving=new Promise((resolve,reject)=>{finish=resolve;fail=reject});
@@ -649,7 +649,7 @@ test('tempo: Painel e acompanhamento incluem complemento e excluem outro objetiv
   ];
   const html=h.run('dashboardOverview()'),metrics=h.run('followMetrics()');
   assert.match(html,/dashWeekValue[^>]*>00:35:00/);
-  assert.match(html,/Tempo total<\/span><strong>01:05:00/);
+  assert.match(html,/Tempo registrado neste objetivo<\/span><strong>01:05:00/);
   assert.equal(metrics.minutes,35);
   assert.equal(metrics.todayMinutes,35);
   assert.equal(metrics.total,2,'A cobertura continua limitada aos assuntos do programa.');
@@ -731,4 +731,154 @@ test('acompanhamento: reativar exige nova sincronização antes de publicar o sn
   await h.run('followAuto(followLastSnapshot)');
   assert.deepEqual(operations,[]);
   assert.match(h.context.followInfo,/sincronize o objetivo/);
+});
+
+test('cronômetro: exibição regressiva não muda o tempo líquido e permite excedente',()=>{
+ const h=reviewHarness().load('clock','elapsed','focusClockText');
+ h.run('const example={ms:18*60000,since:0,goalMs:30*60000,countdown:true}');
+ assert.equal(h.run('focusClockText(example)'), '00:12:00');
+ assert.equal(h.run('example.ms=30*60000; focusClockText(example)'), '00:00:00');
+ assert.equal(h.run('example.ms=53*60000; focusClockText(example)'), '+00:23:00');
+ assert.equal(h.run('example.countdown=false; focusClockText(example)'), '00:53:00');
+});
+
+test('cronômetro: meta pessoal não fecha o bloco planejado nem um vizinho mais curto',()=>{
+ const h=reviewHarness().load('watch','elapsed','timerAction','focusSlotKey','focusSlotAt');
+ h.run('let latestReceipt=0;');
+ h.context.persist=()=>Promise.resolve();
+ h.context.document={querySelector:()=>null};
+ h.run(`const p=state.plans[1],d='2026-11-29';p.week={sig:'one',days:[{date:d,slots:[{id:'other',min:50,done:false},{id:'other',min:20,done:false,mixed:true}]}]};
+  p.timer={id:'other',date:d,ms:1800000,since:0,goalMs:1800000,countdown:true,block:{index:0,key:focusSlotKey(p.week.days[0].slots[0]),sig:'one'}};
+  timerAction('timerFinish'); timerAction('timerFinish');`);
+ assert.equal(h.run('p.focusHistory.length'),1);
+ assert.equal(h.run('p.focusHistory[0].ms'),1800000);
+ assert.equal(h.run('p.week.days[0].slots.some(s=>s.done)'),false);
+});
+
+test('compatibilidade com sessão sem vínculo já iniciada: pausa, soma líquido e salva uma vez',()=>{
+ const h=reviewHarness().load('timerAction','watch','elapsed','focusSlotKey','focusSlotAt','generalFocusSummary','focusSessionKey');
+ h.run('let latestReceipt=0;');
+ h.context.storageBlocked=false;
+ h.context.tab='Hoje';
+ h.context.crypto={randomUUID:()=>'5c3c8288-0558-432d-a1b2-8c63003046af'};
+ h.context.document={querySelector:()=>null};
+ h.context.persist=()=>Promise.resolve();
+ h.context.state.plans=[{name:'Configure seu objetivo',ids:[],weights:{},ref:'',setupOnly:true}];
+ h.context.state.active=0;
+ h.setTime('2026-11-29T12:00:00Z');h.context.state.freeTimer={id:'5c3c8288-0558-432d-a1b2-8c63003046af',ms:0,since:Date.parse('2026-11-29T12:00:00Z')};
+ h.setTime('2026-11-29T12:01:00Z');h.run("timerAction('timerToggle')");
+ h.setTime('2026-11-29T12:11:00Z');h.run("timerAction('timerToggle')");
+ h.setTime('2026-11-29T12:12:05Z');h.run("timerAction('timerFinish');timerAction('timerFinish')");
+ assert.deepEqual(h.state().freeFocusHistory,[{id:'5c3c8288-0558-432d-a1b2-8c63003046af',ms:125000,ended:Date.parse('2026-11-29T12:12:05Z')}]);
+ assert.equal(h.state().plans[0].focusHistory,undefined);
+ assert.equal(h.run('generalFocusSummary().today'),125000);
+});
+
+test('tempo geral inclui 10 + 6 + 2:05, sem duplicar sessão reaproveitada',()=>{
+ const h=reviewHarness().load('generalFocusSummary','focusSessionKey');
+ h.run(`const now=Date.now(),a={id:'p',ms:600000,ended:now-30},b={id:'p',ms:360000,ended:now-20};
+  state.plans=[{focusHistory:[a,b]},{focusHistory:[{...a,reusedFrom:'Anterior'}]}];
+  state.freeFocusHistory=[{id:'x',ms:125000,ended:now-10}];`);
+ assert.equal(h.run('generalFocusSummary().today'),1085000);
+ assert.equal(h.run('generalFocusSummary().thisWeek'),1085000);
+ assert.equal(h.run('generalFocusSummary().total'),1085000);
+});
+
+test('Drive: duas sessões livres de aparelhos distintos confluem uma vez; divergência preserva cópias',()=>{
+ const h=reviewHarness().load('driveMerge');
+ h.context.equalStudy=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+ const base={cards:[]},a={id:'a',ms:60000,ended:1000},b={id:'b',ms:75000,ended:1001};
+ const merge=h.run('driveMerge');
+ assert.deepEqual(JSON.parse(JSON.stringify(merge(base,{...base,freeFocusHistory:[a]},{...base,freeFocusHistory:[b,a]}))).freeFocusHistory,[a,b]);
+ assert.throws(()=>merge(base,{...base,freeFocusHistory:[a]},{...base,freeFocusHistory:[{...a,ms:99}]}),/Conflito/);
+});
+
+test('jornadas: 20 em nova jornada, 820 acumuladas, e continuidade por referência',()=>{
+ const h=reviewHarness().load('focusSessionKey','journeySessionRefs','configureJourney','journeyTime','generalFocusSummary');
+ h.run(`const old={ids:['subject','unrelated'],focusHistory:[{id:'subject',ended:100,ms:800*3600000},{id:'unrelated',ended:110,ms:1800000}]},
+  next={ids:['subject'],focusHistory:[{id:'subject',ended:200,ms:20*3600000}]};
+  state.plans=[old];
+  configureJourney(next,'new');
+  state.plans.push(next);`);
+ assert.equal(h.run('journeyTime(next).total'),20*3600000);
+ assert.equal(h.run('generalFocusSummary().total'),820.5*3600000);
+ h.run("configureJourney(next,'continue')");
+ assert.equal(h.run('journeyTime(next).total'),820*3600000);
+ assert.equal(h.run('next.focusHistory.length'),1);
+ assert.equal(h.run('journeyTime(old).total'),800.5*3600000);
+ h.run('next.journey.from=201');
+ assert.equal(h.run('journeyTime(next).total'),0);
+ assert.equal(h.run('generalFocusSummary().total'),820.5*3600000);
+});
+
+test('jornadas: início do dia e agora são distintos, e data inválida não altera o contador',()=>{
+ const h=reviewHarness().load('journeyStartBoundary','dayKey','localDay');
+ h.run("const now=new Date(2026,11,19,16,42,0,5),today='2026-12-19'");
+ assert.equal(h.run("journeyStartBoundary('now','',now)"),h.run('+now'));
+ assert.equal(h.run("journeyStartBoundary('date',today,now)"),h.run('+new Date(2026,11,19,0,0,0,0)'));
+ assert.equal(h.run("journeyStartBoundary('date','2026-02-31',now)"),null);
+ assert.equal(h.run("journeyStartBoundary('date','2026-12-20',now)"),null);
+});
+
+test('começar do zero só usa resultados desse objetivo, mesmo se outro estudar o mesmo tema depois',()=>{
+ const h=reviewHarness();
+ const mine='5c3c8288-0558-432d-a1b2-8c63003046af';
+ h.context.state.logs=[{id:'a',time:1,n:10,ok:10,fresh:true},{id:'a',time:2,n:5,ok:2,fresh:true,journeyEvidence:mine},{id:'a',time:3,n:10,ok:9,fresh:true}];
+ assert.equal(h.run(`Mentor.planLogs({journey:{mode:'clean',evidenceId:'${mine}'}}).length`),1);
+ assert.equal(h.run(`Mentor.records([{id:'a'}],Date.now(),{journey:{mode:'clean',evidenceId:'${mine}'}}).get('a').ok`),2);
+ assert.equal(h.run("Mentor.planLogs({journey:{mode:'new'}}).length"),3);
+});
+
+test('cópia JSON preserva sessão livre e marcadores de jornada sem regravar acervo',()=>{
+ const h=reviewHarness(),key='5c3c8288-0558-432d-a1b2-8c63003046af';
+ h.context.state.freeFocusHistory=[{id:key,ms:125000,ended:Date.now()}];
+ h.context.state.plans[0].journey={mode:'clean',evidenceId:key,from:Date.now()};
+ const prev=h.state(),out=json(h.run('validate(JSON.parse(JSON.stringify(state)))'));
+ assert.deepEqual(out.freeFocusHistory,prev.freeFocusHistory);
+ assert.deepEqual(out.plans[0].journey,prev.plans[0].journey);
+ assert.deepEqual(out.cards,prev.cards);
+ assert.deepEqual(out.logs,prev.logs);
+ h.context.bad={...prev,freeFocusHistory:[...prev.freeFocusHistory,...prev.freeFocusHistory]};
+ assert.throws(()=>h.run('validate(bad)'),/tempo livre inválido/);
+});
+
+test('atualizar edital do mesmo objetivo preserva o contador de jornada e as sessões',()=>{
+ const h=reviewHarness().load('updateContestPlan','dayKey');
+ h.run(`const prev={name:'prova',ids:['tax'],priorityConfig:{mode:'adaptive'},journey:{mode:'new',from:100},focusHistory:[{id:'tax',ended:200,ms:3600000}]};
+  const updated=updateContestPlan(prev,{name:'prova',ids:['tax'],edital:{bindings:{tax:{name:'tax',group:'tax',subject:'tax'}}}},[],false)`);
+ assert.equal(h.run('updated.journey.from'),100);
+ assert.equal(h.run('updated.focusHistory[0].ms'),3600000);
+});
+
+if(process.env.CLOCK_BASELINE_HTML)test('versão anterior lê backup novo e mantém campos desconhecidos ao conciliar atualização unilateral',()=>{
+ const h=reviewHarness(),source=fs.readFileSync(process.env.CLOCK_BASELINE_HTML,'utf8');
+ h.run(extractFunction('validate',source).replace('function validate(', 'function oldValidate('));
+ h.run(extractFunction('driveMerge',source));
+ h.context.equalStudy=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+ h.context.before=h.state();
+ h.context.newCopy=h.state();
+ Object.assign(h.context.newCopy,{freeFocusHistory:[{id:'5c3c8288-0558-432d-a1b2-8c63003046af',ms:125000,ended:Date.now()}]});
+ h.context.newCopy.plans[0].journey={mode:'legacy',from:Date.now()};
+ assert.deepEqual(json(h.run('oldValidate(newCopy).freeFocusHistory')),h.context.newCopy.freeFocusHistory);
+ assert.deepEqual(json(h.run('oldValidate(newCopy).plans[0].journey')),h.context.newCopy.plans[0].journey);
+ h.context.oldEdit=h.state();h.context.oldEdit.notes=[{text:'edição independente'}];
+ const joined=json(h.run('driveMerge(before,oldEdit,newCopy)'));
+ assert.deepEqual(joined.freeFocusHistory,h.context.newCopy.freeFocusHistory);
+ assert.deepEqual(joined.plans[0].journey,h.context.newCopy.plans[0].journey);
+ assert.deepEqual(joined.notes,h.context.oldEdit.notes);
+});
+
+test('descartar exige confirmação e não muda sessões salvas nem blocos',()=>{
+ const h=reviewHarness().load('timerAction','watch','elapsed','focusSlotKey','focusSlotAt');
+ h.run('let latestReceipt=0;');
+ h.context.state.plans[1].timer={id:'other',date:'2026-11-29',ms:60000,since:0};
+ h.context.confirm=()=>false;
+ const before=h.state();
+ h.run("timerAction('timerDiscard')");
+ assert.deepEqual(h.state(),before);
+ h.context.confirm=()=>true;
+ h.run("timerAction('timerDiscard');timerAction('timerDiscard')");
+ const {timer,...expected}=before.plans[1];
+ assert.deepEqual(h.state().plans[1],expected);
+ assert.equal(h.calls.persist,1);
 });

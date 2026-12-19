@@ -66,10 +66,14 @@ function correlate(previous,active){
  }
  return out;
 }
+function planLogs(p){
+ const current=p||(typeof plan==='function'?plan():null),rows=state.logs||[];
+ return current?.journey?.mode==='clean'?rows.filter(l=>l.journeyEvidence===current.journey.evidenceId):rows
+}
 function groupedEvidence(items,now){
  const earlier=new Set(plan().practiceOnly||[]),logs=new Map();
  if(!earlier.size)return [];
- for(const l of state.logs){
+ for(const l of planLogs()){
   if(!earlier.has(l.id)||!l.fresh||!(l.n>0)||!(l.time<=+now))continue;
   const a=logs.get(l.id)||{n:0,ok:0};a.n+=l.n;a.ok+=l.ok;logs.set(l.id,a);
  }
@@ -113,10 +117,10 @@ function groupedEvidence(items,now){
   const action=risk?'Proteger mínimo eliminatório':prerequisite?'Destravar conteúdo prioritário':base;
   return {relevance:relevance||'A confirmar',band,action,goal,factor};
  }
- function records(items,now){
+ function records(items,now,p){
   const m=new Map(items.map(t=>[t.id,{t,n:0,ok:0,dates:new Set(),recentDates:new Set(),last:0,recentN:0,recentOK:0}]));
   const cut=dayPlus(new Date(now),-27);cut.setHours(0,0,0,0);
-  for(const l of state.logs){
+  for(const l of planLogs(p)){
    const a=m.get(l.id);
    if(!a||!l.fresh||!Number.isFinite(l.time)||l.time>+now||!(l.n>0))continue;
    a.n+=l.n;a.ok+=l.ok;a.last=Math.max(a.last,l.time);a.dates.add(dayKey(new Date(l.time)));
@@ -484,7 +488,7 @@ function postSetup(root,save,p){
 }
 function evidence26(p,now){
  const scores=subjects.map(()=>({n:0,ok:0})),ids=new Map(topics().map(t=>[t.id,group26(t.group)]));
- for(const l of state.logs){
+ for(const l of planLogs(p)){
   const s=scores[ids.get(l.id)];if(s&&l.fresh&&l.time<=now&&l.time>=now-28*86400000){s.n+=l.n;s.ok+=l.ok}
  }
  const exam=Object.values(p.externalMocks||{}).filter(m=>m.date<=dayKey(new Date(now))&&mockReadiness(m)).sort((a,b)=>b.date.localeCompare(a.date))[0];
@@ -530,7 +534,7 @@ function mockReadiness(test){
   const byId=new Map(),spent=new Map();let due=0;
   for(const c of state.cards)if(ids.has(c.id)&&!c.removed&&!c.ankiHeld&&c.due<=+now)due++;
   for(const f of focusTimeSummary(p,0,+now).sessions)if(!f.mixed)spent.set(f.id,(spent.get(f.id)||0)+f.ms/60000);
-  for(const l of state.logs){
+  for(const l of planLogs(p)){
    if(!selected.has(l.id)||!l.fresh||!Number.isFinite(l.time)||l.time>+now||dayKey(new Date(l.time))<current.start)continue;
    const r=byId.get(l.id)||{name:selected.get(l.id).name,n:0,ok:0,id:l.id};
    r.ok+=l.ok;r.n+=l.n;byId.set(l.id,r);
@@ -1325,7 +1329,7 @@ function automaticLesson(t,slot){
  function open(){
   const p=plan(),save=guard(),now=new Date(),items=syllabusTopics(),cfg=scheduleConfig(),pref=p.mentor||{};
   const ctx=typeof planningContext==='function'?planningContext(items,p,+now):null;
-  const advice=nextBlockAdvice(ctx,state.logs,p.focusHistory||[],now),data=facts(p,items,now,advice);
+  const advice=nextBlockAdvice(ctx,planLogs(p),p.focusHistory||[],now),data=facts(p,items,now,advice);
   const phase=cycle(p,now),live=phase.phase==='post',off=['exam','rest'].includes(phase.phase);
   const {current:c,last,mocks}=data,deadline=live?phase.exam:'',today=dayKey(now);
   const q=m=>m.questions?m.correct+'/'+m.questions+' · '+Math.round(100*m.correct/m.questions)+'%':'Sem amostra';
@@ -1468,6 +1472,6 @@ function automaticLesson(t,slot){
    catch{answer.textContent='Use Copiar no texto selecionado.'}
   }
  }
- return {officialNovelty,earlyTopic,nextBlockAdvice,nextBlockPanel,decisionMatrix,priorEvidenceTotals,rowMaterial,setMaterial,nitLesson,studySelection,selectedFor,savedSelection,completionCarry,reuseCompletion,revenueConfig:()=>structuredClone(base26),isRfb26,mockReadiness,nitConfig:()=>structuredClone(nitPreset),isNit,nitPanel,correlate,coursePanel,courseUrl,courseAnchor,linkSummary,groupedEvidence,priorPanel,extract26,verify26,guideToday,sessionData,sessionFields,reviewList,cycle,phaseLabel,phaseText,records,update26,group26,evidence26,related26,entry,open,edit,link,valid,safe,projection,dayCapacity,theoryLimit,committedMinutes,facts,overdue}
+ return {planLogs,officialNovelty,earlyTopic,nextBlockAdvice,nextBlockPanel,decisionMatrix,priorEvidenceTotals,rowMaterial,setMaterial,nitLesson,studySelection,selectedFor,savedSelection,completionCarry,reuseCompletion,revenueConfig:()=>structuredClone(base26),isRfb26,mockReadiness,nitConfig:()=>structuredClone(nitPreset),isNit,nitPanel,correlate,coursePanel,courseUrl,courseAnchor,linkSummary,groupedEvidence,priorPanel,extract26,verify26,guideToday,sessionData,sessionFields,reviewList,cycle,phaseLabel,phaseText,records,update26,group26,evidence26,related26,entry,open,edit,link,valid,safe,projection,dayCapacity,theoryLimit,committedMinutes,facts,overdue}
 })();
 if(typeof module!=='undefined')module.exports=Mentor;
