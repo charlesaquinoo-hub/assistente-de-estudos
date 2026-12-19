@@ -330,7 +330,10 @@ dialog.studyMoreDialog{width:min(430px,calc(100vw - 24px));max-height:calc(100vh
 #topicGroups>details{padding:16px 18px;margin:10px 0}#topicGroups>details>summary{line-height:1.5;overflow-wrap:anywhere}#topicGroups .topicProgress{padding:15px 0}#topicGroups .topicProgress:last-child{padding-bottom:0}#topicGroups .topicRow{display:grid;gap:10px;padding:0;border:0}#topicGroups .topicTitle strong{display:block;line-height:1.45;overflow-wrap:anywhere}#topicGroups .topicTitle small{margin-top:3px}#topicGroups .topicActions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}#topicGroups .topicActions button{padding:8px 12px;font-size:.875rem;min-height:40px}#topicGroups .topicActions .topicSecondary{background:transparent;border-color:transparent;color:var(--soft);font-weight:500;text-decoration:underline;text-underline-offset:3px}#topicGroups .topicActions .topicSecondary:hover{background:var(--panel);border-color:var(--edge);color:var(--text)}#topicGroups .stageLabel{display:flex;align-items:center;gap:10px;margin:10px 0 0;font-size:.875rem}#topicGroups .stageLabel select{margin:0;min-width:145px;max-width:100%;font-size:.875rem}#topicGroups .topicLastActivity{margin-top:10px;font-size:.8125rem}.topicSearchEmpty{padding:18px;margin:14px 0;border:1px solid var(--edge);border-radius:12px;background:var(--panel)}.topicSearchEmpty h2{font-size:1.25rem}.topicSearchEmpty p{margin:0}
 #topicGroups [hidden],#topicSearchEmpty[hidden],#topicSearchClear[hidden],#topicReferences[hidden]{display:none!important}
 @media(max-width:620px){#topicGroups>details{padding:14px}#topicGroups .topicActions button,#topicGroups .stageLabel select{min-height:44px}.topicSearchControl button{padding-inline:10px}.topicTools .switcher button{font-size:.875rem;padding-inline:9px}}
-</style><link rel="stylesheet" href="missions.css?v=20261202"></head><body><header><div class="wrap topline"><strong><i aria-hidden="true">▥</i> Assistente de Estudos</strong><span id="objective"></span><label class="themeSwitch"><input type="checkbox" role="switch" id="themeSwitch">Modo claro</label></div></header><main class="wrap"><nav aria-label="Seções"></nav><section id="sessionReceipt" class="box" role="status" hidden></section><div id="screen"></div><p id="status" role="status"></p></main><dialog><form id="form"><h2 id="dialogTitle"></h2><div id="fields"></div><div class="actions"><button type="button" id="cancel">Cancelar</button><button class="primary">Salvar</button></div></form></dialog><script src="exam-programmatic-parser.js?v=estabilizacao-20261201"></script><script src="missions.js?v=20261202"></script><script src="mentor.js?v=20261219-novidade1"></script><script src="study-review.js?v=20261219"></script><script src="simulados.js?v=20261219-quiz2"></script><script src="simulados-anexos.js?v=20261205"></script><script src="rotacao-drive.js?v=20261205"></script><script>const seed=[{"id": "p6r1", "name": "Planejamento estratégico, tático e operacional · BSC", "subject": "Administração Geral", "group": "Administração geral e pública", "inc": 39.64, "source": "Ranking AFRFB · p. 6 · 116 questões"}, {"id": "p6r2", "name": "Direção e liderança", "subject": "Administração Geral", "group": "Administração geral e pública", "inc": 9.49, "source": "Ranking AFRFB · p. 6 · 116 questões"}, {"id": "p6r3", "name": "Gestão de processos", "subject": "Administração Geral", "group": "Administração geral e pública", "inc": 9.48, "source": "Ranking AFRFB · p. 6 · 116 questões"}, {"id": "p7r1", "name": "Governança pública e accountability", "subject": "Administração Pública", "group": "Administração geral e pública", "inc": 24.59, "source": "Ranking AFRFB · p. 7 · 183 questões"}, {"id": "p7r2", "name": "Reformas administrativas", "subject": "Administração Pública", "group": "Administração geral e pública", "inc": 14.21, "source": "Ranking AFRFB · p. 7 · 183 questões"}, {"id": "p7r3", "name": "Ciclo de políticas públicas", "subject": "Administração Pública", "group": "Administração geral e pública", "inc": 13.11, "source": "Ranking AFRFB · p. 7 · 183 questões"}, {"id": "p10r1", "name": "Imobilizado e depreciação", "subject": "Contabilidade Geral", "group": "Contabilidade geral", "inc": 10.24, "source": "Ranking AFRFB · p. 10 · 254 questões"}, {"id": "p10r2", "name": "Demonstração dos fluxos de caixa", "subject": "Contabilidade Geral", "group": "Contabilidade geral", "inc": 7.48, "source": "Ranking AFRFB · p. 10 · 254 questões"}, {"id": "p10r4", "name": "Estoques", "subject": "Contabilidade Geral", "group": "Contabilidade geral", "inc": 6.69, "source": "Ranking AFRFB · p. 10 · 254 questões"}, {"id": "p10r6", "name": "Balanço patrimonial", "subject": "Contabilidade Geral", "group": "Contabilidade geral", "inc": 6.3, "source": "Ranking AFRFB · p. 10 · 254 questões"}, {"id": "p11r1", "name": "Licitações públicas", "subject": "Direito Administrativo", "group": "Direito administrativo", "inc": 19.53, "source": "Ranking AFRFB · p. 11 · 297 questões"}, {"id": "p11r3", "name": "Controle da Administração", "subject": "Direito Administrativo", "group": "Direito administrativo", "inc": 7.74, "source": "Ranking AFRFB · p. 11 · 297 questões"}, {"id": "p11r4", "name": "Atos administrativos", "subject": "Direito Administrativo", "group": "Direito administrativo", "inc": 7.07, "source": "Ranking AFRFB · p. 11 · 297 questões"}, {"id": "p12r1", "name": "Inteligência artificial e aprendizado de máquina", "subject": "Fluência em Dados", "group": "Fluência em dados", "inc": 23.86, "source": "Ranking AFRFB · p. 12 · 373 questões"}, {"id": "p12r2", "name": "Ciência de dados e Big Data", "subject": "Fluência em Dados", "group": "Fluência em dados", "inc": 11.8, "source": "Ranking AFRFB · p. 12 · 373 questões"}, {"id": "p12r7", "name": "Modelo relacional", "subject": "Fluência em Dados", "group": "Fluência em dados", "inc": 6.17, "source": "Ranking AFRFB · p. 12 · 373 questões"}, {"id": "p13r1", "name": "Organização político-administrativa do Estado", "subject": "Direito Constitucional", "group": "Direito constitucional", "inc": 11.17, "source": "Ranking AFRFB · p. 13 · 376 questões"}, {"id": "p13r2", "name": "Direitos e deveres individuais e coletivos", "subject": "Direito Constitucional", "group": "Direito constitucional", "inc": 10.64, "source": "Ranking AFRFB · p. 13 · 376 questões"}, {"id": "p13r7", "name": "Processo legislativo", "subject": "Direito Constitucional", "group": "Direito constitucional", "inc": 7.45, "source": "Ranking AFRFB · p. 13 · 376 questões"}, {"id": "p15r1", "name": "Probabilidade", "subject": "Estatística", "group": "Raciocínio lógico e estatística", "inc": 18.55, "source": "Ranking AFRFB · p. 15 · 194 questões"}, {"id": "p15r2", "name": "Análise combinatória", "subject": "Estatística", "group": "Raciocínio lógico e estatística", "inc": 10.31, "source": "Ranking AFRFB · p. 15 · 194 questões"}, {"id": "p15r6", "name": "Medidas de dispersão", "subject": "Estatística", "group": "Raciocínio lógico e estatística", "inc": 9.28, "source": "Ranking AFRFB · p. 15 · 194 questões"}, {"id": "p16r1", "name": "Interpretação de textos e cognatos", "subject": "Língua Inglesa", "group": "Inglês", "inc": 80.97, "source": "Ranking AFRFB · p. 16 · 268 questões"}, {"id": "p16r2", "name": "Verbos, conjunções e tempos verbais", "subject": "Língua Inglesa", "group": "Inglês", "inc": 10.45, "source": "Ranking AFRFB · p. 16 · 268 questões"}, {"id": "p16r3", "name": "Adjetivos e advérbios", "subject": "Língua Inglesa", "group": "Inglês", "inc": 4.48, "source": "Ranking AFRFB · p. 16 · 268 questões"}, {"id": "p17r1", "name": "Gêneros e interpretação de textos", "subject": "Língua Portuguesa", "group": "Português", "inc": 45.06, "source": "Ranking AFRFB · p. 17 · 142 questões"}, {"id": "p17r2", "name": "Coesão textual", "subject": "Língua Portuguesa", "group": "Português", "inc": 13.38, "source": "Ranking AFRFB · p. 17 · 142 questões"}, {"id": "p17r3", "name": "Semântica", "subject": "Língua Portuguesa", "group": "Português", "inc": 7.74, "source": "Ranking AFRFB · p. 17 · 142 questões"}, {"id": "p17r7", "name": "Pontuação", "subject": "Língua Portuguesa", "group": "Português", "inc": 3.53, "source": "Ranking AFRFB · p. 17 · 142 questões"}, {"id": "p18r1", "name": "Conjuntos numéricos", "subject": "Raciocínio Lógico-Matemático", "group": "Raciocínio lógico e estatística", "inc": 11.76, "source": "Ranking AFRFB · p. 18 · 204 questões"}, {"id": "p18r4", "name": "Porcentagem", "subject": "Raciocínio Lógico-Matemático", "group": "Raciocínio lógico e estatística", "inc": 7.84, "source": "Ranking AFRFB · p. 18 · 204 questões"}, {"id": "p18r5", "name": "Lógica de argumentação", "subject": "Raciocínio Lógico-Matemático", "group": "Raciocínio lógico e estatística", "inc": 6.86, "source": "Ranking AFRFB · p. 18 · 204 questões"}, {"id": "p19r1", "name": "Conceito e classificação dos tributos", "subject": "Direito Tributário", "group": "Direito tributário e previdenciário", "inc": 8.87, "source": "Ranking AFRFB · p. 19 · 248 questões"}, {"id": "p19r4", "name": "Limitações ao poder de tributar", "subject": "Direito Tributário", "group": "Direito tributário e previdenciário", "inc": 6.86, "source": "Ranking AFRFB · p. 19 · 248 questões"}, {"id": "p19r11", "name": "Constituição e lançamento do crédito", "subject": "Direito Tributário", "group": "Direito tributário e previdenciário", "inc": 4.84, "source": "Ranking AFRFB · p. 19 · 248 questões"}, {"id": "p19r13", "name": "Extinção do crédito tributário", "subject": "Direito Tributário", "group": "Direito tributário e previdenciário", "inc": 4.43, "source": "Ranking AFRFB · p. 19 · 248 questões"}, {"id": "p19r17", "name": "Suspensão da exigibilidade", "subject": "Direito Tributário", "group": "Direito tributário e previdenciário", "inc": 2.42, "source": "Ranking AFRFB · p. 19 · 248 questões"}, {"id": "p19r21", "name": "Exclusão do crédito tributário", "subject": "Direito Tributário", "group": "Direito tributário e previdenciário", "inc": 0.81, "source": "Ranking AFRFB · p. 19 · 248 questões"}, {"id": "p20r1", "name": "Seguridade social", "subject": "Direito Previdenciário", "group": "Direito tributário e previdenciário", "inc": 33.09, "source": "Ranking AFRFB · p. 20 · 139 questões"}, {"id": "p20r2", "name": "RGPS e segurados", "subject": "Direito Previdenciário", "group": "Direito tributário e previdenciário", "inc": 30.21, "source": "Ranking AFRFB · p. 20 · 139 questões"}, {"id": "p20r3", "name": "Salário de contribuição", "subject": "Direito Previdenciário", "group": "Direito tributário e previdenciário", "inc": 10.07, "source": "Ranking AFRFB · p. 20 · 139 questões"}, {"id": "p22r1", "name": "Tributação sobre o comércio exterior", "subject": "Legislação Aduaneira", "group": "Legislação aduaneira", "inc": 20.83, "source": "Ranking AFRFB · p. 22 · 48 questões"}, {"id": "p22r2", "name": "Regimes aduaneiros especiais", "subject": "Legislação Aduaneira", "group": "Legislação aduaneira", "inc": 18.75, "source": "Ranking AFRFB · p. 22 · 48 questões"}, {"id": "p22r4", "name": "Controle aduaneiro", "subject": "Legislação Aduaneira", "group": "Legislação aduaneira", "inc": 14.58, "source": "Ranking AFRFB · p. 22 · 48 questões"}, {"id": "p23r1", "name": "IPI · princípios e regras constitucionais", "subject": "Legislação Tributária", "group": "Legislação tributária", "inc": null, "source": "Ranking AFRFB · p. 23 · sem estatística"}, {"id": "p23r2", "name": "IPI · contribuintes", "subject": "Legislação Tributária", "group": "Legislação tributária", "inc": null, "source": "Ranking AFRFB · p. 23 · sem estatística"}, {"id": "p23r3", "name": "IPI · fato gerador e base de cálculo", "subject": "Legislação Tributária", "group": "Legislação tributária", "inc": null, "source": "Ranking AFRFB · p. 23 · sem estatística"}];
+/* Contagem regressiva: número e controles legíveis no celular. */
+.timerBox.timerCountdown strong#focusClock{font-size:clamp(2.55rem,10vw,4rem);line-height:1.02;font-variant-numeric:tabular-nums}
+.sessionLead [data-act="countdown"],.sessionLead [data-act="countdownReview"]{font-size:1.04rem;min-height:44px;font-weight:650}
+</style><link rel="stylesheet" href="missions.css?v=20261202"></head><body><header><div class="wrap topline"><strong><i aria-hidden="true">▥</i> Assistente de Estudos</strong><span id="objective"></span><label class="themeSwitch"><input type="checkbox" role="switch" id="themeSwitch">Modo claro</label></div></header><main class="wrap"><nav aria-label="Seções"></nav><section id="sessionReceipt" class="box" role="status" hidden></section><div id="screen"></div><p id="status" role="status"></p></main><dialog><form id="form"><h2 id="dialogTitle"></h2><div id="fields"></div><div class="actions"><button type="button" id="cancel">Cancelar</button><button class="primary">Salvar</button></div></form></dialog><script src="exam-programmatic-parser.js?v=estabilizacao-20261201"></script><script src="missions.js?v=20261202"></script><script src="mentor.js?v=20261219-cronometro1"></script><script src="study-review.js?v=20261219"></script><script src="simulados.js?v=20261219-quiz2"></script><script src="simulados-anexos.js?v=20261205"></script><script src="rotacao-drive.js?v=20261205"></script><script>const seed=[{"id": "p6r1", "name": "Planejamento estratégico, tático e operacional · BSC", "subject": "Administração Geral", "group": "Administração geral e pública", "inc": 39.64, "source": "Ranking AFRFB · p. 6 · 116 questões"}, {"id": "p6r2", "name": "Direção e liderança", "subject": "Administração Geral", "group": "Administração geral e pública", "inc": 9.49, "source": "Ranking AFRFB · p. 6 · 116 questões"}, {"id": "p6r3", "name": "Gestão de processos", "subject": "Administração Geral", "group": "Administração geral e pública", "inc": 9.48, "source": "Ranking AFRFB · p. 6 · 116 questões"}, {"id": "p7r1", "name": "Governança pública e accountability", "subject": "Administração Pública", "group": "Administração geral e pública", "inc": 24.59, "source": "Ranking AFRFB · p. 7 · 183 questões"}, {"id": "p7r2", "name": "Reformas administrativas", "subject": "Administração Pública", "group": "Administração geral e pública", "inc": 14.21, "source": "Ranking AFRFB · p. 7 · 183 questões"}, {"id": "p7r3", "name": "Ciclo de políticas públicas", "subject": "Administração Pública", "group": "Administração geral e pública", "inc": 13.11, "source": "Ranking AFRFB · p. 7 · 183 questões"}, {"id": "p10r1", "name": "Imobilizado e depreciação", "subject": "Contabilidade Geral", "group": "Contabilidade geral", "inc": 10.24, "source": "Ranking AFRFB · p. 10 · 254 questões"}, {"id": "p10r2", "name": "Demonstração dos fluxos de caixa", "subject": "Contabilidade Geral", "group": "Contabilidade geral", "inc": 7.48, "source": "Ranking AFRFB · p. 10 · 254 questões"}, {"id": "p10r4", "name": "Estoques", "subject": "Contabilidade Geral", "group": "Contabilidade geral", "inc": 6.69, "source": "Ranking AFRFB · p. 10 · 254 questões"}, {"id": "p10r6", "name": "Balanço patrimonial", "subject": "Contabilidade Geral", "group": "Contabilidade geral", "inc": 6.3, "source": "Ranking AFRFB · p. 10 · 254 questões"}, {"id": "p11r1", "name": "Licitações públicas", "subject": "Direito Administrativo", "group": "Direito administrativo", "inc": 19.53, "source": "Ranking AFRFB · p. 11 · 297 questões"}, {"id": "p11r3", "name": "Controle da Administração", "subject": "Direito Administrativo", "group": "Direito administrativo", "inc": 7.74, "source": "Ranking AFRFB · p. 11 · 297 questões"}, {"id": "p11r4", "name": "Atos administrativos", "subject": "Direito Administrativo", "group": "Direito administrativo", "inc": 7.07, "source": "Ranking AFRFB · p. 11 · 297 questões"}, {"id": "p12r1", "name": "Inteligência artificial e aprendizado de máquina", "subject": "Fluência em Dados", "group": "Fluência em dados", "inc": 23.86, "source": "Ranking AFRFB · p. 12 · 373 questões"}, {"id": "p12r2", "name": "Ciência de dados e Big Data", "subject": "Fluência em Dados", "group": "Fluência em dados", "inc": 11.8, "source": "Ranking AFRFB · p. 12 · 373 questões"}, {"id": "p12r7", "name": "Modelo relacional", "subject": "Fluência em Dados", "group": "Fluência em dados", "inc": 6.17, "source": "Ranking AFRFB · p. 12 · 373 questões"}, {"id": "p13r1", "name": "Organização político-administrativa do Estado", "subject": "Direito Constitucional", "group": "Direito constitucional", "inc": 11.17, "source": "Ranking AFRFB · p. 13 · 376 questões"}, {"id": "p13r2", "name": "Direitos e deveres individuais e coletivos", "subject": "Direito Constitucional", "group": "Direito constitucional", "inc": 10.64, "source": "Ranking AFRFB · p. 13 · 376 questões"}, {"id": "p13r7", "name": "Processo legislativo", "subject": "Direito Constitucional", "group": "Direito constitucional", "inc": 7.45, "source": "Ranking AFRFB · p. 13 · 376 questões"}, {"id": "p15r1", "name": "Probabilidade", "subject": "Estatística", "group": "Raciocínio lógico e estatística", "inc": 18.55, "source": "Ranking AFRFB · p. 15 · 194 questões"}, {"id": "p15r2", "name": "Análise combinatória", "subject": "Estatística", "group": "Raciocínio lógico e estatística", "inc": 10.31, "source": "Ranking AFRFB · p. 15 · 194 questões"}, {"id": "p15r6", "name": "Medidas de dispersão", "subject": "Estatística", "group": "Raciocínio lógico e estatística", "inc": 9.28, "source": "Ranking AFRFB · p. 15 · 194 questões"}, {"id": "p16r1", "name": "Interpretação de textos e cognatos", "subject": "Língua Inglesa", "group": "Inglês", "inc": 80.97, "source": "Ranking AFRFB · p. 16 · 268 questões"}, {"id": "p16r2", "name": "Verbos, conjunções e tempos verbais", "subject": "Língua Inglesa", "group": "Inglês", "inc": 10.45, "source": "Ranking AFRFB · p. 16 · 268 questões"}, {"id": "p16r3", "name": "Adjetivos e advérbios", "subject": "Língua Inglesa", "group": "Inglês", "inc": 4.48, "source": "Ranking AFRFB · p. 16 · 268 questões"}, {"id": "p17r1", "name": "Gêneros e interpretação de textos", "subject": "Língua Portuguesa", "group": "Português", "inc": 45.06, "source": "Ranking AFRFB · p. 17 · 142 questões"}, {"id": "p17r2", "name": "Coesão textual", "subject": "Língua Portuguesa", "group": "Português", "inc": 13.38, "source": "Ranking AFRFB · p. 17 · 142 questões"}, {"id": "p17r3", "name": "Semântica", "subject": "Língua Portuguesa", "group": "Português", "inc": 7.74, "source": "Ranking AFRFB · p. 17 · 142 questões"}, {"id": "p17r7", "name": "Pontuação", "subject": "Língua Portuguesa", "group": "Português", "inc": 3.53, "source": "Ranking AFRFB · p. 17 · 142 questões"}, {"id": "p18r1", "name": "Conjuntos numéricos", "subject": "Raciocínio Lógico-Matemático", "group": "Raciocínio lógico e estatística", "inc": 11.76, "source": "Ranking AFRFB · p. 18 · 204 questões"}, {"id": "p18r4", "name": "Porcentagem", "subject": "Raciocínio Lógico-Matemático", "group": "Raciocínio lógico e estatística", "inc": 7.84, "source": "Ranking AFRFB · p. 18 · 204 questões"}, {"id": "p18r5", "name": "Lógica de argumentação", "subject": "Raciocínio Lógico-Matemático", "group": "Raciocínio lógico e estatística", "inc": 6.86, "source": "Ranking AFRFB · p. 18 · 204 questões"}, {"id": "p19r1", "name": "Conceito e classificação dos tributos", "subject": "Direito Tributário", "group": "Direito tributário e previdenciário", "inc": 8.87, "source": "Ranking AFRFB · p. 19 · 248 questões"}, {"id": "p19r4", "name": "Limitações ao poder de tributar", "subject": "Direito Tributário", "group": "Direito tributário e previdenciário", "inc": 6.86, "source": "Ranking AFRFB · p. 19 · 248 questões"}, {"id": "p19r11", "name": "Constituição e lançamento do crédito", "subject": "Direito Tributário", "group": "Direito tributário e previdenciário", "inc": 4.84, "source": "Ranking AFRFB · p. 19 · 248 questões"}, {"id": "p19r13", "name": "Extinção do crédito tributário", "subject": "Direito Tributário", "group": "Direito tributário e previdenciário", "inc": 4.43, "source": "Ranking AFRFB · p. 19 · 248 questões"}, {"id": "p19r17", "name": "Suspensão da exigibilidade", "subject": "Direito Tributário", "group": "Direito tributário e previdenciário", "inc": 2.42, "source": "Ranking AFRFB · p. 19 · 248 questões"}, {"id": "p19r21", "name": "Exclusão do crédito tributário", "subject": "Direito Tributário", "group": "Direito tributário e previdenciário", "inc": 0.81, "source": "Ranking AFRFB · p. 19 · 248 questões"}, {"id": "p20r1", "name": "Seguridade social", "subject": "Direito Previdenciário", "group": "Direito tributário e previdenciário", "inc": 33.09, "source": "Ranking AFRFB · p. 20 · 139 questões"}, {"id": "p20r2", "name": "RGPS e segurados", "subject": "Direito Previdenciário", "group": "Direito tributário e previdenciário", "inc": 30.21, "source": "Ranking AFRFB · p. 20 · 139 questões"}, {"id": "p20r3", "name": "Salário de contribuição", "subject": "Direito Previdenciário", "group": "Direito tributário e previdenciário", "inc": 10.07, "source": "Ranking AFRFB · p. 20 · 139 questões"}, {"id": "p22r1", "name": "Tributação sobre o comércio exterior", "subject": "Legislação Aduaneira", "group": "Legislação aduaneira", "inc": 20.83, "source": "Ranking AFRFB · p. 22 · 48 questões"}, {"id": "p22r2", "name": "Regimes aduaneiros especiais", "subject": "Legislação Aduaneira", "group": "Legislação aduaneira", "inc": 18.75, "source": "Ranking AFRFB · p. 22 · 48 questões"}, {"id": "p22r4", "name": "Controle aduaneiro", "subject": "Legislação Aduaneira", "group": "Legislação aduaneira", "inc": 14.58, "source": "Ranking AFRFB · p. 22 · 48 questões"}, {"id": "p23r1", "name": "IPI · princípios e regras constitucionais", "subject": "Legislação Tributária", "group": "Legislação tributária", "inc": null, "source": "Ranking AFRFB · p. 23 · sem estatística"}, {"id": "p23r2", "name": "IPI · contribuintes", "subject": "Legislação Tributária", "group": "Legislação tributária", "inc": null, "source": "Ranking AFRFB · p. 23 · sem estatística"}, {"id": "p23r3", "name": "IPI · fato gerador e base de cálculo", "subject": "Legislação Tributária", "group": "Legislação tributária", "inc": null, "source": "Ranking AFRFB · p. 23 · sem estatística"}];
 const historical={"Administração geral e pública": 10, "Contabilidade geral": 10, "Direito administrativo": 12, "Fluência em dados": 15, "Direito constitucional": 14, "Raciocínio lógico e estatística": 10, "Inglês": 10, "Português": 15, "Direito tributário e previdenciário": 16, "Legislação aduaneira": 14, "Legislação tributária": 14};
 const programaATRFB = [
  {
@@ -2393,7 +2396,7 @@ function editalScreen(){
  let html='<h1>Edital e IA</h1><section class="box"><small>Referência do plano ativo</small><h2>'+esc(p.name)+'</h2><p>'+esc(p.ref)+'</p>'+(p.edital?.examDay?'<h3>Dia da prova</h3><p style="white-space:pre-line">'+esc(p.edital.examDay)+'</p>':'')+'</section><section class="box"><h2>Importar edital</h2><p>Selecione o edital e, se necessário, os anexos com o conteúdo e os pesos.</p><label>Configuração portátil de concurso (.json)<input type="file" id="examPreset" accept=".json"></label><label>Edital em PDF ou TXT<input type="file" id="examFile" accept=".pdf,.txt"></label>';
  if(d.pages.length){html+='<label>Adicionar anexo<input type="file" id="examAnnex" accept=".pdf,.txt"></label><p>'+esc([...new Set(d.pages.map(x=>x.file))].join(' · '))+'</p><details><summary>Conferir texto extraído</summary>'+d.pages.map(x=>'<details><summary>'+esc(locationLabel(x))+'</summary><pre>'+esc(x.text)+'</pre></details>').join('')+'</details><label>Cargo ou área<input id="examRole" list="roles" value="'+esc(d.role)+'" placeholder="Nome do cargo no edital"></label><datalist id="roles">'+d.roles.map(x=>'<option value="'+esc(x)+'"></option>').join('')+'</datalist><div class="actions">'+examButton('ai','Analisar com Gemini')+examButton('local','Ler sem IA')+'<button type="button" data-exam="cancelAI"'+(d.controller?'':' hidden')+'>Cancelar análise</button></div>'}
  html+='<p role="status" id="examMessage">'+esc(d.warning)+'</p></section>';
- if(d.groups.length){html+='<section class="box"><h2>Conferir antes de aplicar</h2>'+(!d.pages.length?'<label>Nome do objetivo e cargo<input id="examPresetName" value="'+esc(d.role)+'"></label>':'<p>Objetivo a importar: <strong>'+esc(d.role)+'</strong></p>')+'<p class="sub">'+esc(d.importSource||d.preset?.source||'')+'</p>'+ (d.total?'<p>Quadro de referência · '+fmt(d.total)+' questões</p>':'') +'<p>Confira o conteúdo e as fontes. Medidas não confirmadas ficam vazias para revisão.</p><label>Dia da prova · confira e edite<textarea id="examDay">'+esc(d.examDay||'')+'</textarea></label>'+(d.preset?.incidences?.length?'<details><summary>Incidências históricas da configuração · '+d.preset.incidences.length+' correspondências</summary><p>Referência histórica, não previsão da nova prova. O valor se refere à categoria da amostra, que pode cobrir apenas parte do item do edital.</p>'+d.preset.incidences.map(r=>'<div class="row"><strong>'+esc(r.group)+'</strong><p>'+esc(r.topic)+'</p><small>'+esc(r.value)+'% · '+esc(r.source)+'</small></div>').join('')+'</details>':'')+d.groups.map((g,i)=>'<details open><summary>'+esc(g.name||'Nova disciplina')+'</summary><label>Disciplina ou bloco<input data-i="'+i+'" data-field="name" value="'+esc(g.name)+'"></label><label>Pontos totais do bloco<input type="number" min="0" step="any" data-i="'+i+'" data-field="weight" value="'+esc(g.weight??'')+'"></label><label>Quantidade de questões<input type="number" min="1" step="1" data-i="'+i+'" data-field="questions" value="'+esc(g.questions??'')+'"></label><small>'+esc(g.note||'Confira o quadro da prova no documento.')+'</small><label>Assuntos · um por linha<textarea data-i="'+i+'" data-field="body">'+esc(g.body)+'</textarea></label>'+examButton('remove-'+i,'Retirar disciplina')+'</details>').join('')+examButton('add','Adicionar disciplina')+'<label><input type="checkbox" id="keepInc"> Reutilizar incidências do objetivo atual para assuntos idênticos (confirme se a fonte e a banca se aplicam)</label><label><input type="checkbox" id="keepPractice" checked> Reaproveitar acervo e estudos das disciplinas em comum</label><p class="sub">Criar objetivo mantém o atual. Assuntos idênticos podem reaproveitar progresso e tempo já registrado; outros materiais ficam em prática complementar e não contam como edital concluído. As revisões dos cartões compartilhados continuam únicas.</p><div class="actions">'+examButton('apply','Criar objetivo')+(!pristineDefault()?' '+examButton('update','Atualizar objetivo atual'):'')+'</div></section>'}
+ if(d.groups.length){html+='<section class="box"><h2>Conferir antes de aplicar</h2>'+(!d.pages.length?'<label>Nome do objetivo e cargo<input id="examPresetName" value="'+esc(d.role)+'"></label>':'<p>Objetivo a importar: <strong>'+esc(d.role)+'</strong></p>')+'<p class="sub">'+esc(d.importSource||d.preset?.source||'')+'</p>'+ (d.total?'<p>Quadro de referência · '+fmt(d.total)+' questões</p>':'') +'<p>Confira o conteúdo e as fontes. Medidas não confirmadas ficam vazias para revisão.</p><label>Dia da prova · confira e edite<textarea id="examDay">'+esc(d.examDay||'')+'</textarea></label>'+(d.preset?.incidences?.length?'<details><summary>Incidências históricas da configuração · '+d.preset.incidences.length+' correspondências</summary><p>Referência histórica, não previsão da nova prova. O valor se refere à categoria da amostra, que pode cobrir apenas parte do item do edital.</p>'+d.preset.incidences.map(r=>'<div class="row"><strong>'+esc(r.group)+'</strong><p>'+esc(r.topic)+'</p><small>'+esc(r.value)+'% · '+esc(r.source)+'</small></div>').join('')+'</details>':'')+d.groups.map((g,i)=>'<details open><summary>'+esc(g.name||'Nova disciplina')+'</summary><label>Disciplina ou bloco<input data-i="'+i+'" data-field="name" value="'+esc(g.name)+'"></label><label>Pontos totais do bloco<input type="number" min="0" step="any" data-i="'+i+'" data-field="weight" value="'+esc(g.weight??'')+'"></label><label>Quantidade de questões<input type="number" min="1" step="1" data-i="'+i+'" data-field="questions" value="'+esc(g.questions??'')+'"></label><small>'+esc(g.note||'Confira o quadro da prova no documento.')+'</small><label>Assuntos · um por linha<textarea data-i="'+i+'" data-field="body">'+esc(g.body)+'</textarea></label>'+examButton('remove-'+i,'Retirar disciplina')+'</details>').join('')+examButton('add','Adicionar disciplina')+'<label><input type="checkbox" id="keepInc"> Reutilizar incidências do objetivo atual para assuntos idênticos (confirme se a fonte e a banca se aplicam)</label><label><input type="checkbox" id="keepPractice" checked> Reaproveitar acervo das disciplinas em comum</label>'+journeyOptions('importJourney')+'<p class="sub">A opção de jornada vale só ao criar. Atualizar o objetivo mantém seu contador; outros materiais ficam em prática complementar e não contam como edital concluído. As revisões dos cartões compartilhados continuam únicas.</p><div class="actions">'+examButton('apply','Criar objetivo')+(!pristineDefault()?' '+examButton('update','Atualizar objetivo atual'):'')+'</div></section>'}
  return html+'<section class="box"><h2>Chave da IA · Gemini</h2><p>Ao analisar, o texto extraído do edital é enviado ao Gemini. PDFs digitalizados precisam de OCR.</p><details><summary>Chave, privacidade e cota</summary><p>A chave pode ser salva neste navegador. Não é sincronizada com o Drive nem incluída no backup. Evite salvar em aparelhos compartilhados. A faixa gratuita depende do modelo e da cota da sua conta; confira no <a href="https://aistudio.google.com/rate-limit" target="_blank" rel="noopener noreferrer">Google AI Studio</a>.</p></details><label>Chave da API<input type="password" id="aiKey" autocomplete="off" placeholder="'+(geminiSaved?'Chave salva neste aparelho':geminiKey?'Chave em uso nesta sessão':'Cole sua chave aqui')+'"></label><label>Modelo Gemini principal<input id="aiModel" value="'+esc(modelName)+'"></label><small>Em caso de indisponibilidade, uma segunda tentativa usa '+(modelName==='gemini-3.1-flash-lite'?'Gemini 3.5 Flash-Lite':'Gemini 3.1 Flash-Lite')+' com a mesma chave. A cota é a da sua conta.</small><div class="actions">'+examButton('saveKey','Salvar neste aparelho')+examButton('test','Testar conexão')+examButton('forget','Esquecer chave')+'</div><p role="status" id="aiStatus">'+esc(aiStatus)+'</p></section>'
 }
 function locationLabel(p){return p.file+(p.page?' · p. '+p.page:' · texto')}
@@ -2666,6 +2669,7 @@ function reuseContestProgress(target,previous,previousTopics){
    stages[id]=Math.max(stages[id]||0,discipline(next.name)===discipline(next.subject)?Math.min(1,value):value);
  }
  if(Object.keys(stages).length)target.stages=stages;
+ if(target.journey)return; // New journeys borrow time by reference, never by copying sessions.
  const seen=new Set(),history=[];
  for(const f of [...(target.focusHistory||[]),...(previous.focusHistory||[]).filter(f=>ids.has(f.id)).map(f=>({...f,reusedFrom:f.reusedFrom||previous.name}))]){
   const key=JSON.stringify([f.id,f.ended]);if(seen.has(key))continue;seen.add(key);history.push({...f});
@@ -2778,7 +2782,7 @@ function planningContext(items,p=plan(),now=Date.now()){
   byGroup.get(t.group).push(t);
   
  }
- const cycle=Mentor.cycle(p,new Date(now)),performance=Mentor.records(items,now);
+ const cycle=Mentor.cycle(p,new Date(now)),performance=Mentor.records(items,now,p);
  const officialNovelty=cycle.phase==='post'&&Mentor.isRfb26(p);
  for(const [id,a] of performance)scores.set(id,{n:a.recentN,ok:a.recentOK});
  if(cycle.exam&&cycle.phase!=='post'){rules.nonZero=false;rules.modules=[];rules.discursive=null}
@@ -2821,7 +2825,7 @@ function planningContext(items,p=plan(),now=Date.now()){
    entries.set(t.id,entry);
   }
  }
- for(const log of state.logs){
+ for(const log of Mentor.planLogs(p)){
   if(entries.has(log.id)&&log.n>0&&log.time>=+from&&log.time<=now)counts.set(log.id,(counts.get(log.id)||0)+1);
  }
  for(const f of p.focusHistory??[]){
@@ -3165,7 +3169,7 @@ function makePlan(d,keep,uuid=()=>crypto.randomUUID()){
  return {created,plan:{name:d.role.trim(),own:true,ids,weights,examWeights,unknown,ref,...(Object.keys(incidence).length?{incidence}:{}),...(d.rules?{examRules:d.rules}:{}),edital:{bindings,examDay:d.examDay||'',notes:Object.fromEntries(groups.map(g=>[g.name.trim(),g.note||'']))}}};
 }
 function contestDraftIdentity(d){return JSON.stringify([d.role,d.groups,d.preset,d.pages,d.importSource,d.rules,d.total,d.examDay])}
-async function applyContestDraft(d,action,{keepInc=false,keepPractice=true}={}){
+async function applyContestDraft(d,action,{keepInc=false,keepPractice=true,journeyMode}={}){
  if(!['apply','update'].includes(action)||!d.groups.length)return false;
  if(storageBlocked)throw Error('A gravação local está bloqueada. Exporte seus estudos antes de continuar.');
  const before=state,edit=driveEdit,active=state.active,draftIdentity=contestDraftIdentity(d);
@@ -3186,9 +3190,11 @@ async function applyContestDraft(d,action,{keepInc=false,keepPractice=true}={}){
   if(!confirm('Atualizar somente o objetivo ativo '+plan().name+'? O histórico e o acervo serão preservados; assuntos retirados do edital ficarão em prática complementar.'))return false;
   next=updateContestPlan(plan(),imported.plan,topics(),keepInc);
  }else{
-  if(!fresh&&keepPractice)attachPractice(imported.plan,plan());next=imported.plan;
+  if(journeyMode)configureJourney(imported.plan,journeyMode);
+  if(!fresh&&keepPractice&&imported.plan.journey?.mode!=='clean')attachPractice(imported.plan,plan());next=imported.plan;
+  if(next.journey?.mode==='continue')next.journey.refs=journeySessionRefs(next);
  }
- if(keepPractice){
+ if(keepPractice&&next.journey?.mode!=='clean'){
   for(const prev of state.plans)if(prev!==plan())reuseContestProgress(next,prev,contestPlanTopics(prev));
  }
  if(!next.priorityConfig?.deadline&&/^\d{4}-\d{2}-\d{2}$/.test(snapshot.examDay||''))next.priorityConfig={mode:'adaptive',coverage:85,unknownShare:20,...next.priorityConfig,deadline:snapshot.examDay};
@@ -3231,7 +3237,7 @@ document.addEventListener('click',async e=>{const button=e.target.closest('[data
   }else{const connection=await gemini('');aiStatus='Conexão confirmada com '+connection.usedModel+'.'+(geminiSaved?' Chave salva.':' Use Salvar neste aparelho para manter a chave.')}
  }
  }else if(action==='apply'||action==='update'){
-   const applied=await applyContestDraft(d,action,{keepInc:$('#keepInc').checked,keepPractice:$('#keepPractice').checked});
+   const applied=await applyContestDraft(d,action,{keepInc:$('#keepInc').checked,keepPractice:$('#keepPractice').checked,journeyMode:$('#importJourney')?.value||'new'});
    if(!applied)return;
    Object.assign(d,{pages:[],role:'',roles:[],groups:[],warning:'',preset:null,rules:null,total:null,importSource:'',aiCache:null});tab='Hoje';return
  }else if(action==='local'){Object.assign(d,prepareExamPages(d.pages,d.role))}
@@ -4236,8 +4242,8 @@ function activeReviewQueue(p,items,previous,today){
  for(const [id,days] of Object.entries(p.studyReviewDays||{}))if(ids.has(id)){
   for(const [date,done] of Object.entries(days))if(done===true)attempts.push({id,date,source:'marked'});
  }
- for(const r of state.reviewDays||[])if(ids.has(r.id))attempts.push({id:r.id,date:r.day,source:'cards'});
- for(const l of state.logs||[])if(ids.has(l.id)&&l.n>0)attempts.push({id:l.id,date:dayKey(new Date(l.time)),quantity:l.n,correct:l.ok,uncertain:l.uncertain});
+ for(const r of p.journey?.mode==='clean'?[]:state.reviewDays||[])if(ids.has(r.id))attempts.push({id:r.id,date:r.day,source:'cards'});
+ for(const l of Mentor.planLogs(p))if(ids.has(l.id)&&l.n>0)attempts.push({id:l.id,date:dayKey(new Date(l.time)),quantity:l.n,correct:l.ok,uncertain:l.uncertain});
  return StudyReview.createQueue({items,studies,attempts,today});
 }
 function recordStudyReview(p,id,date,done){
@@ -4385,7 +4391,7 @@ function weekEditor(){
 }
 function weekView(){
  const days=weekly(),ts=topics(),p=plan(),ctx=planningContext(studyItems());
- return '<div class="between"><div><p class="tag">Mentor · '+esc(p.name)+'</p><h1>Minha semana</h1></div>'+btn('Mentor','mentorOpen')+btn('Ajustar disponibilidade','weekEdit')+' '+btn('Estratégia','priorityEdit')+'</div><p class="sub">Próximos sete dias · '+esc(p.ref)+'</p>'+days.map((d,i)=>'<section class="weekDay"><div class="dateTile"><b>'+localDay(d.date).getDate()+'</b><small>'+dayNames[localDay(d.date).getDay()]+'</small></div><div><h3>'+(i===0?'Hoje':dayNames[localDay(d.date).getDay()])+'</h3>'+(d.slots.length?d.slots.map((s,j)=>{const t=ts.find(t=>t.id===s.id);return '<div class="weekSlot"><div><small>'+(s.review?'Revisão ativa · ':s.mixed?'Simulado misto · ':s.discursive?'Discursiva · ':'')+esc(t?.subject||'Assunto')+' · '+s.min+' min</small><strong>'+esc(t?.name||'')+'</strong>'+(s.recovered?'<small>Reposição</small>':'')+(t?'<small>'+esc(priorityReason(t,ctx))+'</small>':'')+'</div>'+(state.plans.some(p=>p.timer)||s.review&&i!==0?'':btn('▶ Iniciar',s.review?'focusReview':'focus',s.id))+' '+btn(s.done?'✓ Bloco feito':'Marcar bloco feito','weekDone',i+','+j)+'</div>'}).join(''):'<small>Dia livre</small>')+'</div></section>').join('')
+ return '<div class="between"><div><p class="tag">Mentor · '+esc(p.name)+'</p><h1>Minha semana</h1></div>'+btn('Mentor','mentorOpen')+btn('Ajustar disponibilidade','weekEdit')+' '+btn('Estratégia','priorityEdit')+'</div><p class="sub">Próximos sete dias · '+esc(p.ref)+'</p>'+days.map((d,i)=>'<section class="weekDay"><div class="dateTile"><b>'+localDay(d.date).getDate()+'</b><small>'+dayNames[localDay(d.date).getDay()]+'</small></div><div><h3>'+(i===0?'Hoje':dayNames[localDay(d.date).getDay()])+'</h3>'+(d.slots.length?d.slots.map((s,j)=>{const t=ts.find(t=>t.id===s.id);return '<div class="weekSlot"><div><small>'+(s.review?'Revisão ativa · ':s.mixed?'Simulado misto · ':s.discursive?'Discursiva · ':'')+esc(t?.subject||'Assunto')+' · '+s.min+' min</small><strong>'+esc(t?.name||'')+'</strong>'+(s.recovered?'<small>Reposição</small>':'')+(t?'<small>'+esc(priorityReason(t,ctx))+'</small>':'')+'</div>'+((state.freeTimer||state.plans.some(p=>p.timer))||s.review&&i!==0?'':btn('▶ Iniciar',s.review?'focusReview':'focus',JSON.stringify([s.id,d.date,j])))+' '+btn(s.done?'✓ Bloco feito':'Marcar bloco feito','weekDone',i+','+j)+'</div>'}).join(''):'<small>Dia livre</small>')+'</div></section>').join('')
 }
 function watch(p=plan()){
  const t=p.timer;if(!t)return null;
@@ -4396,27 +4402,87 @@ function watch(p=plan()){
 }
 function elapsed(t,now=Date.now()){return t.ms+(t.since?Math.max(0,now-t.since):0)}
 function clock(ms){const seconds=Math.floor(ms/1000);return [Math.floor(seconds/3600),Math.floor(seconds/60)%60,seconds%60].map(v=>String(v).padStart(2,'0')).join(':')}
-function timerView(){
- const owner=state.plans.find(p=>p.timer);if(!owner)return '';
- const t=watch(owner),topic=state.topics.find(x=>x.id===t.id);
- return '<section class="timerBox"><div><small>Cronômetro · '+esc(topic?.name||owner.name)+'</small><strong id="focusClock">'+clock(elapsed(t))+'</strong></div><div class="actions">'+btn(t.since?'Pausar':'Retomar','timerToggle','',!t.since)+btn('Parar e salvar','timerFinish')+'</div></section>'
+function focusClockText(t,now=Date.now()){
+ const ms=elapsed(t,now);
+ if(!t.countdown||!t.goalMs)return clock(ms);
+ const left=t.goalMs-ms;
+ return left<0?'+'+clock(-left):clock(Math.ceil(left/1000)*1000)
 }
-function startFocus(id,review=false){
- if(state.plans.some(p=>p.timer))return;
- const subject=topics().find(t=>t.id===id);if(!subject)return;
+function focusSlotKey(s){return JSON.stringify([s.id,s.min,!!s.review,!!s.mixed,!!s.discursive,!!s.recovered])}
+function focusSlotAt(owner,t){
+ const r=t.block;
+ if(!r||r.sig!==owner.week?.sig)return null;
+ const s=owner.week.days.find(d=>d.date===t.date)?.slots[r.index];
+ return s&&focusSlotKey(s)===r.key?s:null
+}
+function focusGoal(){
+ const owner=state.plans.find(p=>p.timer);if(!owner)return;
+ const t=watch(owner),block=focusSlotAt(owner,t),suggested=t.goalMs?t.goalMs/60000:block?.min;
+ focusGoalForm(suggested,m=>{
+  if(owner.timer!==t)return false;
+  t.goalMs=m*60000;t.countdown=true
+ })
+}
+function focusGoalForm(suggested,onSet){
+ modal('Meta do cronômetro','<label>Meta em minutos<input name="minutes" type="number" min="1" max="1440" step="1" required value="'+esc(suggested||'')+'"></label>',f=>{
+  const m=Number(f.get('minutes'));
+  if(!Number.isInteger(m)||m<1||m>1440)return false;
+  return onSet(m)
+ })
+}
+function startCountdown(id,review,slotRef){
+ const p=plan(),date=dayKey(new Date()),s=p.week?.days.find(d=>d.date===date)?.slots[slotRef.index];
+ focusGoalForm(slotRef.date===date&&s?.id===id?s.min:null,m=>{
+  if(plan()!==p||state.freeTimer||state.plans.some(p=>p.timer))return false;
+  return startFocus(id,review,slotRef,m)
+ })
+}
+function timerView(){
+ const owner=state.plans.find(p=>p.timer),t=state.freeTimer||(owner&&watch(owner));if(!t)return '';
+ const topic=owner&&state.topics.find(x=>x.id===t.id);
+ return '<section class="timerBox'+(t.countdown?' timerCountdown':'')+'"><div><small>'+esc(owner?(t.countdown?'Regressivo':'Crescente')+' · '+(topic?.name||owner.name):'Sessão sem vínculo')+'</small><strong id="focusClock">'+focusClockText(t)+'</strong></div><div class="actions">'+btn(t.since?'Pausar':'Retomar','timerToggle','',!t.since)+btn('Parar e salvar','timerFinish')+btn('Descartar sessão','timerDiscard')+(owner?btn(t.countdown?'Mudar para crescente':'Mudar para regressivo','timerMode'):'')+(t.goalMs?btn('Editar meta','timerGoal'):'')+'</div></section>'
+}
+function startFocus(id,review=false,slotRef,goalMinutes=0){
+ if(state.freeTimer||state.plans.some(p=>p.timer)||storageBlocked||studyReplacementBusy)return false;
+ const subject=topics().find(t=>t.id===id);if(!subject)return false;
  latestReceipt++;
  document.querySelector('#sessionReceipt').hidden=true;
  const date=dayKey(new Date());
- if(review&&!weekly().find(d=>d.date===date)?.slots.some(s=>s.id===id&&s.review&&!s.done))return;
- plan().timer={id,date,ms:0,since:Date.now(),...(review?{review:true}:{})};persist()
+ if(review&&!weekly().find(d=>d.date===date)?.slots.some(s=>s.id===id&&s.review&&!s.done))return false;
+ const p=plan(),day=p.week?.days.find(d=>d.date===date);
+ const index=slotRef?.date===date?slotRef.index:-1,s=day?.slots[index];
+ const block=s&&!s.done&&s.id===id&&!!s.review===review?{index,key:focusSlotKey(s),sig:p.week.sig,mixed:!!s.mixed,discursive:!!s.discursive}:null;
+ p.timer={id,date,ms:0,since:Date.now(),block,...(review?{review:true}:{}),...(goalMinutes?{goalMs:goalMinutes*60000,countdown:true}:{})};if(!goalMinutes)persist();return true
 }
 let latestReceipt=0;
 function timerAction(action){
- const owner=state.plans.find(p=>p.timer);if(!owner)return;const t=watch(owner),now=Date.now(),ms=elapsed(t,now);
+ const owner=state.plans.find(p=>p.timer),free=state.freeTimer,t=free||(owner&&watch(owner));if(!t||studyReplacementBusy)return;const now=Date.now(),ms=elapsed(t,now);
+ if(action==='timerDiscard'){
+  if(!confirm('Descartar esta sessão sem registrar o tempo?'))return;
+  if(free)delete state.freeTimer;else delete owner.timer;
+  ++latestReceipt;persist();return
+ }
+ if(action==='timerMode'){if(free)return;if(!t.goalMs){focusGoal();return}t.countdown=!t.countdown;persist();return}
  if(action==='timerToggle'){const running=!!t.since;t.ms=ms;t.since=running?0:now;persist();return}
- const pending=owner.week?.days.find(d=>d.date===t.date)?.slots.filter(s=>s.id===t.id&&!s.done&&!!s.review===!!t.review)||[];
+ if(free){
+  if(ms>0&&!(state.freeFocusHistory||[]).some(f=>f.id===free.id))
+   (state.freeFocusHistory??=[]).push({id:free.id,ms,ended:now});
+  delete state.freeTimer;
+  const receiptId=++latestReceipt,viewTab=tab;
+  persist().then(()=>{
+   if(storageBlocked||receiptId!==latestReceipt||viewTab!==tab||state.freeTimer||state.plans.some(p=>p.timer))return;
+   const notice=document.querySelector('#sessionReceipt');if(!notice)return;
+   notice.textContent=ms>0?'Tempo livre registrado: '+clock(ms):'Nenhum tempo registrado.';
+   notice.hidden=false
+  }).catch(()=>{});
+  return
+ }
+ const exact=focusSlotAt(owner,t);
+ const legacy=t.block===undefined;
+ const pending=legacy?(owner.week?.days.find(d=>d.date===t.date)?.slots.filter(s=>s.id===t.id&&!s.done&&!!s.review===!!t.review)||[]):exact&&!exact.done?[exact]:[];
  const slot=pending.find(s=>s.min*60000<=ms&&!!s.mixed===!!pending[0]?.mixed);
- (owner.focusHistory??=[]).push({id:t.id,ms,date:t.date,ended:now,...(pending[0]?.mixed?{mixed:true}:pending[0]?.discursive?{discursive:true}:{}),
+ const kind=t.block||pending[0];
+ (owner.focusHistory??=[]).push({id:t.id,ms,date:t.date,ended:now,...(kind?.mixed?{mixed:true}:kind?.discursive?{discursive:true}:{}),
   ...(t.review?{review:true,reviewDone:!!slot}:{})});
  if(slot){slot.done=true;if(t.review)recordStudyReview(owner,t.id,t.date,true)}
  delete owner.timer;
@@ -4424,11 +4490,11 @@ function timerAction(action){
  const saved=persist();
  const message=slot?'Bloco feito':pending.length?'Sessão parcial · '+Math.ceil((pending[0].min*60000-ms)/60000)+' min abaixo da duração do bloco':'Sessão registrada';
  saved.then(()=>{
-  if(storageBlocked||receiptId!==latestReceipt||viewPlan!==plan()||viewTab!==tab||state.plans.some(p=>p.timer)||!state.plans.includes(owner))return;
+  if(storageBlocked||receiptId!==latestReceipt||viewPlan!==plan()||viewTab!==tab||(state.freeTimer||state.plans.some(p=>p.timer))||!state.plans.includes(owner))return;
   const notice=document.querySelector('#sessionReceipt');
   if(!notice)return;
   notice.innerHTML='<strong>'+esc(owner.name)+' · '+clock(ms)+' registrados</strong><p>'+esc(message)+'</p><small>Salvo neste aparelho<span id="sessionDrive"></span></small>';
-  if(owner===plan())notice.innerHTML+='<div class="actions">'+(pending[0]?.mixed?btn('Registrar simulado','mockNew'):btn('Registrar questões','study',t.id)+(pending[0]?.discursive?'':btn('Onde parei?','studyResumePoint',t.id)))+'</div>';
+  if(owner===plan())notice.innerHTML+='<div class="actions">'+(kind?.mixed?btn('Registrar simulado','mockNew'):btn('Registrar questões','study',t.id)+(kind?.discursive?'':btn('Onde parei?','studyResumePoint',t.id)))+'</div>';
   notice.hidden=false;
   updateReceiptDrive();
  }).catch(()=>{});
@@ -4486,6 +4552,83 @@ function focusTimeSummary(p,cutoff=0,until=Date.now()){
  const sessions=(p.focusHistory||[]).filter(f=>ids.has(f.id)&&Number.isFinite(f.ms)&&f.ms>0&&Number.isFinite(f.ended)&&f.ended>=cutoff&&f.ended<=until);
  return {sessions,total:sessions.reduce((sum,f)=>sum+f.ms,0)};
 }
+function focusSessionKey(f){return JSON.stringify([f.id,f.ended])}
+function journeySessionRefs(p,snapshot=state){
+ const keys=new Set(),excluded=new Set(p.practiceOnly||[]),ids=new Set(p.ids.filter(id=>!excluded.has(id)));
+ for(const prev of snapshot.plans)for(const f of prev.focusHistory||[])
+  if(ids.has(f.id)&&Number.isFinite(f.ended)&&Number.isFinite(f.ms)&&f.ms>0)keys.add(focusSessionKey(f));
+ return [...keys].map(key=>JSON.parse(key))
+}
+function configureJourney(p,mode,snapshot=state,uuid=()=>crypto.randomUUID()){
+ if(!['continue','new','clean'].includes(mode))return;
+ p.journey={mode,...(mode==='clean'?{evidenceId:uuid()}:{}),...(mode==='continue'?{refs:journeySessionRefs(p,snapshot)}:{})}
+}
+function journeyTime(p,snapshot=state,until=Date.now()){
+ const ids=new Set(p.ids),own=new Map(),carried=new Map(),from=p.journey?.from;
+ const valid=f=>ids.has(f.id)&&Number.isFinite(f.ms)&&f.ms>0&&Number.isFinite(f.ended)&&f.ended<=until&&(from===undefined||f.ended>=from);
+ for(const f of p.focusHistory||[])if(valid(f))own.set(focusSessionKey(f),f.ms);
+ if(from===undefined&&p.journey?.mode==='continue'){
+  const wanted=new Set(p.journey.refs.map(f=>JSON.stringify(f)));
+  for(const prev of snapshot.plans)for(const f of prev.focusHistory||[]){
+   const key=focusSessionKey(f);
+   if(wanted.has(key)&&!own.has(key)&&valid(f))carried.set(key,f.ms)
+  }
+ }
+ const sum=map=>[...map.values()].reduce((n,ms)=>n+ms,0);
+ return {own:sum(own),carried:sum(carried),total:sum(own)+sum(carried)}
+}
+function journeyOptions(id=''){
+ return '<label>Histórico no novo objetivo<select name="journey"'+(id?' id="'+id+'"':'')+'>'+
+  '<option value="new">Começar uma nova jornada · horas zeradas, preservar progresso</option>'+
+  '<option value="continue">Continuar de onde parei · aproveitar horas e progresso</option>'+
+  '<option value="clean">Começar do zero · sem usar resultados anteriores</option></select></label>'
+}
+function journeyTimePanel(p){
+ const a=journeyTime(p);
+ return '<details class="box"><summary>Tempo da jornada atual · '+clock(a.total)+'</summary>'+
+  (a.carried?'<p>'+clock(a.carried)+' reaproveitadas · '+clock(a.own)+' nesta jornada.</p>':'')+
+  (p.journey?.from!==undefined?'<p>Contando desde '+esc(new Date(p.journey.from).toLocaleString('pt-BR'))+'.</p>':'')+
+  '<small>O tempo total e a análise do Mentor não são apagados ao reiniciar o contador.</small><div class="actions">'+btn('Reiniciar contador','resetJourneyTime')+'</div></details>'
+}
+function journeyStartBoundary(choice,date,now=new Date()){
+ if(choice==='now')return +now;
+ if(choice!=='date'||typeof date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(date))return null;
+ const d=localDay(date);if(dayKey(d)!==date)return null;
+ d.setHours(0,0,0,0);return +d<=+now?+d:null
+}
+function resetJourneyTime(){
+ const p=plan();if(p.setupOnly)return;
+ modal('Reiniciar contador da jornada','<p>Altera apenas o contador deste objetivo. As sessões, o total de hoje e a análise do Mentor são mantidos.</p><label>Contar a partir de<select name="choice"><option value="now">Agora</option><option value="date">Início de uma data escolhida</option></select></label><label>Data, se escolhida<input name="date" type="date" max="'+dayKey(new Date())+'"></label>',f=>{
+  if(p!==plan()||p.timer){alert('Finalize a sessão deste objetivo antes de mudar o contador.');return false}
+  const from=journeyStartBoundary(f.get('choice'),f.get('date'));
+  if(from===null){alert('Escolha uma data válida, até hoje.');return false}
+  (p.journey??={mode:'legacy'}).from=from
+ })
+}
+function generalFocusSummary(snapshot=state,now=new Date()){
+ const day=new Date(now),week=new Date(now);day.setHours(0,0,0,0);week.setHours(0,0,0,0);
+ week.setDate(week.getDate()-(week.getDay()+6)%7);
+ const map=new Map();
+ for(const p of snapshot.plans)for(const f of p.focusHistory||[]){
+  const key='session:'+focusSessionKey(f);
+  if(!map.has(key))map.set(key,f)
+ }
+ for(const f of snapshot.freeFocusHistory||[])map.set('free:'+f.id,f);
+ let today=0,thisWeek=0,total=0,free=0;
+ const unlinked=[];
+ for(const [key,f] of map){
+  if(!Number.isFinite(f.ms)||f.ms<=0||!Number.isFinite(f.ended)||f.ended>+now)continue;
+  total+=f.ms;if(f.ended>=+day)today+=f.ms;if(f.ended>=+week)thisWeek+=f.ms;
+  if(key.startsWith('free:')){free+=f.ms;unlinked.push(f)}
+ }
+ return {today,thisWeek,total,free,unlinked:unlinked.sort((a,b)=>b.ended-a.ended)}
+}
+function generalFocusPanel(){
+ const s=generalFocusSummary();if(!s.total)return '';
+ return '<details class="box"><summary>Tempo de estudo · todos os objetivos</summary><p>Hoje: <b>'+clock(s.today)+'</b> · Semana: <b>'+clock(s.thisWeek)+'</b> · Acumulado: <b>'+clock(s.total)+'</b></p>'+
+  (s.free?'<details><summary>Tempo livre · '+clock(s.free)+'</summary>'+s.unlinked.slice(0,20).map(f=>'<div class="row"><small>'+new Date(f.ended).toLocaleString('pt-BR')+'</small><b>'+clock(f.ms)+'</b></div>').join('')+(s.unlinked.length>20?'<small>Últimas 20 sessões. O total inclui todas.</small>':'')+'</details>':'')+
+  '<small>Cada sessão entra uma vez. O tempo é registrado na data em que foi salvo.</small></details>'
+}
 function focusTimeBySubject(p,items,cutoff=0){
  const ids=new Set(p.ids),byId=new Map(items.filter(t=>ids.has(t.id)).map(t=>[t.id,t.subject])),raw=new Map();
  for(const f of focusTimeSummary(p,cutoff).sessions){const subject=byId.get(f.id);if(subject!==undefined)raw.set(subject,(raw.get(subject)||0)+f.ms)}
@@ -4507,7 +4650,7 @@ function subjectsOnly(p,items){
 function dashboardOverview(){
  const p=plan(),now=new Date(),monday=dayPlus(now,-((now.getDay()+6)%7)),items=syllabusTopics(),ids=new Set(items.map(t=>t.id));
  const weekStart=new Date(monday);weekStart.setHours(0,0,0,0);
- const logs=state.logs.filter(l=>ids.has(l.id)&&l.fresh),all=sums(logs),weekMs=focusTimeSummary(p,+weekStart,+now).total,goal=scheduleConfig().minutes.reduce((a,b)=>a+b,0),ratio=goal?Math.round(weekMs/60000/goal*100):0;
+ const logs=Mentor.planLogs(p).filter(l=>ids.has(l.id)&&l.fresh),all=sums(logs),weekMs=focusTimeSummary(p,+weekStart,+now).total,goal=scheduleConfig().minutes.reduce((a,b)=>a+b,0),ratio=goal?Math.round(weekMs/60000/goal*100):0;
  const practiced=questionActivity(items),{n,done,going,seen,percent}=syllabusProgress(items,practiced),rest=n-seen;
  const supplemental=p.ids.filter(id=>!ids.has(id)&&practiced.has(id)).length;
  const cards=state.cards.filter(c=>p.ids.includes(c.id)&&!c.removed),reviewed=cards.filter(c=>c.lastReview||c.step>0).length;
@@ -4515,8 +4658,8 @@ function dashboardOverview(){
  const {current:rhythm,record}=studyRhythm({withRecord:true,now});
  const weekGoal=goal?'Meta '+Math.floor(goal/60)+'h '+goal%60+'min · '+ratio+'%':'Sem meta definida';
  const goalBar=goal?'<progress aria-label="Meta semanal" max="100" value="'+Math.min(100,ratio)+'"></progress>':'';
- const time='<section class="dashTime"><h2>Horas da semana</h2><strong class="dashWeekValue">'+clock(weekMs)+'</strong>'
-  +goalBar+'<small>'+esc(weekGoal)+'</small><div class="dashTimeTotal"><span>Tempo total</span><strong>'
+ const time='<section class="dashTime"><h2>Horas da semana · objetivo atual</h2><strong class="dashWeekValue">'+clock(weekMs)+'</strong>'
+  +goalBar+'<small>'+esc(weekGoal)+'</small><div class="dashTimeTotal"><span>Tempo registrado neste objetivo</span><strong>'
   +clock(focusTimeBySubject(p,topics()).total)+'</strong><small>Histórico do objetivo ativo</small></div></section>';
  const score=all.n?Math.round(100*all.ok/all.n)+'%':'—';
  const scoreDetail=all.n?fmt(all.ok)+(all.ok===1?' acerto em ':' acertos em ')+fmt(all.n)+(all.n===1?' questão inédita':' questões inéditas'):'Ainda sem questões inéditas registradas.';
@@ -4548,7 +4691,7 @@ function dashboard(){
  if(period==='all')cutoff.setTime(0);
  for(const t of studyItems().filter(t=>!p.officialATRFB||officialIds.has(t.id))){
  const row=rows.get(t.subject)||{n:0,ok:0,ms:0};
- const s=sums(state.logs.filter(l=>l.id===t.id&&l.fresh&&l.time>=+cutoff));row.n+=s.n;row.ok+=s.ok;
+ const s=sums(Mentor.planLogs(p).filter(l=>l.id===t.id&&l.fresh&&l.time>=+cutoff));row.n+=s.n;row.ok+=s.ok;
  rows.set(t.subject,row)
  }
  const times=focusTimeBySubject(p,topics(),+cutoff);
@@ -4587,7 +4730,7 @@ function resumePointOptions(p,ts,shown){
 function homeLead(){
  const day=weekly()[0],slots=day.slots,pending=slots.filter(s=>!s.done);
  const phase=Mentor.cycle(plan());
- if(['exam','rest'].includes(phase.phase)&&!state.plans.some(p=>p.timer))return '<h1>'+Mentor.phaseLabel(phase)+'</h1><section class="box"><p>'+Mentor.phaseText(phase)+'</p><p>Hoje não há blocos obrigatórios. Seus estudos estão preservados.</p>'+btn('Ajustar descanso','mentorOpen')+'</section>';
+ if(['exam','rest'].includes(phase.phase)&&!(state.freeTimer||state.plans.some(p=>p.timer)))return '<h1>'+Mentor.phaseLabel(phase)+'</h1><section class="box"><p>'+Mentor.phaseText(phase)+'</p><p>Hoje não há blocos obrigatórios. Seus estudos estão preservados.</p>'+btn('Ajustar descanso','mentorOpen')+'</section>';
  const owner=state.plans.find(p=>p.timer),timer=owner&&watch(owner);
  const slot=timer?(owner===plan()?slots.find(s=>!s.done&&s.id===timer.id&&!!s.review===!!timer.review):null):pending[0];
  const topic=timer?state.topics.find(t=>t.id===timer.id):topics().find(t=>t.id===slot?.id)||ranked()[0];
@@ -4604,16 +4747,16 @@ function homeLead(){
  const label=owner?(local?'Sessão atual':'Sessão de '+owner.name):slot?(slot.review?'Revisão ativa':slot.mixed?'Simulado misto':slot.discursive?'Treino de discursiva':'Próximo bloco'):slots.length?'Blocos do dia feitos · estudo opcional':'Dia livre · estudo opcional';
  const isTheory=topic&&local&&!slot?.mixed&&!slot?.discursive&&!slot?.review;
  const resume=isTheory?studyResumePoint(plan(),topic.id):'';
- const actions=topic&&local?'<div class="actions">'+(!timer?btn(resume?'▶ Continuar':'▶ Iniciar',slot?.review?'focusReview':'focus',topic.id,true):'')+(slot?.mixed?btn('Registrar simulado','mockNew'):btn('Registrar questões','study',topic.id))+(isTheory?btn(resume?'Editar ponto':'Onde parei?','studyResumePoint',topic.id):'')+tutorButton('topic','Pedir tutoria',topic.id)+'</div>':'';
+ const actions=topic&&local?'<div class="actions">'+(!timer&&!state.freeTimer?btn(resume?'Continuar':'Iniciar',slot?.review?'focusReview':'focus',JSON.stringify([topic.id,dayKey(new Date()),slots.indexOf(slot)]),true)+btn('Iniciar regressivo',slot?.review?'countdownReview':'countdown',JSON.stringify([topic.id,dayKey(new Date()),slots.indexOf(slot)])):'')+(slot?.mixed?btn('Registrar simulado','mockNew'):btn('Registrar questões','study',topic.id))+(isTheory?btn(resume?'Editar ponto':'Onde parei?','studyResumePoint',topic.id):'')+tutorButton('topic','Pedir tutoria',topic.id)+'</div>':'';
  return '<h1>Seu estudo de hoje</h1><section class="focusHero sessionLead"><div><p class="tag">'+esc(label)+'</p><h2>'+esc(topic?.name||'Configure seu objetivo')+'</h2>'
   +(topic?'<p>'+esc(topic.subject)+(slot?' · Bloco planejado: <strong>'+slot.min+' min</strong>':'')+'</p>':'')
-  +(topic&&local?'<p class="focusReason">'+esc(basis)+'</p>':'')+(resume?'<p class="studyResumePoint"><strong>Continue de:</strong> '+esc(resume)+'</p>':'')+(timer?timerView():'')+(topic&&local?Mentor.guideToday(topic,slot,context,plan())+Mentor.link(topic,slot,true):'')+actions+(reason?'<details class="studyReason"><summary>Como este assunto foi escolhido</summary>'+(rationale?'<p>'+esc(rationale)+'</p>':'')+(topic&&local?'<p class="sub">Incidência do assunto: '+esc(pct(topic))+'</p>':'')+'<p>'+esc(reason)+'</p></details>':'')+'</div></section>'
+  +(topic&&local?'<p class="focusReason">'+esc(basis)+'</p>':'')+(resume?'<p class="studyResumePoint"><strong>Continue de:</strong> '+esc(resume)+'</p>':'')+(timer?timerView():'')+(topic&&local?Mentor.link(topic,slot,true):'')+actions+(reason?'<details class="studyReason"><summary>Como este assunto foi escolhido</summary>'+(rationale?'<p>'+esc(rationale)+'</p>':'')+(topic&&local?'<p class="sub">Incidência do assunto: '+esc(pct(topic))+'</p>':'')+'<p>'+esc(reason)+'</p></details>':'')+'</div></section>'
   +'<p class="dayProgress">'+(slots.length?(slots.length-pending.length)+' de '+slots.length+' blocos feitos · '+pending.length+' restantes · '+total+' min no plano de hoje':'Nenhum bloco planejado para hoje')+'</p>'
   +resumePointOptions(plan(),studyItems(),isTheory?topic.id:null)+deckHome()+Mentor.entry()+'<section class="box"><h2>Próximos passos</h2><p class="studySequence"><strong>'+(journeyFlames(rhythm)?journeyFlames(rhythm)+' ':'')+studyRhythmLabel(rhythm)+'</strong><small>'+esc(studyRhythmMessage(rhythm))+'</small></p>'
   +(next?'<p>Na sequência: '+esc(topics().find(t=>t.id===next.id)?.name||'Bloco planejado')+'</p>':'')
   +'<div class="actions">'+btn('Praticar questões','nav','Praticar')+btn('Escolher outro assunto','nav','Assuntos')+'</div></section>'
 }
-setInterval(()=>{const node=document.querySelector('#focusClock');if(node){const owner=state.plans.find(p=>p.timer);if(owner)node.textContent=clock(elapsed(watch(owner)))}},500);
+setInterval(()=>{const node=document.querySelector('#focusClock');if(node){const owner=state.plans.find(p=>p.timer);const t=state.freeTimer||(owner&&watch(owner));if(t)node.textContent=focusClockText(t)}},500);
 
 'use strict';
 let period='week',practiceTab='play',collectionKind='quiz',collectionSubject='',topicScope='all';
@@ -4632,7 +4775,7 @@ function questionActivity(items=syllabusTopics()){
   }
  }
  const byTopic=new Map();
- for(const log of state.logs){
+ for(const log of Mentor.planLogs(plan())){
   if(log.n<=0)continue;
   const id=aliases.get(log.id)??log.id;
   const activity=byTopic.get(id)||{n:0,ok:0,last:0};
@@ -4710,7 +4853,7 @@ function journeyPersist(p,event){
  if(!event||!celebrationsEnabled())return;
  const token=journeyEpoch;
  saved.then(()=>{
-  if(!celebrationsEnabled()||token!==journeyEpoch||storageBlocked||p!==plan()||tab!=='Assuntos'||document.hidden||document.querySelector('dialog[open]')||state.plans.some(p=>p.timer))return;
+  if(!celebrationsEnabled()||token!==journeyEpoch||storageBlocked||p!==plan()||tab!=='Assuntos'||document.hidden||document.querySelector('dialog[open]')||(state.freeTimer||state.plans.some(p=>p.timer)))return;
   const now=journeySnapshot(p,syllabusTopics());
   if(event.kind==='final'?!now.final:!now.completed.includes(event.key))return;
   journeyShow(event);
@@ -5213,7 +5356,7 @@ function driveMerge(base,left,right,path='estudos'){
   return result;
  }
  // Optional append-only collections may have been created independently on two devices.
- if(base===undefined&&Array.isArray(left)&&Array.isArray(right)&&/\.(notes|myQuestions|myPairs|quizHistory|focusHistory)$/.test(path))base=[];
+ if(base===undefined&&Array.isArray(left)&&Array.isArray(right)&&/\.(notes|myQuestions|myPairs|quizHistory|focusHistory|freeFocusHistory)$/.test(path))base=[];
  if(equalStudy(left,right)||equalStudy(base,right))return left;
  if(equalStudy(base,left))return right;
  if(/\.materials\.[tg]:/.test(path)&&left&&right)throw Error('Duas edições no mesmo material. Confira as duas versões.');
@@ -5328,7 +5471,7 @@ function driveConflictMessage(error){
  return /\.plans(?:\[|\.|\b)|^Objetivos de mesmo nome/.test(message)?'Os objetivos deste aparelho e do Drive têm diferenças que precisam de conferência. As versões existentes foram mantidas.':'Há alterações de estudo que não puderam ser combinadas automaticamente. As versões existentes foram mantidas.';
 }
 function updateDriveRecovery(){
- const paused=driveRecoveryBlocked(),timer=state.plans.some(p=>p.timer);
+ const paused=driveRecoveryBlocked(),timer=(state.freeTimer||state.plans.some(p=>p.timer));
  const panel=document.querySelector('#driveRecovery'),help=document.querySelector('#driveRecoveryHelp'),button=document.querySelector('[data-act="driveRecover"]');
  if(panel)panel.hidden=!paused;
  if(help)help.textContent=storageBlocked?'A gravação local precisa ser resolvida antes de conferir o Drive. Exporte a cópia deste aparelho.':timer?'Pare e salve a sessão em andamento antes de conferir os históricos.':!driveToken?'A sincronização está pausada. Conecte à mesma conta do Drive para conferir os históricos; a conexão não envia esta cópia automaticamente.':'A sincronização está pausada. Você pode continuar estudando neste aparelho. Compare as cópias, baixe as que deseja preservar e escolha qual usar.';
@@ -5343,7 +5486,7 @@ async function restoreStudyBackup(imported){
  const next=validate(imported);
  if(storageBlocked)throw Error('A gravação local está bloqueada. Exporte a cópia atual antes de restaurar.');
  if(driveBusy||followBusy)throw Error('Aguarde a operação do Drive terminar antes de restaurar.');
- if(state.plans.some(p=>p.timer))throw Error('Pare e salve a sessão em andamento antes de restaurar uma cópia.');
+ if((state.freeTimer||state.plans.some(p=>p.timer)))throw Error('Pare e salve a sessão em andamento antes de restaurar uma cópia.');
  const edit=driveEdit,previous=state;
  drivePauseSync(true);
  driveBusy=true;followReady='';driveConflict=false;
@@ -5351,9 +5494,9 @@ async function restoreStudyBackup(imported){
  try{
   await studyQueue;
   if(storageBlocked)throw Error('A gravação local está bloqueada. O histórico atual foi mantido.');
-  if(edit!==driveEdit||previous!==state||state.plans.some(p=>p.timer))throw Error('Seu estudo mudou enquanto a gravação terminava. O histórico atual foi mantido; confira a cópia antes de restaurar novamente.');
+  if(edit!==driveEdit||previous!==state||(state.freeTimer||state.plans.some(p=>p.timer)))throw Error('Seu estudo mudou enquanto a gravação terminava. O histórico atual foi mantido; confira a cópia antes de restaurar novamente.');
   await createStudyCheckpoint('antes-restauracao',previous);
-  if(storageBlocked||edit!==driveEdit||previous!==state||state.plans.some(p=>p.timer))throw Error('Seu estudo mudou durante a cópia de segurança. O histórico atual foi mantido; confira novamente.');
+  if(storageBlocked||edit!==driveEdit||previous!==state||(state.freeTimer||state.plans.some(p=>p.timer)))throw Error('Seu estudo mudou durante a cópia de segurança. O histórico atual foi mantido; confira novamente.');
   await commitStudyReplacement(next,{previous,edit});
   driveStatus('Cópia restaurada neste aparelho. A sincronização continuará pausada até você conferir os históricos.');
   return true;
@@ -5361,7 +5504,7 @@ async function restoreStudyBackup(imported){
 }
 function driveRecoverySummary(snapshot){
  const plans=Array.isArray(snapshot?.plans)?snapshot.plans:[];
- return {plans:plans.length,cards:snapshot?.cards?.length||0,logs:snapshot?.logs?.length||0,focus:plans.reduce((n,p)=>n+(p.focusHistory?.length||0),0),quizzes:plans.reduce((n,p)=>n+(p.quizHistory?.length||0),0),reviewDays:snapshot?.reviewDays?.length||0};
+ return {plans:plans.length,cards:snapshot?.cards?.length||0,logs:snapshot?.logs?.length||0,focus:plans.reduce((n,p)=>n+(p.focusHistory?.length||0),snapshot?.freeFocusHistory?.length||0),quizzes:plans.reduce((n,p)=>n+(p.quizHistory?.length||0),0),reviewDays:snapshot?.reviewDays?.length||0};
 }
 // Keep an open form/menu intact, then show any history received meanwhile.
 let driveViewPending=false;
@@ -5925,7 +6068,7 @@ function chooseDriveRecovery(local,remote){
 async function driveRecoverLocal(){
  if(driveBusy||driveLoginPending||followBusy||storageBlocked||studyReplacementBusy)return false;
  if(!driveToken){driveStatus('Conecte à mesma conta do Drive para conferir os históricos.');return false}
- if(state.plans.some(p=>p.timer)){driveStatus('Pare e salve a sessão em andamento antes de conferir os históricos.');return false}
+ if((state.freeTimer||state.plans.some(p=>p.timer))){driveStatus('Pare e salve a sessão em andamento antes de conferir os históricos.');return false}
  if(!driveRecoveryBlocked())return false;
  let processor,sendPending=false;
  const connection=driveToken;
@@ -5947,11 +6090,11 @@ async function driveRecoverLocal(){
   for(const id of before)remote.push(await readRevision(id,processor,connection));
   await studyQueue;
   if(storageBlocked||connection!==driveToken)throw Error('A gravação ou a conexão mudou. Confira os históricos novamente.');
-  if(state.plans.some(p=>p.timer))throw Error('Pare e salve a sessão em andamento antes de conferir os históricos.');
+  if((state.freeTimer||state.plans.some(p=>p.timer)))throw Error('Pare e salve a sessão em andamento antes de conferir os históricos.');
   const edit=driveEdit,previous=state,snapshot=structuredClone(state);
   const choice=await chooseDriveRecovery(snapshot,remote);
   if(choice!=='local'&&!(choice==='remote'&&before.length===1)){driveStatus('Conferência cancelada. A sincronização continua pausada e nenhum histórico foi enviado.');return false}
-  const stable=()=>!storageBlocked&&connection===driveToken&&edit===driveEdit&&state===previous&&!state.plans.some(p=>p.timer);
+  const stable=()=>!storageBlocked&&connection===driveToken&&edit===driveEdit&&state===previous&&!(state.freeTimer||state.plans.some(p=>p.timer));
   await studyQueue;
   const checked=heads(await driveFiles(connection));
   if(!stable()||!equalStudy(checked,before))throw Error('O histórico mudou durante a conferência. Confira novamente; esta tentativa não enviou uma nova versão.');
@@ -6304,9 +6447,12 @@ window.addEventListener('beforeunload',e=>{if(pendingWrites||storageBlocked){e.p
 function validate(x){
  const str=v=>typeof v==='string',num=v=>typeof v==='number'&&Number.isFinite(v)&&v>=0;
  if(!x||!Array.isArray(x.topics)||!Array.isArray(x.plans)||!x.plans[x.active]||!Array.isArray(x.logs)||!Array.isArray(x.cards))throw Error();
+ const validFreeId=id=>str(id)&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id);
+ if(x.freeFocusHistory!==undefined&&(!Array.isArray(x.freeFocusHistory)||!x.freeFocusHistory.every(f=>f&&validFreeId(f.id)&&num(f.ms)&&f.ms>0&&num(f.ended))||new Set(x.freeFocusHistory.map(f=>f.id)).size!==x.freeFocusHistory.length))throw Error('Histórico de tempo livre inválido.');
+ if(x.freeTimer!==undefined&&(!x.freeTimer||!validFreeId(x.freeTimer.id)||!num(x.freeTimer.ms)||!num(x.freeTimer.since)||x.plans.some(p=>p?.timer)||(x.freeFocusHistory||[]).some(f=>f.id===x.freeTimer.id)))throw Error('Cronômetro livre inválido.');
  const ids=new Set(x.topics.map(t=>t.id));
  if(ids.size!==x.topics.length||!x.topics.every(t=>[t.id,t.name,t.group,t.subject,t.source].every(str)&&(t.inc===null||num(t.inc)&&t.inc<=100))||!x.plans.every(p=>str(p.name)&&str(p.ref)&&Array.isArray(p.ids)&&p.ids.every(id=>ids.has(id))&&p.weights&&Object.values(p.weights).every(num))||!x.logs.every(l=>ids.has(l.id)&&num(l.n)&&num(l.ok)&&l.n>=l.ok&&num(l.time)&&typeof l.fresh==='boolean')||!x.cards.every(c=>ids.has(c.id)&&[c.q,c.a].every(str)&&num(c.due)&&num(c.step)))throw Error();
- for(const l of x.logs)if(l.uncertain!==undefined&&(!Number.isInteger(l.uncertain)||l.uncertain<0||l.uncertain>l.ok)||l.gap!==undefined&&(!str(l.gap)||l.gap.length>350)||l.cause!==undefined&&(!str(l.cause)||l.cause.length>80))throw Error('Detalhes de sessão inválidos.');
+ for(const l of x.logs)if(l.journeyEvidence!==undefined&&!validFreeId(l.journeyEvidence)||l.uncertain!==undefined&&(!Number.isInteger(l.uncertain)||l.uncertain<0||l.uncertain>l.ok)||l.gap!==undefined&&(!str(l.gap)||l.gap.length>350)||l.cause!==undefined&&(!str(l.cause)||l.cause.length>80))throw Error('Detalhes de sessão inválidos.');
  if(x.reviewDays!==undefined){
   if(!Array.isArray(x.reviewDays)||!x.reviewDays.every(r=>{
    if(!r||Array.isArray(r)||Object.keys(r).length!==2||!ids.has(r.id)||!str(r.day)||!/^\d{4}-\d{2}-\d{2}$/.test(r.day))return false;
@@ -6336,6 +6482,15 @@ function validate(x){
  if(p.week&&(!Array.isArray(p.week.days)||!p.week.days.every(d=>d&&typeof d.date==='string'&&Array.isArray(d.slots)&&d.slots.every(s=>s&&p.ids.includes(s.id)&&num(s.min)&&typeof s.done==='boolean'))))throw Error();
  if(p.studyReviewDays!==undefined&&(!p.studyReviewDays||typeof p.studyReviewDays!=='object'||Array.isArray(p.studyReviewDays)||Object.entries(p.studyReviewDays).some(([id,days])=>!p.ids.includes(id)||!days||typeof days!=='object'||Array.isArray(days)||Object.entries(days).some(([date,value])=>value!==true||!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(+localDay(date))||dayKey(localDay(date))!==date))))throw Error('Revisões registradas inválidas.');
  if(p.focusHistory&&(!Array.isArray(p.focusHistory)||!p.focusHistory.every(s=>s&&ids.has(s.id)&&num(s.ms)&&num(s.ended))))throw Error();
+ if(p.journey!==undefined){
+  const j=p.journey;
+  if(!j||!['legacy','new','continue','clean'].includes(j.mode)||j.from!==undefined&&(!num(j.from)||j.from>8640000000000000)||
+    j.mode==='clean'&&!validFreeId(j.evidenceId)||j.mode==='continue'&&(!Array.isArray(j.refs)||!j.refs.every(row=>Array.isArray(row)&&row.length===2&&str(row[0])&&num(row[1]))))
+   throw Error('Configuração de jornada inválida.');
+ }
+ if(p.timer?.goalMs!==undefined&&(!Number.isInteger(p.timer.goalMs)||p.timer.goalMs<60000||p.timer.goalMs>86400000||p.timer.goalMs%60000))throw Error();
+ if(p.timer?.countdown!==undefined&&(typeof p.timer.countdown!=='boolean'||p.timer.countdown&&!p.timer.goalMs))throw Error();
+ if(p.timer?.block!=null&&(!Number.isInteger(p.timer.block.index)||p.timer.block.index<0||typeof p.timer.block.key!=='string'||typeof p.timer.block.sig!=='string'))throw Error();
  if(p.timer&&(!p.ids.includes(p.timer.id)||!(p.timer.duration===undefined?[p.timer.ms,p.timer.since]:[p.timer.duration,p.timer.left,p.timer.end]).every(num)))throw Error();
  }
  return installOfficialProgram(preserveReviewDays(x))
@@ -6343,7 +6498,7 @@ function validate(x){
 function persist(){if(studyReplacementBusy){const blocked=Promise.reject(Error('Aguarde a gravação da alteração atual.'));blocked.catch(()=>{});return blocked}driveEdit++;const saved=scheduleSave(state);saved.then(()=>{if(!storageBlocked){if(storageMode==='IndexedDB')showStorage('');queueDrive()}}).catch(()=>{});render();return saved}
 const plan=()=>state.plans[state.active],topics=()=>state.topics.filter(t=>plan().ids.includes(t.id)).map(t=>plan().edital?.bindings?.[t.id]?{...t,...plan().edital.bindings[t.id]}:plan().own&&!(plan().localIds||[]).includes(t.id)?{...t,inc:null,source:'Sem referência de incidência para este objetivo'}:t),fmt=n=>Number(n).toLocaleString('pt-BR'),pct=t=>effectiveInc(t)===null?'Incidência desconhecida':fmt(effectiveInc(t))+'% na amostra',btn=(label,act,id='',primary=false)=>'<button type="button" data-act="'+act+'" data-id="'+esc(id)+'" class="'+(primary?'primary':'')+'">'+esc(label)+'</button>';
 function sums(rows){return rows.reduce((a,l)=>({n:a.n+l.n,ok:a.ok+l.ok}),{n:0,ok:0})}
-function stats(id){return sums(state.logs.filter(l=>l.id===id&&l.fresh))}
+function stats(id){return sums(Mentor.planLogs(plan()).filter(l=>l.id===id&&l.fresh))}
 function ranked(){
  const items=studyItems(),ctx=planningContext(items);
  return adaptiveRank(items,ctx.load,ctx.counts,scheduleConfig().block,ctx);
@@ -6614,11 +6769,12 @@ function render(){
  else if(tab==='Edital e IA'){html=(welcome?'':progressSummary())+editalScreen()}
  else if(tab==='Acompanhamento'){html=followScreen()}
  else{html='<h1>Objetivos de estudo</h1><section class="box settingsPlan">'+(welcome?'':objectiveControls())+btn('Novo objetivo','newPlan')+' '+btn('Ver exemplos opcionais','examples')+archivedPlans()+'</section>'+drivePanel()+(welcome?'':'<section class="box"><h2>Pesos do plano</h2><p>'+esc(p.ref)+'</p>'+btn('Revisar pesos','weights')+'</section>'+priorityPanel())+displayPreferences()+'<section class="box storageSummary"><h2>Cópia dos seus estudos</h2><p>Seu histórico é guardado neste aparelho. Exporte uma cópia para guardar ou restaurar em outro navegador.</p><div class="actions">'+btn('Exportar cópia','backup')+' '+btn('Restaurar cópia','restore')+' '+btn('Cópias automáticas','studyCheckpoints')+'</div><p id="checkpointStatus" role="status">'+esc(studyCheckpointMessage)+'</p><details class="advancedSettings"><summary>Detalhes do armazenamento</summary><p>'+esc(storageMode)+(storageBlocked?' · Gravação bloqueada. Confira a mensagem de armazenamento.':'')+'</p></details><input hidden type="file" accept=".json" id="file"></section>'}
- if(tab==='Hoje'&&state.logs.some(l=>p.ids.includes(l.id))){
- const recent=state.logs.filter(l=>p.ids.includes(l.id)).slice(-5).reverse();
+ if(tab==='Hoje'&&Mentor.planLogs(p).some(l=>p.ids.includes(l.id))){
+ const recent=Mentor.planLogs(p).filter(l=>p.ids.includes(l.id)).slice(-5).reverse();
  html+='<details><summary>Últimas sessões</summary>'+recent.map(l=>'<div class="row">'+esc(state.topics.find(t=>t.id===l.id).name)+'<small>'+new Date(l.time).toLocaleDateString('pt-BR')+' · '+l.ok+'/'+l.n+' · '+(l.fresh?'Inéditas':'Revisão')+'</small></div>').join('')+btn('Ver assuntos estudados','studiedTopics')+'</details>'
  }
- if(tab!=='Hoje'&&state.plans.some(p=>p.timer))html=timerView()+html;
+ if(state.freeTimer||tab!=='Hoje'&&state.plans.some(p=>p.timer))html=timerView()+html;
+ if(tab==='Painel'||tab==='Objetivos')html+=(welcome?'':journeyTimePanel(p))+generalFocusPanel();
  const receipt=document.querySelector('#sessionReceipt');
  if(receipt&&!receipt.hidden){receipt.hidden=true;receipt.replaceChildren()}
  $('#screen').innerHTML=html;driveViewPending=false;
@@ -6628,24 +6784,24 @@ function render(){
  if(tab==='PDF e resumo'){void restoreReadingFile();void renderStudyPdf()}
  else if(typeof resetReadingView==='function'&&readingVisit!==null){readingVisit=null;resetReadingView()}
 }
-function topicRow(t){const p=plan(),cycle=Mentor.cycle(p),novel=Mentor.officialNovelty(p,t,cycle,cycle.phase==='post'&&Mentor.isRfb26(p));return '<div class="row topicRow"><div class="topicTitle"><strong>'+esc(t.name)+'</strong><small>'+esc(t.subject)+' · '+pct(t)+(novel?' · Novo no edital':'')+'</small></div><div class="topicActions">'+(state.plans.some(p=>p.timer)?'':btn('▶ Iniciar','focus',t.id))+' '+btn('Registrar questões','study',t.id)+' '+Mentor.rowMaterial(t)+(isPractice(t.id)?'':' <button type="button" class="topicSecondary" data-act="incidenceEdit" data-id="'+esc(t.id)+'">Incidência</button>')+'</div></div>'}
+function topicRow(t){const p=plan(),cycle=Mentor.cycle(p),novel=Mentor.officialNovelty(p,t,cycle,cycle.phase==='post'&&Mentor.isRfb26(p));return '<div class="row topicRow"><div class="topicTitle"><strong>'+esc(t.name)+'</strong><small>'+esc(t.subject)+' · '+pct(t)+(novel?' · Novo no edital':'')+'</small></div><div class="topicActions">'+((state.freeTimer||state.plans.some(p=>p.timer))?'':btn('▶ Iniciar','focus',t.id))+' '+btn('Registrar questões','study',t.id)+' '+Mentor.rowMaterial(t)+(isPractice(t.id)?'':' <button type="button" class="topicSecondary" data-act="incidenceEdit" data-id="'+esc(t.id)+'">Incidência</button>')+'</div></div>'}
 function modal(title,html,save){journeyCancel();$('#dialogTitle').textContent=title;$('#fields').innerHTML=html;onSave=save;$('dialog').showModal()}
 const input=(name,label,type='text',extra='')=>'<label>'+esc(label)+'<input required name="'+name+'" type="'+type+'" '+extra+'></label>';
 const opts=arr=>arr.map(t=>'<option value="'+esc(t.id)+'">'+esc(t.subject+' · '+t.name)+'</option>').join('');
 $('#cancel').onclick=()=>$('dialog').close();
 $('#form').onsubmit=e=>{e.preventDefault();const f=new FormData(e.target);if(onSave(f)===false)return;$('dialog').close();persist()};
-function study(id){const t=topics().find(t=>t.id===id),s=stats(id);modal(t.name,Mentor.link(t,null,true)+'<p>'+esc(t.source)+((plan().incidence?.[id]?.source||t.incSource)?' · Incidência: '+esc(plan().incidence?.[id]?.source||t.incSource):'')+' · '+pct(t)+'</p><small>Histórico em inéditas: '+s.ok+' acertos em '+s.n+'.</small><p>'+(plan().officialATRFB?'<a target="_blank" rel="noopener" href="https://www.tecconcursos.com.br/guias/srfb-2022/analista-tributario-da-receita-federal-do-brasil/-/-">Abrir guia de Analista no TEC</a>':'')+'</p><label>Tipo de sessão<select name="kind"><option>Inéditas</option><option>Revisão</option></select></label>'+input('n','Questões resolvidas','number','min="1" max="10000"')+input('ok','Acertos','number','min="0" max="10000"')+Mentor.sessionFields()+'<label>Guardar um erro como flashcard (opcional)<input name="q" placeholder="Pergunta curta"></label><label>Resposta curta<input name="a"></label><label>Explicação (opcional)<textarea name="why"></textarea></label>',f=>{const n=+f.get('n'),ok=+f.get('ok'),q=f.get('q').trim(),a=f.get('a').trim();if(ok>n||!!q!==!!a){alert('Confira o total de acertos e preencha os dois campos do cartão, se utilizado.');return false}let details;try{details=Mentor.sessionData(f,n,ok)}catch(e){alert(e.message);return false}state.logs.push({id,n,ok,fresh:f.get('kind')==='Inéditas',time:Date.now(),...details});if(plan().stages?.[id]===0)plan().stages[id]=1;if(q)rememberCard({id,q,a,why:String(f.get('why')||'').trim()},'erro')})}
+function study(id){const t=topics().find(t=>t.id===id),s=stats(id);modal(t.name,Mentor.link(t,null,true)+'<p>'+esc(t.source)+((plan().incidence?.[id]?.source||t.incSource)?' · Incidência: '+esc(plan().incidence?.[id]?.source||t.incSource):'')+' · '+pct(t)+'</p><small>Histórico em inéditas: '+s.ok+' acertos em '+s.n+'.</small><p>'+(plan().officialATRFB?'<a target="_blank" rel="noopener" href="https://www.tecconcursos.com.br/guias/srfb-2022/analista-tributario-da-receita-federal-do-brasil/-/-">Abrir guia de Analista no TEC</a>':'')+'</p><label>Tipo de sessão<select name="kind"><option>Inéditas</option><option>Revisão</option></select></label>'+input('n','Questões resolvidas','number','min="1" max="10000"')+input('ok','Acertos','number','min="0" max="10000"')+Mentor.sessionFields()+'<label>Guardar um erro como flashcard (opcional)<input name="q" placeholder="Pergunta curta"></label><label>Resposta curta<input name="a"></label><label>Explicação (opcional)<textarea name="why"></textarea></label>',f=>{const n=+f.get('n'),ok=+f.get('ok'),q=f.get('q').trim(),a=f.get('a').trim();if(ok>n||!!q!==!!a){alert('Confira o total de acertos e preencha os dois campos do cartão, se utilizado.');return false}let details;try{details=Mentor.sessionData(f,n,ok)}catch(e){alert(e.message);return false}state.logs.push({id,n,ok,fresh:f.get('kind')==='Inéditas',time:Date.now(),...(plan().journey?.evidenceId?{journeyEvidence:plan().journey.evidenceId}:{}),...details});if(plan().stages?.[id]===0)plan().stages[id]=1;if(q)rememberCard({id,q,a,why:String(f.get('why')||'').trim()},'erro')})}
 function manualMatch(name,group){
  const key=v=>normal(v).replace(/^lingua (portuguesa|inglesa)$/,(_,lang)=>lang.slice(0,-1));
  const matches=state.topics.filter(t=>!t.ankiDeck&&key(t.group)===key(group)&&normal(t.name)===normal(name));
  return matches.length===1?matches[0]:null;
 }
 function manualReuse(target,list){
- if(!list.length)return;
+ if(!list.length||target.journey?.mode==='clean')return;
  const ids=new Set(list.map(t=>t.id)),copy={ids:[...ids],edital:{bindings:Object.fromEntries(list.map(t=>[t.id,{name:t.name,subject:t.subject,group:t.group}]))}};
  for(const prev of state.plans)if(prev!==target)reuseContestProgress(copy,prev,contestPlanTopics(prev));
  if(copy.stages)for(const [id,value] of Object.entries(copy.stages))(target.stages??={})[id]=Math.max(target.stages[id]||0,value);
- if(copy.focusHistory){
+ if(copy.focusHistory&&!target.journey){
   const seen=new Set((target.focusHistory||[]).map(f=>JSON.stringify([f.id,f.ended])));
   for(const f of copy.focusHistory)if(!seen.has(JSON.stringify([f.id,f.ended])))(target.focusHistory??=[]).push(f);
  }
@@ -6672,7 +6828,7 @@ function newPlan(){
  const choice='<label>Matérias para começar (uma por linha)<textarea name="subjects"></textarea></label>';
  const available=new Set(state.plans.flatMap(p=>p.ids));
  const existing=state.topics.some(t=>available.has(t.id))?'<details><summary>Aproveitar assuntos existentes</summary>'+state.topics.filter(t=>available.has(t.id)).map(t=>'<label><input type="checkbox" name="ids" value="'+esc(t.id)+'"> '+esc(t.subject+' · '+t.name)+'</label>').join('')+'</details>':'';
- modal('Novo objetivo',input('name','Nome do concurso e cargo')+choice+existing,f=>{
+ modal('Novo objetivo',input('name','Nome do concurso e cargo')+choice+existing+(!pristineDefault()||state.plans.length>1?journeyOptions():''),f=>{
   const name=f.get('name').trim(),ids=new Set(f.getAll('ids')),picked=state.topics.filter(t=>ids.has(t.id));
   const subjects=[...new Map(f.get('subjects').split('\n').map(s=>s.trim()).filter(Boolean).map(s=>[normal(s),s])).values()];
   if(!name||!subjects.length&&!picked.length)return false;
@@ -6688,7 +6844,8 @@ function newPlan(){
   }
   const fresh=pristineDefault(),next={name,ids:[...ids,...created.map(t=>t.id)],weights:Object.fromEntries([...groups].map(g=>[g,1])),unknown:[...groups],ref:'Pré-edital',own:true,localIds:created.map(t=>t.id)};
   if(state.plans.some(p=>!p.setupOnly&&normal(p.name)===normal(name))){alert('Já existe um objetivo com este nome. Selecione o existente em Objetivos ou use um nome distinto.');return false}
-  if(!fresh||state.plans.length>1)manualReuse(next,picked);
+  configureJourney(next,f.get('journey')||'new');
+  if((!fresh||state.plans.length>1)&&next.journey.mode!=='clean')manualReuse(next,picked);
   startContest(next,created,fresh);tab='Hoje';
  });
 }
@@ -6760,9 +6917,13 @@ document.onclick=e=>{const b=e.target.closest('[data-act]');if(!b)return;const i
  case 'weakQuiz':playQuiz('',false,true);return;
  case 'weakPairs':startPairs(id,true);return;
  case 'closeReading':case 'showReadingNotes':case 'readPrev':case 'readNext':case 'readNote':case 'readCard':case 'editNote':case 'noteCard':case 'printBook':case 'deleteNote':case 'sourcePage':readerAction(b.dataset.act,id);return;
- case 'focus':case 'focusReview':startFocus(id,b.dataset.act==='focusReview');return;
+ case 'countdown':case 'countdownReview':case 'focus':case 'focusReview':{
+  const [topic,date,index]=id.startsWith('[')?JSON.parse(id):[id],act=b.dataset.act,review=act.endsWith('Review');
+  if(act.startsWith('countdown'))startCountdown(topic,review,{date,index});
+  else startFocus(topic,review,{date,index});return
+ }
  case 'studyResumePoint':editStudyResumePoint(id);return;
- case 'timerToggle':case 'timerFinish':timerAction(b.dataset.act);return;
+ case 'resetJourneyTime':resetJourneyTime();return;case 'timerGoal':focusGoal();return;case 'timerMode':case 'timerToggle':case 'timerDiscard':case 'timerFinish':timerAction(b.dataset.act);return;
  case 'weekEdit':weekEditor();return;
  case 'weekDone':{const [d,i]=id.split(',').map(Number),day=weekly()[d],slot=day?.slots[i];if(slot){
  if(slot.review&&day.date!==dayKey(new Date())){alert('Marque a revisão no dia em que a fizer.');return}
@@ -6793,7 +6954,7 @@ function followMetrics(now=new Date()){
  const validDate=d=>typeof d==='string'&&d>=key&&d<end&&d<=today;
  const cutoff=new Date(start);cutoff.setHours(0,0,0,0);
  const focus=focusTimeSummary(p,+cutoff,+now),sessions=focus.sessions;
- const logs=state.logs.filter(l=>p.ids.includes(l.id)&&l.fresh&&Number.isFinite(l.time)&&l.time<=+now&&validDate(dayKey(new Date(l.time))));
+ const logs=Mentor.planLogs(p).filter(l=>p.ids.includes(l.id)&&l.fresh&&Number.isFinite(l.time)&&l.time<=+now&&validDate(dayKey(new Date(l.time))));
  const daily=Array.from({length:7},(_,i)=>{const date=dayKey(dayPlus(start,i));return {date,min:Math.round(sessions.filter(f=>dayKey(new Date(f.ended))===date).reduce((a,f)=>a+f.ms,0)/60000)}});
  const q=sums(logs),list=studyItems().filter(t=>!p.officialATRFB||officialIds.has(t.id));
  return {objective:{name:p.name,scope:'active-objective'},start:key,end:dayKey(dayPlus(start,6)),today,weeklyGoal:scheduleConfig().minutes.reduce((a,b)=>a+b,0),minutes:Math.round(focus.total/60000),todayMinutes:daily.find(x=>x.date===today)?.min||0,days:daily,questions:q.n,correct:q.ok,complete:list.filter(t=>stage(t.id)===2).length,total:list.length};
