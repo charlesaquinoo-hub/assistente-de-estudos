@@ -5,21 +5,26 @@ const Mentor=(()=>{
  const obj=x=>x&&typeof x==='object'&&!Array.isArray(x);
  function cycle(p,now=new Date(),days=p.restDays??1,exam=priorityConfig(p).deadline){
   const today=dayKey(now);
+  // The provisional RFB objective can show the edital's announced date without
+  // enabling the exam-day reset or throwing away overdue work on its old estimate.
+  if(isProvisionalRfb26(p))return {phase:'pre',days,exam:'',resume:'',today,announced:base26.examDay};
+  if(isRfb26(p)&&(!date(exam)||exam==='2027-02-28'))exam=base26.examDay;
   if(!date(exam))return {phase:'pre',days,exam:'',resume:'',today};
   const resume=dayKey(dayPlus(localDay(exam),days+1));
   return {phase:today<exam?'post':today===exam?'exam':today<resume?'rest':'pre',days,exam,resume,today}
  }
  function phaseLabel(c){
-  return ({post:'Pós-edital',exam:'Dia da prova',rest:'Descanso',pre:'Pré-edital'})[c.phase]
+  return c.announced?'Base provisória':({post:'Pós-edital',exam:'Dia da prova',rest:'Descanso',pre:'Pré-edital'})[c.phase]
  }
  function phaseText(c){
+  if(c.announced)return 'Prova prevista no edital vigente para '+br(c.announced)+'. O objetivo ainda usa o programa provisório; ele não impõe descanso ou reinício pela data antiga.';
   if(!c.exam)return 'Sem prova agendada. Continue com seu objetivo atual.';
   return 'Prova em '+br(c.exam)+' · '+(c.days?c.days+' dia'+(c.days===1?'':'s')+' de descanso':'sem dia extra de descanso')+' · pré-edital a partir de '+br(c.resume)+'. Dias livres e pausas continuam valendo.'
  }
  function cyclePanel(c){
   return '<section><p class="tag">CICLO DE ESTUDOS</p><h3>'+phaseLabel(c)+'</h3><p>'+phaseText(c)+'</p>'+
    (c.exam?'<label>Descanso após a prova, em dias<input id="restDays" type="number" min="0" step="1" required value="'+c.days+'"></label><small id="resumeHint" aria-live="polite"></small><button type="button" id="saveRest">Salvar descanso neste objetivo</button>':'')+
-   '<small>O plano anterior permanece como referência. Após a prova, os atrasos daquela preparação deixam de ser cobrados. O histórico e os vencimentos dos cartões são preservados.</small></section>'
+   (c.announced?'<small>Revise e ative o edital no objetivo atual para aplicar os novos pesos e a agenda oficial sem apagar seus estudos.</small>':'<small>O plano anterior permanece como referência. Após a prova, os atrasos daquela preparação deixam de ser cobrados. O histórico e os vencimentos dos cartões são preservados.</small>')+'</section>'
  }
 function correlate(previous,active){
  const norm=s=>normal(s).replace(/^lingua portuguesa$/,'portugues').replace(/^lingua inglesa$/,'ingles');
@@ -402,16 +407,6 @@ function courseUrl(i){
  const [slug,,tail='']=course26[i];
  return 'https://concursos.estrategia.com/ldi/'+slug+'-para-receita-federal-analista-tributario'+tail+(i>=28?'-pre-edital':'-pos-edital')+(i===29?'/':'')+'?from_id=266ceb91-ea45-442f-87d6-c486c7528363&from_type=goal'
 }
-function lesson26(i,id){
- const [a,b,c]=id.split('.').map(Number);
- let k=[29,3,a===2?16:9,0,4,a===1?17:a===2?18:b===2&&c?11:1,5,6,a===2?7:10,a===10?10:21,28][i];
- const top=[['16','15','13','14','2–7','8–12','1','12','10','','17'],['1–8'],[],['10','12–15','1','1','1','1','2','23','','','2','3–9','10','12–15','16','17','18–19','20','21','22'],['1','2','3–4','5','6','5','8','9','15','18','19','20','10–12','13–14','16','17','7','21','22'],[],['7','15','4–6 e 24','8','','25','3, 5 e 12','9–13','16–17','1 e 18','20','21','22','26','23','2','2','2','2'],['21','4','3','5','','13','9','14','','12','8','11','6','7'],[],['5–12','15','16','2–4','14','13','15','','','20'],['1','1','3','4–5','2','6','7','3','8','8']];
- const sub={ '0.6':['8–9','8','9','11','12','4'],'2.1':['22–27','2','3–4','7–8','5','20–21','19–21','18','19–21','16–17','13–14','15','20–21'],'2.2':['2–6','8–11','12–14','15–16'],'3.13':['10','11','11'],'3.14':['12–13','14','15'],'5.1':['2–3','4–10','4–5','7–9 e 11','12–13'],'5.2':['2–5','6','10–12'],'5.3':['2',c?'1':'3'],'6.3':['24','4–6'],'6.7':['12','3','5'],'7.1':['2','21','21','2','12','15–16'],'7.14':['7','17','18','','19','20'],'8.1':['5','3–4','2','15','16','17','6','7','7','7','7','8','9–12','12','13','14','14','22','21'],'8.2':['1','1–2','3','4','5–7','5','8','8–10','8','12','14'],'9.1':['5','5','6–8','9–12'],'10.4':['4','5']};
- const specific={'8.2.2.1':'2','8.2.2.2':'1','8.2.2.3':'1','8.2.8.4':'11','8.2.8.5':'9','8.2.8.6':'10','8.1.13.4':'10','8.1.13.5':'12','8.1.13.6':'11','5.1.5.2':'12','5.1.5.3':'13','5.1.5.4':'','3.14.1.4':'13'};
- let cap=specific[[i,a,b,c].join('.')]??sub[i+'.'+a]?.[b-1]??top[i]?.[a-1]??'';
- if(i===0&&a===10){k=13;cap='12'}
- return [k,cap];
-}
 function courseAnchor(i,cap=''){
  const title=course26[i][1]+' · '+(i>=28?'pré-edital':'pós-edital');
  return '<a href="'+esc(courseUrl(i))+'" rel="noopener noreferrer" target="_blank">'+esc(title)+' ↗</a>'+(cap?' · cap. '+esc(cap):' · consultar índice');
@@ -419,42 +414,553 @@ function courseAnchor(i,cap=''){
 function coursePanel(){
  return '<details><summary>Estratégia · 18 materiais por disciplina</summary><p>Abra o LDI e selecione o capítulo indicado. A plataforma mantém a mesma URL entre capítulos. Os números são referências de estudo e podem mudar. Confira atualizações, especialmente nos cursos pré-edital.</p>'+[13,29,3,9,16,0,4,17,18,1,11,5,6,10,7,21,28,14].map(i=>'<p>'+courseAnchor(i)+'</p>').join('')+'</details>';
 }
-const syllabus26=new Map(base26.groups.flatMap((g,i)=>g.body.split('\n').map(name=>[g.name+'|'+name,lesson26(i,name.split(' ')[0].slice(0,-1))])));
 function isProvisionalRfb26(p){
  return isRevenueAnalyst(p)&&/\bprovisorio(?: 2026)?\b/.test(normal(p.name+' '+p.ref))&&!isRfb26(p);
 }
-const provisionalCourseGroup=new Map([[0,29],[1,3],[3,0],[4,4],[6,5],[7,6],[9,21],[10,28]]);
-function provisionalCourse(t){
- const group=group26(t.group), title=normal(t.name);
- if(group===8){
-  if(/^2 direito previdenciario\b/.test(title))return 7;
-  if(/^1 direito tributario\b/.test(title))return 10;
-  return null;
+// Only public-shaped lesson routes observed in the authenticated legacy index.
+const legacyRfbCourses={
+ 244709:'Português',244710:'Inglês',244711:'Raciocínio Lógico',244712:'Estatística',
+ 244713:'Direito Constitucional',244714:'Direito Administrativo',
+ 244715:'Direito Tributário',244716:'Legislação Aduaneira',
+ 244717:'Administração Geral',244719:'Administração Pública',244720:'Legislação Tributária',
+ 244722:'Fluência em Dados',244724:'Contabilidade Geral',244727:'Direito Previdenciário',
+ 336337:'Reforma Tributária',389110:'Reforma Tributária · LC 227/2026'
+};
+const legacyRuleSets=[],officialRuleSets=[];
+let legacyRules,officialRules;
+function legacyGroup(group){
+ const k=normal(group);
+ if(k==='lingua portuguesa'||k==='portuguesa')return 0;
+ if(k==='lingua inglesa'||k==='inglesa')return 1;
+ if(k==='direito tributario'||k==='direito previdenciario')return 8;
+ if(k==='estatistica'||k==='raciocinio logico'||k==='raciocinio logico matematico'||k==='raciocinio logico e matematica')return 2;
+ if(k==='administracao geral'||k==='administracao publica'||k==='financas publicas')return 5;
+ if(k==='contabilidade')return 7;
+ return group26(group);
+}
+function add(group,pairs){legacyRuleSets.push([group,pairs])}
+function addOfficial(group,pairs){officialRuleSets.push([group,pairs])}
+function legacyMap(official=false){
+ const prior=official?officialRules:legacyRules;
+ if(prior)return prior;
+ const result=new Map();
+ for(const [group,pairs] of official?officialRuleSets:legacyRuleSets){
+  const key=legacyGroup(group);
+  if(Number.isInteger(key)&&key>=0&&key<=10)result.set(key,[...(result.get(key)||[]),...pairs]);
  }
- if(group===2){
-  if(/(?:^| )estatistica(?: |$)/.test(normal(t.subject))||/^2 estatistica\b/.test(title))return 16;
-  if(/raciocinio logico/.test(normal(t.subject))||/^1 raciocinio logico\b/.test(title))return 9;
+ if(official)officialRules=result;else legacyRules=result;
+ return result;
+}
+add('Língua Portuguesa', [
+  [/^1 compreensao e interpretacao de textos de generos variados/, [['244709','2289681','14','Gêneros e construção do texto']]],
+  [/^2 tipos ou modos de organizacao textual/, [['244709','2289681','14','Tipos e gêneros de texto']]],
+  [/^3 organizacao e estruturacao do texto/, [['244709','2289680','12','Coesão textual']]],
+  [/^4 semantica /, [['244709','2289683','13','Semântica e sentido das palavras']]],
+  [/^5 morfologia /, [['244709','2289668','01','Classes de palavras'],['244709','2289669','02','Preposição e conjunção'],['244709','2289670','03','Pronomes'],['244709','2289674','06','Formação de palavras'],['244709','2289671','04','Tempos e modos verbais']]],
+  [/^6 sintaxe /, [['244709','2289675','07','Frase, oração e período'],['244709','2289676','08','Coordenação e subordinação'],['244709','2289678','10','Concordância'],['244709','2289679','11','Transitividade e regência'],['244709','2289670','03','Colocação pronominal']]],
+  [/^7 ortografia e acentuacao grafica/, [['244709','2289667','00','Ortografia e acentuação']]],
+  [/^8 emprego do sinal indicativo de crase$/, [['244709','2289679','11','Regência e crase']]],
+  [/^9 pontuacao /, [['244709','2289677','09','Pontuação']]],
+  [/^10 reescrita de frases periodos e paragrafos/, [['244709','2289683','13','Semântica e reescrita'],['244709','2289676','08','Paralelismo']]],
+  [/^11 variacao linguistica /, [['244709','2289684','15','Variação linguística e norma-padrão']]]
+]);
+add('Português', [
+  [/^generos e interpretacao de textos$/, [['244709','2289681','14','Gêneros e construção do texto']]],
+  [/^coesao (textual|e coerencia)$/, [['244709','2289680','12','Coesão textual']]],
+  [/^semantica$/, [['244709','2289683','13','Semântica']]],
+  [/^pontuacao$/, [['244709','2289677','09','Pontuação']]],
+  [/^estrutura das palavras$/, [['244709','2289674','06','Formação de palavras']]],
+  [/^classes de palavras$/, [['244709','2289668','01','Classes de palavras'],['244709','2289669','02','Preposição e conjunção'],['244709','2289670','03','Pronomes'],['244709','2289671','04','Verbos']]],
+  [/^sintaxe$/, [['244709','2289675','07','Sintaxe e termos da oração']]],
+  [/^oracoes$/, [['244709','2289675','07','Frase, oração e período'],['244709','2289676','08','Coordenação e subordinação']]],
+  [/^regencia crase$/, [['244709','2289679','11','Regência e crase']]],
+  [/^concordancia$/, [['244709','2289678','10','Concordância']]],
+  [/^vozes verbais$/, [['244709','2289672','05','Vozes verbais']]]
+]);
+add('Língua Inglesa', [
+  [/^1 compreensao e interpretacao de textos em lingua inglesa/, [['244710','2289686/videos/323145','00','Interpretação de textos e cognatos']]]
+]);
+add('Inglês', [
+  [/^interpretacao de textos e cognatos$/, [['244710','2289686/videos/323145','00','Interpretação de textos e cognatos']]],
+  [/^verbos conjuncoes e tempos verbais$/, [['244710','2289690/videos/218285','04','Tempos verbais I'],['244710','2289691/videos/217843','05','Tempos verbais II']]],
+  [/^adjetivos e adverbios$/, [['244710','2289688/videos/210403','02','Adjetivos e advérbios']]]
+]);
+add('Raciocínio Lógico-Matemático e Estatística', [
+  [/^1 raciocinio logico matematico 1 1 logica /, [['244711','2289696','00','Estruturas lógicas'],['244711','2289697','01','Equivalências'],['244711','2289699','03','Quantificadores e predicados']]],
+  [/^1 raciocinio logico matematico 1 2 conjuntos e suas operacoes/, [['244711','2289707','11','Teoria dos conjuntos'],['244711','2289698','02','Diagramas lógicos']]],
+  [/^1 raciocinio logico matematico 1 3 numeros inteiros racionais e reais/, [['244711','2289708','12','Conjuntos numéricos'],['244711','2289709','13','Operações básicas'],['244711','2289715','19','Porcentagem'],['244711','2289716','20','Juros simples'],['244711','2289717','21','Juros compostos']]],
+  [/^1 raciocinio logico matematico 1 4 proporcionalidade direta e inversa$/, [['244711','2289712','16','Razão e proporção'],['244711','2289713','17','Regra de três']]],
+  [/^1 raciocinio logico matematico 1 5 medidas /, [['244711','2289710','14','Unidades de medida']]],
+  [/^1 raciocinio logico matematico 1 6 estrutura logica de relacoes arbitrarias/, [['244711','2289705','09','Associações lógicas']]],
+  [/^1 raciocinio logico matematico 1 7 compreensao e analise da logica de uma situacao/, [['244711','2289701','05','Formação de conceitos e discriminação'],['244711','2289702/videos/121190','06','Raciocínio sequencial'],['244711','2289703','07','Orientação temporal'],['244711','2289704','08','Orientação espacial']]],
+  [/^1 raciocinio logico matematico 1 8 compreensao de dados apresentados em graficos e tabelas$/, [['244712','2289723','00','Apresentação de dados: gráficos e tabelas']]],
+  [/^1 raciocinio logico matematico 1 9 raciocinio logico envolvendo problemas aritmeticos geometricos e matriciais$/, [['244711','2289709','13','Operações básicas'],['244711','2289718','22','Geometria plana'],['244711','2289719','23','Matrizes e determinantes']]],
+  [/^1 raciocinio logico matematico 1 10 problemas de contagem e nocoes de probabilidade$/, [['244712','2289728','05','Análise combinatória'],['244712','2289729','06','Probabilidade']]],
+  [/^1 raciocinio logico matematico 1 11 geometria basica /, [['244711','2289718','22','Geometria plana']]],
+  [/^1 raciocinio logico matematico 1 12 plano cartesiano /, [['244711','2289721/videos/46845','25','Plano cartesiano e distâncias']]],
+  [/^2 estatistica 2 1 estatistica descritiva /, [['244712','2289723','00','Apresentação de dados'],['244712','2289724','01','Médias'],['244712','2289725','02','Mediana e demais quantis'],['244712','2289726','03','Moda'],['244712','2289727','04','Variabilidade e dispersão']]],
+  [/^2 estatistica 2 2 probabilidade /, [['244712','2289729','06','Probabilidade'],['244712','2289731','08','Distribuições discretas'],['244712','2289738/videos/163335','10','Distribuições contínuas']]],
+  [/^2 estatistica 2 3 inferencia estatistica /, [['244712','2289733','11','Estimação pontual e intervalar'],['244712','2289734','12','Testes de hipóteses']]],
+  [/^2 estatistica 2 4 correlacao e regressao /, [['244712','2289736','14','Regressão linear simples'],['244712','2289737','15','Regressão linear múltipla'],['244712','2289740','16','Regressão logística (PDF)']]]
+]);
+add('Raciocínio lógico e estatística', [
+  [/^probabilidade$/, [['244712','2289729','06','Probabilidade']]],
+  [/^analise combinatoria$/, [['244712','2289728','05','Análise combinatória']]],
+  [/^medidas de dispersao$/, [['244712','2289727','04','Variabilidade e dispersão']]],
+  [/^conjuntos numericos$/, [['244711','2289708','12','Conjuntos numéricos']]],
+  [/^porcentagem$/, [['244711','2289715','19','Porcentagem']]],
+  [/^logica de argumentacao$/, [['244711','2289700','04','Lógica de argumentação']]]
+]);
+add('Raciocínio Lógico', [
+  [/^introducao a logica proposicional$/, [['244711','2289696','00','Estruturas lógicas']]],
+  [/^negacao de proposicoes logicas$/, [['244711','2289696','00','Estruturas lógicas'],['244711','2289697','01','Equivalências lógicas']]],
+  [/^tipos de proposicoes e equivalencia logica$/, [['244711','2289696','00','Estruturas lógicas'],['244711','2289697','01','Equivalências lógicas']]],
+  [/^argumento logico$/, [['244711','2289700','04','Lógica de argumentação']]]
+]);
+add('Estatística', [
+  [/^media mediana e moda$/, [['244712','2289724','01','Médias'],['244712','2289725','02','Mediana e demais quantis'],['244712','2289726','03','Moda']]],
+  [/^organizacao e apresentacao dos dados$/, [['244712','2289723','00','Apresentação de dados']]],
+  [/^amplitude variancia desvio padrao e coeficiente de variacao$/, [['244712','2289727','04','Variabilidade e dispersão']]]
+]);
+
+add('Administração Geral e Pública e Finanças Públicas', [
+  [/^1 administracao geral 1 1 fundamentos da administracao/, [['244717','2289819','01','Teorias da administração e das organizações']]],
+  [/^1 administracao geral 1 2 funcoes da administracao/, [['244717','2289818','00','Funções da administração']]],
+  [/^1 administracao geral 1 3 niveis de planejamento/, [['244717','2289820','02','Níveis e métodos de planejamento · I'],['244717','2289821','03','Níveis e métodos de planejamento · II']]],
+  [/^1 administracao geral 1 4 comportamento organizacional/, [['244717','2289827','09','Cultura organizacional'],['244717','2289824','06','Motivação'],['244717','2289823','05','Direção e liderança'],['244717','2289825','07','Comunicação'],['244717','2289832','14','Equipes de trabalho'],['244717','2289833','15','Gestão de pessoas'],['244717','2289835','17','Gestão por competências'],['244717','2289834','16','Gestão do desempenho']]],
+  [/^1 administracao geral 1 5 gestao organizacional/, [['244717','2289826','08','Controle e indicadores de desempenho'],['244717','2289829','11','Mapeamento, análise e melhoria de processos'],['244717','2289830','12','Etapas da gestão de projetos']]],
+  [/^2 administracao publica 2 1 administracao e governanca publicas/, [['244719','2289844','00','Reformas e modelos de administração pública · I'],['244719','2289845','01','Reformas e modelos de administração pública · II'],['244719','2289846','02','Governança pública e accountability'],['244719','2289847','03','Transparência, controle social e cidadania']]],
+  [/^2 administracao publica 2 2 governo digital/, [['244719','2289848','04','Governo eletrônico']]],
+  [/^2 administracao publica 2 3 ciclo de politicas publicas/, [['244719','2289854','10','Agenda, formulação e implementação das políticas públicas'],['244719','2289859','15','Avaliação e controle das políticas públicas']]]
+]);
+
+add('Administração geral e pública', [
+  [/^planejamento estrategico tatico e operacional bsc$/, [['244717','2289820','02','Planejamento e Balanced Scorecard · I'],['244717','2289821','03','Planejamento e Balanced Scorecard · II']]],
+  [/^direcao e lideranca$/, [['244717','2289823','05','Direção e liderança']]],
+  [/^gestao de processos$/, [['244717','2289829','11','Gestão de processos']]],
+  [/^governanca publica e accountability$/, [['244719','2289846','02','Governança pública e accountability']]],
+  [/^reformas administrativas$/, [['244719','2289844','00','Reformas administrativas · I'],['244719','2289845','01','Reformas administrativas · II']]],
+  [/^ciclo de politicas publicas$/, [['244719','2289854','10','Agenda, formulação e implementação das políticas públicas'],['244719','2289859','15','Avaliação e controle das políticas públicas']]]
+]);
+
+add('Fluência em Dados', [
+  [/^1 conceitos 1 1 atributos/, [['244722','2289882','03','Atributos, métricas e transformação de dados']]],
+  [/^2 analise de dados 2 1 conceitos de analytics/, [['244722','2289886','07','Analytics, agrupamentos, tendências e projeções']]],
+  [/^4 governanca de dados 4 1 conceitos/, [['244722','2289882','03','Governança de dados: conceitos e modelos']]],
+  [/^7 linguagens de programacao 7 1 sql 7 2 python 7 3 r$/, [['244722','2289880','01','Python'],['244722','2289881','02','Linguagem R']]],
+  [/^8 bancos de dados 8 1 bancos de dados relacionais/, [['244722','2289884','05','Modelagem de dados relacionais'],['244722','2289892','12','Principais SGBDs relacionais']]],
+  [/^9 big data 9 1 solucoes para big data|^11 ciencia de dados 11 1 importancia da informacao|^ciencia de dados e big data$/, [['244722','2289889','10','Big Data e Ciência de Dados · I'],['244722','2289890','11','Big Data e Ciência de Dados · II']]],
+  [/^10 computacao em nuvens 10 1 plataformas/, [['244722','2289879','00','Computação em nuvens']]],
+  [/^12 inteligencia artificial 12 1 conceitos e aplicacoes|^inteligencia artificial e aprendizado de maquina$/, [['244722','2289887','08','Inteligência artificial e aprendizado de máquina']]],
+  [/^15 processamento de linguagem natural$/, [['244722','2289888','09','Processamento de linguagem natural']]],
+  [/^modelo relacional$/, [['244722','2289884','05','Modelagem de dados relacionais']]]
+]);
+
+add('Contabilidade Geral', [
+  [/^1 estrutura conceitual .* 1 [123] (patrimonio componentes|caracteristicas fundamentais|entidade que reporta)/, [['244724','2289924','17','CPC 00: Estrutura Conceitual']]],
+  [/^1 estrutura conceitual .* 1 4 ativos conceitos/, [['244724','2289911/videos/174933','04','Estrutura, classificação e avaliação do ativo']]],
+  [/^1 estrutura conceitual .* 1 5 passivos conceitos/, [['244724','2289915/videos/182720','08','Passivo']]],
+  [/^1 estrutura conceitual .* 1 6 patrimonio liquido/, [['244724','2289917/videos/185298','10','Patrimônio Líquido · I'],['244724','2289918/videos/184454','11','Patrimônio Líquido · II']]],
+  [/^2 fatos contabeis e respectivas variacoes patrimoniais$/, [['244724','2289906/videos/174548','01','Atos e fatos administrativos'],['244724','2289907','01','Atos e fatos administrativos · II (PDF)']]],
+  [/^3 sistema de contas contas patrimoniais|^4 escrituracao conceito e metodos/, [['244724','2289908/videos/174549','02','Escrituração, lançamentos e contas'],['244724','2289909','02','Escrituração e contas · II (PDF)']]],
+  [/^6 provisoes passivos contingentes e ativos contingentes/, [['244724','2289927/videos/183780','20','CPC 25: provisões e contingências']]],
+  [/^7 tratamento das depreciacoes amortizacao e exaustao|^imobilizado e depreciacao$/, [['244724','2289914/videos/178275','07','Imobilizado e depreciação']]],
+  [/^11 operacoes com mercadorias|^estoques$/, [['244724','2289912/videos/175654','05','Estoques e critérios de avaliação']]],
+  [/^12 ativos intangiveis conceito/, [['244724','2289926/videos/180107','19','CPC 04: ativo intangível']]],
+  [/^13 apuracao do resultado incorporacao e distribuicao/, [['244724','2289910/videos/174771','03','Apuração do resultado'],['244724','2289917/videos/185298','10','Patrimônio Líquido · I'],['244724','2289918/videos/184454','11','Patrimônio Líquido · II']]],
+  [/^14 demonstracoes contabeis .* 14 1 balanco patrimonial|^balanco patrimonial$/, [['244724','2289911/videos/174933','04','Estrutura do ativo e do passivo'],['244724','2289928/videos/191849','21','CPC 26: apresentação das demonstrações']]],
+  [/^14 demonstracoes contabeis .* 14 2 demonstracao do resultado do exercicio/, [['244724','2289919/videos/185424','12','Demonstração do Resultado do Exercício']]],
+  [/^14 demonstracoes contabeis .* 14 4 demonstracao de mutacoes/, [['244724','2289920/videos/193707','13','DLPA e Mutações do Patrimônio Líquido']]],
+  [/^14 demonstracoes contabeis .* 14 5 demonstracao do fluxo de caixa|^demonstracao dos fluxos de caixa$/, [['244724','2289921','14','Demonstração dos Fluxos de Caixa']]],
+  [/^14 demonstracoes contabeis .* 14 6 demonstracao do valor adicionado/, [['244724','2289922/videos/193711','15','Demonstração do Valor Adicionado']]]
+]);
+
+{
+  const aula=(course,part,number,label)=>[String(course),String(part),number,label];
+  const C=(...x)=>aula(244713,...x), A=(...x)=>aula(244714,...x), T=(...x)=>aula(244715,...x), P=(...x)=>aula(244727,...x), L=(...x)=>aula(244720,...x), D=(...x)=>aula(244716,...x), R=(...x)=>aula(336337,...x), N=(...x)=>aula(389110,...x);
+  const C00=C(2289742,'00','Teoria geral da Constituição'), C02=C('2289744/videos/209055','02','Direitos individuais e coletivos I'), C03=C('2289745/videos/210780','03','Direitos individuais e coletivos II');
+  add('Direito Constitucional', [
+    [/(?:teoria geral do estado|teoria do estado|poderes do estado e as respectivas funcoes|organizacao politico administrativa|bens dos entes federados|organizacao do estado entes federados)/,[C(2289750,'08','Organização do Estado')]],
+    [/(?:teoria geral da constituicao|conceitos de constituicao|classificacao das constituicoes|poder constituinte|aplicabilidade (?:e eficacia )?das normas constitucionais|supremacia da constituicao|hierarquia das normas)/,[C00]],
+    [/principios (?:constitucionais|fundamentais)/,[C('2289743/videos/208646','01','Princípios fundamentais')]],
+    [/(?:emenda reforma e revisao|organizacao dos poderes processo legislativo|^processo legislativo$)/,[C(2289753,'11','Processo legislativo')]],
+    [/(?:dos direitos e garantias fundamentais$|direitos e garantias fundamentais caracteristicas|direitos e deveres individuais e coletivos|remedios constitucionais)/,[C02,C03]],
+    [/direitos sociais/,[C(2289746,'04','Direitos sociais')]],
+    [/nacionalidade/,[C(2289747,'05','Nacionalidade')]],
+    [/direitos politicos/,[C(2289748,'06','Direitos políticos')]],
+    [/partidos politicos/,[C(2289749,'07','Partidos políticos')]],
+    [/poder legislativo/,[C(2289752,'10','Legislativo e fiscalização'),C(2289753,'11','Processo legislativo')]],
+    [/poder executivo/,[C(2289754,'12','Poder Executivo')]],
+    [/poder judiciario/,[C(2289755,'13','Poder Judiciário')]],
+    [/funcoes essenciais a justica/,[C('2289756/videos/262479','14','Ministério Público (parte do tópico)')]],
+    [/defesa do estado e das instituicoes democraticas/,[C(2289757,'15','Defesa do Estado')]],
+    [/tributacao e do orcamento/,[C(2289758,'16','Sistema tributário'),C(2289759,'17','Finanças públicas')]],
+    [/ordem economica e financeira/,[C('2289760/videos/301514','18','Ordem econômica')]],
+    [/ordem social/,[C(2289761,'19','Ordem social')]],
+    [/disposicoes constitucionais gerais/,[C(2289762,'20','Disposições gerais e transitórias')]],
+    [/controle de constitucionalidade/,[C(2289763,'21','Controle de constitucionalidade')]]
+  ]);
+  const A09=A('2289774/videos/186439','09','Licitações I'), A10=A('2289775/videos/186440','10','Licitações II'), A11=A(2289776,'11','Contratos administrativos');
+  add('Direito Administrativo', [
+    [/(?:administracao publica principios basicos|principios da administracao publica)/,[A('2289765/videos/157200','00','Princípios da Administração Pública')]],
+    [/poder(?:es)? administrativo(?:s)?/,[A('2289766/videos/158283','01','Poderes administrativos')]],
+    [/(?:ato administrativo 3 1 conceito|^atos administrativos$)/,[A('2289767/videos/169463','02','Atos administrativos I'),A('2289768/videos/169464','03','Atos administrativos II')]],
+    [/(?:organizacao administrativa|organizacao da administracao publica|orgaos publicos 6 1 conceito)/,[A('2289769/videos/157202','04','Organização administrativa')]],
+    [/consorcios publicos/,[A(2289770,'05','Consórcios públicos')]],
+    [/terceiro setor/,[A(2289771,'06','Terceiro setor')]],
+    [/(?:servidores publicos cargo|7 servidores publicos|^agentes publicos$)/,[A('2289772/videos/185627','07','Agentes públicos')]],
+    [/regime juridico dos servidores publicos civis/,[A('2289773/videos/158282','08','Lei 8.112')]],
+    [/processo administrativo lei n?o? ?9 784/,[A(2289778,'13','Lei 9.784 — Processo administrativo')]],
+    [/(?:controle e responsabilizacao da administracao|controles? da administracao)/,[A('2289780/videos/158284','15','Controle da Administração')]],
+    [/responsabilidade (?:extracontratual|civil) do estado/,[A('2289779/videos/158286','14','Responsabilidade do Estado')]],
+    [/improbidade administrativa/,[A(2289781,'16','Improbidade administrativa')]],
+    [/(?:lei de licitacoes e contratos|licitacoes e contratos administrativos)/,[A09,A10,A11]],
+    [/^licitacoes publicas$/,[A09,A10]],
+    [/servicos? publicos?/,[A('2289777/videos/158285','12','Serviços públicos')]],
+    [/bens publicos/,[A(2289782,'17','Bens públicos')]],
+    [/intervencao do estado na propriedade/,[A(2289783,'18','Intervenção na propriedade')]],
+    [/lei geral de protecao de dados/,[A(2289787,'20','LGPD')]],
+    [/lei de acesso a informacao/,[A(2289784,'19','Lei de Acesso à Informação')]]
+  ]);
+  const credito=T(2289801,'07','Constituição e lançamento'), susp=T(2289802,'08','Suspensão da exigibilidade'), ex=T(2732894,'09','Exclusão do crédito'), ext=T(2289804,'10','Extinção do crédito'), rgps=P(2289997,'01','RGPS, segurados e inscrição'), segur=P(2289996,'00','Seguridade Social: conceito e princípios'), orig=P(2290005,'09','Origem e evolução da Seguridade'), simples=T(2732902,'19','Simples Nacional');
+  const tributario=[
+    [/competencia tributaria/,[T(2289797,'03','Competência tributária')]],
+    [/(?:^limitacoes ao poder de tributar$|limitacoes constitucionais ao poder de tributar)/,[T(2289795,'01','Limitações e princípios'),T(2289796,'02','Imunidades')]],
+    [/limitacoes ao poder de tributar principios tributarios/,[T(2289795,'01','Princípios tributários')]],
+    [/limitacoes ao poder de tributar imunidades tributarias/,[T(2289796,'02','Imunidades')]],
+    [/(?:conceito e classificacao dos tributos|tributos conceito especies elementos|introducao ao direito tributario)/,[T(2289794,'00','Conceito e classificação dos tributos')]],
+    [/tributos de competencia da uniao/,[T(2732896,'13','Tributos da União')]],
+    [/tributos de competencia dos estados/,[T(2732897,'14','Tributos dos Estados e DF')]],
+    [/tributos de competencia dos municipios/,[T(2732898,'15','Tributos municipais')]],
+    [/(?:legislacao tributaria 1 7 1 fontes|^legislacao tributaria$)/,[T(2289798,'04','Fontes, vigência e interpretação')]],
+    [/(?:obrigacao tributaria|sujeicao ativa e passiva|domicilio tributario)/,[T(2289799,'05','Obrigação tributária')]],
+    [/responsabilidade tributaria/,[T(2289800,'06','Responsabilidade tributária')]],
+    [/(?:constituicao e lancamento do credito|^credito tributario$)/,[credito]],
+    [/direito tributario 1 13 credito tributario/,[credito,susp,ex,ext]],
+    [/(?:^suspensao da exigibilidade$|suspensao extincao e exclusao suspensao do credito)/,[susp]],
+    [/(?:^exclusao do credito tributario$|suspensao extincao e exclusao exclusao do credito)/,[ex]],
+    [/(?:^extincao do credito tributario$|suspensao extincao e exclusao extincao do credito|pagamento indevido repeticao do indebito e compensacao)/,[ext]],
+    [/garantias e privilegios/,[T(2289805,'11','Garantias e privilégios')]],
+    [/(?:administracao tributaria|sigilo fiscal|^divida ativa$)/,[T(2732895,'12','Fiscalização, dívida ativa e sigilo')]],
+    [/processo administrativo fiscal decreto/,[T(2732903,'20','Processo Administrativo Fiscal')]],
+    [/reparticao das receitas/,[T(2732901,'18','Repartição de receitas')]],
+    [/reforma tributaria ec 132 2023/,[R(3278357,'00','EC 132 — estrutura de IBS e CBS')]],
+    [/reforma tributaria lc 214 2025 introducao/,[R(3278358,'01','Incidência, imunidades e fato gerador')]],
+    [/reforma tributaria lc 214 2025 local da operacao/,[R(3278359,'02','Local, base, alíquotas e sujeição')]],
+    [/reforma tributaria lc 214 2025 extincao/,[R(3278360,'03','Extinção, apuração e não cumulatividade')]],
+    [/reforma tributaria lc 214 2025 operacionalizacao/,[R(3278361,'04','Operacionalização, importação e exportação')]],
+    [/reforma tributaria lc 214 2025 cashback/,[R(3278362,'05','Cashback e cesta básica nacional')]],
+    [/reforma tributaria lc 214 2025 regimes especificos/,[R(3278363,'06','Regimes específicos I'),R(3278364,'07','Regimes específicos II'),R(3278365,'08','Regimes específicos III')]],
+    [/reforma tributaria lc 214 2025 regimes aduaneiros/,[R(3278368,'11','Regimes aduaneiros (parte do tópico)')]],
+    [/reforma tributaria lc 214 2025 administracao/,[R(3278366,'09','Administração do IBS e da CBS')]],
+    [/reforma tributaria lc 214 2025 zona franca/,[R(3278370,'13','Zona Franca e Áreas de Livre Comércio')]],
+    [/reforma tributaria lc 227 2026 comite gestor/,[N('3898929/videos/326956','04','Comitê Gestor do IBS I'),N(3898930,'05','Comitê Gestor do IBS II')]],
+    [/reforma tributaria lc 227 2026 processo administrativo/,[N('3898927/videos/319687','02','Processo Administrativo do IBS I'),N('3898928/videos/319688','03','Processo Administrativo do IBS II')]]
+  ];
+  add('Direito Tributário', tributario);
+  add('Direito Tributário e Previdenciário', tributario.concat([
+    [/^seguridade social$/,[segur,orig]],
+    [/aspectos teoricos e conceituais da seguridade social/,[segur]],
+    [/direito previdenciario 2 2 seguridade social/,[segur,orig]],
+    [/direito previdenciario 2 3 legislacao previdenciaria/,[P(2290004,'08','Legislação previdenciária')]],
+    [/^rgps e segurados$/,[rgps]],
+    [/direito previdenciario 2 5 regime geral de previdencia social/,[rgps,P(2290002,'06','Dependentes'),P(2290003,'07','Manutenção e perda da qualidade de segurado')]],
+    [/financiamento da seguridade social/,[P(2289998,'02','Financiamento da Seguridade I'),P(2289999,'03','Financiamento da Seguridade II'),P(2290000,'04','Salário de contribuição'),P(2290001,'05','Arrecadação e recolhimento')]],
+    [/^salario de contribuicao$/,[P(2290000,'04','Salário de contribuição')]],
+    [/isencoes e parcelamentos de contribuicoes/,[P(2290004,'08','Parcelamentos (parte do tópico)')]],
+    [/ilicito tributario ilicito administrativo tributario infracoes a legislacao/,[P(2290006,'10','Infrações e crimes previdenciários')]]
+  ]));
+  const I0=L(2289862,'00','IPI: princípios'), I1=L(2289863,'01','IPI: contribuintes'), I2=L(2289864,'02','IPI: fato gerador e base'), CBS1=R(3278358,'01','CBS: incidência, imunidades e fato gerador'), CBS2=R(3278359,'02','CBS: local, base, alíquotas e sujeição'), CBS3=R(3278360,'03','CBS: extinção, apuração e não cumulatividade');
+  add('Legislação Tributária', [
+    [/^ipi principios/,[I0]], [/^ipi contribuintes/,[I1]], [/^ipi fato gerador/,[I2]],
+    [/4 imposto sobre produtos industrializados/,[I0,I1,I2]],
+    [/imposto sobre a renda e proventos de qualquer natureza 1 [12] /,[L(2289865,'03','Imposto sobre a Renda: conceitos')]],
+    [/imposto sobre a renda e proventos de qualquer natureza 1 3 /,[L(2289866,'04','IRPF: fato gerador e contribuintes'),L(2289867,'05','IRPF: base e deduções'),L(2289868,'06','IRPF: recolhimento e ajuste anual')]],
+    [/imposto sobre a renda e proventos de qualquer natureza 1 4 /,[L(2289869,'07','IRPJ: contribuintes'),L(2289870,'08','IRPJ: fato gerador e lucro real'),L(2289871,'09','IRPJ: lucro presumido e arbitrado'),L('2289872/videos/182519','10','IRPJ: exterior e preços de transferência')]],
+    [/(?:contribuicao social sobre o lucro liquido|contribuicao de intervencao no dominio economico incidente sobre a comercializacao)/,[L(2289874,'12','CSLL e CIDE')]],
+    [/contribuicao para o pis pasep/,[L(2289875,'13','PIS/Pasep e Cofins')]],
+    [/imposto sobre a propriedade territorial rural/,[L(2289873,'11','ITR')]],
+    [/8 contribuicao social sobre bens e servicos nas operacoes sobre bens e servicos 8 1 /,[R(3278357,'00','CBS: regras constitucionais')]],
+    [/8 contribuicao social sobre bens e servicos nas operacoes sobre bens e servicos 8 [234] /,[CBS1]],
+    [/8 contribuicao social sobre bens e servicos nas operacoes sobre bens e servicos 8 [5678] /,[CBS2]],
+    [/8 contribuicao social sobre bens e servicos nas operacoes sobre bens e servicos 8 (?:9|1[0-6]) /,[CBS3]],
+    [/imposto seletivo/,[R(3278367,'10','Imposto Seletivo')]],
+    [/simples nacional/,[simples]]
+  ]);
+  const re1=D(2289813,'04','Trânsito, admissão temporária e drawback'), re2=D('2289814/videos/157789','05','Entreposto e Recof'), imp=D(2289810,'01','Imposto de Importação'), exp=D(2289811,'02','Imposto de Exportação'), des=D(2289812,'03','Despacho aduaneiro'), normas=D(2289815,'08','Normas especiais, extravio e avaria');
+  add('Legislação Aduaneira', [
+    [/jurisdicao aduaneira/,[D('2289809/videos/278093','00','Jurisdição e alfandegamento')]],
+    [/(?:^controle aduaneiro$|controle aduaneiro de mercadorias 3 1 )/,[des]],
+    [/controle aduaneiro de mercadorias 3 2 /,[normas]],
+    [/(?:^regimes aduaneiros especiais$|4 1 regimes aduaneiros especiais)/,[re1,re2]],
+    [/^tributacao sobre o comercio exterior$/,[imp,exp]],
+    [/4 2 regimes aduaneiros aplicados em areas especiais/,[R(3278370,'13','Zona Franca de Manaus e Áreas de Livre Comércio (parte do tópico)')]],
+    [/5 1 imposto de importacao/,[imp]],
+    [/5 2 imposto de exportacao/,[exp]],
+    [/5 5 extravio e acrescimo/,[normas]],
+    [/infracoes e penalidades aduaneiras/,[D('2289816/videos/168714','06','Infrações e penalidades')]],
+    [/7 1 processo de determinacao e exigencia/,[D('2289817/videos/168715','07','Exigência de crédito aduaneiro')]]
+  ]);
+}
+add('Legislação Aduaneira', [
+  [/^2 controle aduaneiro de veiculos(?: |$)/, [['244716','2289809/videos/278093','00','Controle aduaneiro de veículos']]]
+]);
+
+addOfficial("Português", [
+  [/^1 compreensao e interpretacao de textos de generos variados$/, [["244709", "2289681", "14", "Tipos, gêneros e construção do texto"]]],
+  [/^2 tipos ou modos de organizacao textual$/, [["244709", "2289681", "14", "Tipos, gêneros e construção do texto"]]],
+  [/^2 1 narracao$/, [["244709", "2289681", "14", "Tipos, gêneros e construção do texto"]]],
+  [/^2 2 descricao$/, [["244709", "2289681", "14", "Tipos, gêneros e construção do texto"]]],
+  [/^2 3 argumentacao$/, [["244709", "2289681", "14", "Tipos, gêneros e construção do texto"]]],
+  [/^3 organizacao e estruturacao do texto$/, [["244709", "2289680", "12", "Coesão textual"]]],
+  [/^3 1 coerencia e coesao textual$/, [["244709", "2289680", "12", "Coesão textual"]]],
+  [/^3 1 1 referenciacao substituicao e repeticao$/, [["244709", "2289680", "12", "Coesão textual"]]],
+  [/^3 1 2 emprego de conectores e relacoes de sentido por eles estabelecidas$/, [["244709", "2289680", "12", "Coesão textual"], ["244709", "2289669", "02", "Preposição e conjunção"]]],
+  [/^3 1 3 encadeamento e progressao das ideias no texto$/, [["244709", "2289680", "12", "Coesão textual"]]],
+  [/^4 semantica$/, [["244709", "2289683", "13", "Semântica e reescrita"]]],
+  [/^4 1 significado e emprego de palavras e expressoes no contexto$/, [["244709", "2289683", "13", "Semântica e reescrita"]]],
+  [/^4 2 sinonimia antonimia e polissemia$/, [["244709", "2289683", "13", "Semântica e reescrita"]]],
+  [/^4 3 sentido literal e figurado$/, [["244709", "2289683", "13", "Semântica e reescrita"]]],
+  [/^5 morfologia$/, [["244709", "2289668", "01", "Classes de palavras"], ["244709", "2289669", "02", "Preposição e conjunção"], ["244709", "2289670", "03", "Pronomes e colocação pronominal"], ["244709", "2289674", "06", "Formação de palavras"], ["244709", "2289671", "04", "Tempos e modos verbais"]]],
+  [/^5 1 reconhecimento emprego e sentido das classes de palavras$/, [["244709", "2289668", "01", "Classes de palavras"], ["244709", "2289669", "02", "Preposição e conjunção"], ["244709", "2289670", "03", "Pronomes e colocação pronominal"], ["244709", "2289671", "04", "Tempos e modos verbais"]]],
+  [/^5 2 processos de formacao e flexao de palavras$/, [["244709", "2289674", "06", "Formação de palavras"]]],
+  [/^5 3 emprego de tempos e modos verbais$/, [["244709", "2289671", "04", "Tempos e modos verbais"]]],
+  [/^6 sintaxe$/, [["244709", "2289675", "07", "Frase, oração, período e termos da oração"], ["244709", "2289676", "08", "Coordenação, subordinação e paralelismo"], ["244709", "2289678", "10", "Concordância nominal e verbal"], ["244709", "2289679", "11", "Transitividade, regência e crase"], ["244709", "2289670", "03", "Pronomes e colocação pronominal"]]],
+  [/^6 1 frase oracao e periodo$/, [["244709", "2289675", "07", "Frase, oração, período e termos da oração"]]],
+  [/^6 2 termos da oracao$/, [["244709", "2289675", "07", "Frase, oração, período e termos da oração"]]],
+  [/^6 3 relacoes de coordenacao e subordinacao$/, [["244709", "2289676", "08", "Coordenação, subordinação e paralelismo"]]],
+  [/^6 4 concordancia nominal e verbal$/, [["244709", "2289678", "10", "Concordância nominal e verbal"]]],
+  [/^6 5 transitividade verbal e regencia nominal e verbal$/, [["244709", "2289679", "11", "Transitividade, regência e crase"]]],
+  [/^6 6 colocacao dos pronomes atonos$/, [["244709", "2289670", "03", "Pronomes e colocação pronominal"]]],
+  [/^7 ortografia e acentuacao grafica$/, [["244709", "2289667", "00", "Ortografia e acentuação"]]],
+  [/^7 1 ortografia$/, [["244709", "2289667", "00", "Ortografia e acentuação"]]],
+  [/^7 2 acentuacao grafica$/, [["244709", "2289667", "00", "Ortografia e acentuação"]]],
+  [/^8 emprego do sinal indicativo de crase$/, [["244709", "2289679", "11", "Transitividade, regência e crase"]]],
+  [/^9 pontuacao$/, [["244709", "2289677", "09", "Pontuação"]]],
+  [/^9 1 emprego dos sinais de pontuacao$/, [["244709", "2289677", "09", "Pontuação"]]],
+  [/^9 2 efeitos de sentido decorrentes da pontuacao$/, [["244709", "2289677", "09", "Pontuação"]]],
+  [/^10 reescrita de frases periodos e paragrafos$/, [["244709", "2289683", "13", "Semântica e reescrita"], ["244709", "2289676", "08", "Coordenação, subordinação e paralelismo"]]],
+  [/^10 1 substituicao de palavras e trechos$/, [["244709", "2289683", "13", "Semântica e reescrita"]]],
+  [/^10 2 deslocamento e reorganizacao de estruturas$/, [["244709", "2289683", "13", "Semântica e reescrita"]]],
+  [/^10 3 paralelismo$/, [["244709", "2289676", "08", "Coordenação, subordinação e paralelismo"]]],
+  [/^10 4 preservacao e alteracao de sentidos$/, [["244709", "2289683", "13", "Semântica e reescrita"]]],
+  [/^11 variacao linguistica$/, [["244709", "2289684", "15", "Variação linguística e norma-padrão"]]],
+  [/^11 1 niveis de formalidade$/, [["244709", "2289684", "15", "Variação linguística e norma-padrão"]]],
+  [/^11 2 adequacao a norma padrao(?: |$)/, [["244709", "2289684", "15", "Variação linguística e norma-padrão"]]],
+]);
+addOfficial("Inglês", [
+  [/^1 compreensao e interpretacao de textos em lingua inglesa$/, [["244710", "2289686/videos/323145", "00", "Interpretação de textos e cognatos"]]],
+  [/^1 1 vocabulario e estruturas gramaticais relevantes a construcao dos sentidos do texto$/, [["244710", "2289686/videos/323145", "00", "Interpretação de textos e cognatos"], ["244710", "2289687/videos/203568", "01", "Substantivos, artigos, pronomes e preposições"], ["244710", "2289688/videos/210403", "02", "Adjetivos, advérbios e afixos"], ["244710", "2289689/videos/226046", "03", "Verbos frasais"], ["244710", "2289690/videos/218285", "04", "Tempos verbais I"], ["244710", "2289691/videos/217843", "05", "Tempos verbais II"], ["244710", "2289692/videos/217089", "06", "Expressões idiomáticas"]]],
+  [/^1 2 identificacao de ideias principais e secundarias$/, [["244710", "2289686/videos/323145", "00", "Interpretação de textos e cognatos"]]],
+  [/^1 3 identificacao de informacoes explicitas e implicitas e realizacao de inferencias$/, [["244710", "2289686/videos/323145", "00", "Interpretação de textos e cognatos"]]],
+  [/^1 4 relacoes entre informacoes e ideias apresentadas em um mesmo texto ou em textos distintos(?: |$)/, [["244710", "2289686/videos/323145", "00", "Interpretação de textos e cognatos"]]],
+]);
+addOfficial("Raciocínio Lógico-Matemático e Estatística", [
+  [/^1 1 logica$/, [["244711", "2289696", "00", "Estruturas lógicas"], ["244711", "2289697", "01", "Equivalências lógicas"], ["244711", "2289699", "03", "Lógica de primeira ordem"]]],
+  [/^1 1 1 proposicoes$/, [["244711", "2289696", "00", "Estruturas lógicas"]]],
+  [/^1 1 2 conectivos$/, [["244711", "2289696", "00", "Estruturas lógicas"]]],
+  [/^1 1 3 equivalencias logicas$/, [["244711", "2289697", "01", "Equivalências lógicas"]]],
+  [/^1 1 4 quantificadores$/, [["244711", "2289699", "03", "Lógica de primeira ordem"]]],
+  [/^1 1 5 predicados$/, [["244711", "2289699", "03", "Lógica de primeira ordem"]]],
+  [/^1 2 conjuntos e suas operacoes$/, [["244711", "2289707", "11", "Teoria dos conjuntos"]]],
+  [/^1 2 1 diagramas$/, [["244711", "2289707", "11", "Teoria dos conjuntos"], ["244711", "2289698", "02", "Diagramas lógicos"]]],
+  [/^1 3 numeros inteiros racionais e reais suas operacoes porcentagem e juros$/, [["244711", "2289708", "12", "Conjuntos numéricos"], ["244711", "2289709", "13", "Operações básicas"], ["244711", "2289715", "19", "Porcentagem"], ["244711", "2289716", "20", "Juros simples"], ["244711", "2289717", "21", "Juros compostos"]]],
+  [/^1 4 proporcionalidade direta e inversa$/, [["244711", "2289712", "16", "Razão e proporção"], ["244711", "2289713", "17", "Regra de três"]]],
+  [/^1 5 medidas$/, [["244711", "2289710", "14", "Unidades de medida"]]],
+  [/^1 5 1 comprimento$/, [["244711", "2289710", "14", "Unidades de medida"]]],
+  [/^1 5 2 area$/, [["244711", "2289710", "14", "Unidades de medida"], ["244711", "2289718", "22", "Geometria plana"]]],
+  [/^1 5 3 volume$/, [["244711", "2289710", "14", "Unidades de medida"]]],
+  [/^1 5 4 massa$/, [["244711", "2289710", "14", "Unidades de medida"]]],
+  [/^1 5 5 tempo$/, [["244711", "2289710", "14", "Unidades de medida"]]],
+  [/^1 6 estrutura logica de relacoes arbitrarias entre pessoas lugares objetos ou eventos ficticios$/, [["244711", "2289705", "09", "Associações lógicas"]]],
+  [/^1 6 1 deducao de novas informacoes das relacoes fornecidas$/, [["244711", "2289705", "09", "Associações lógicas"]]],
+  [/^1 6 2 avaliacao das condicoes usadas para estabelecer a estrutura das relacoes fornecidas$/, [["244711", "2289705", "09", "Associações lógicas"]]],
+  [/^1 7 compreensao e analise da logica de uma situacao utilizando as funcoes intelectuais$/, [["244711", "2289702/videos/121190", "06", "Raciocínio sequencial"], ["244711", "2289704", "08", "Orientação espacial"], ["244711", "2289703", "07", "Orientação temporal"], ["244711", "2289701", "05", "Formação de conceitos e discriminação de elementos"]]],
+  [/^1 7 3 raciocinio sequencial$/, [["244711", "2289702/videos/121190", "06", "Raciocínio sequencial"]]],
+  [/^1 7 4 orientacao espacial$/, [["244711", "2289704", "08", "Orientação espacial"]]],
+  [/^1 7 5 orientacao temporal$/, [["244711", "2289703", "07", "Orientação temporal"]]],
+  [/^1 7 6 formacao de conceitos$/, [["244711", "2289701", "05", "Formação de conceitos e discriminação de elementos"]]],
+  [/^1 7 7 discriminacao de elementos$/, [["244711", "2289701", "05", "Formação de conceitos e discriminação de elementos"]]],
+  [/^1 8 compreensao de dados apresentados em graficos e tabelas$/, [["244712", "2289723", "00", "Apresentação de dados: tabelas e gráficos"]]],
+  [/^1 9 raciocinio logico envolvendo problemas aritmeticos geometricos e matriciais$/, [["244711", "2289709", "13", "Operações básicas"], ["244711", "2289718", "22", "Geometria plana"], ["244711", "2289719", "23", "Matrizes e determinantes"]]],
+  [/^1 10 problemas de contagem e nocoes de probabilidade$/, [["244712", "2289728", "05", "Análise combinatória"], ["244712", "2289729", "06", "Probabilidade"]]],
+  [/^1 11 geometria basica$/, [["244711", "2289718", "22", "Geometria plana"]]],
+  [/^1 11 1 angulos$/, [["244711", "2289718", "22", "Geometria plana"]]],
+  [/^1 11 2 triangulos$/, [["244711", "2289718", "22", "Geometria plana"]]],
+  [/^1 11 3 poligonos$/, [["244711", "2289718", "22", "Geometria plana"]]],
+  [/^1 11 5 proporcionalidade$/, [["244711", "2289718", "22", "Geometria plana"], ["244711", "2289712", "16", "Razão e proporção"]]],
+  [/^1 11 6 perimetro$/, [["244711", "2289718", "22", "Geometria plana"]]],
+  [/^1 11 7 area$/, [["244711", "2289718", "22", "Geometria plana"]]],
+  [/^1 12 plano cartesiano$/, [["244711", "2289721/videos/46845", "25", "Plano cartesiano e distâncias"]]],
+  [/^1 12 1 sistema de coordenadas$/, [["244711", "2289721/videos/46845", "25", "Plano cartesiano e distâncias"]]],
+  [/^1 12 2 distancia$/, [["244711", "2289721/videos/46845", "25", "Plano cartesiano e distâncias"]]],
+  [/^2 1 estatistica descritiva$/, [["244712", "2289723", "00", "Apresentação de dados: tabelas e gráficos"], ["244712", "2289724", "01", "Médias"], ["244712", "2289725", "02", "Mediana e demais quantis"], ["244712", "2289726", "03", "Moda"], ["244712", "2289727", "04", "Variabilidade e dispersão"]]],
+  [/^2 1 1 tabelas$/, [["244712", "2289723", "00", "Apresentação de dados: tabelas e gráficos"]]],
+  [/^2 1 2 graficos$/, [["244712", "2289723", "00", "Apresentação de dados: tabelas e gráficos"]]],
+  [/^2 1 3 medidas de tendencia central$/, [["244712", "2289724", "01", "Médias"], ["244712", "2289725", "02", "Mediana e demais quantis"], ["244712", "2289726", "03", "Moda"]]],
+  [/^2 1 4 dispersao$/, [["244712", "2289727", "04", "Variabilidade e dispersão"]]],
+  [/^2 1 5 posicao$/, [["244712", "2289725", "02", "Mediana e demais quantis"]]],
+  [/^2 2 probabilidade$/, [["244712", "2289729", "06", "Probabilidade"], ["244712", "2289731", "08", "Distribuições discretas"], ["244712", "2289738/videos/163335", "10", "Distribuições contínuas"]]],
+  [/^2 2 1 probabilidade condicional$/, [["244712", "2289729", "06", "Probabilidade"]]],
+  [/^2 2 2 independencia$/, [["244712", "2289729", "06", "Probabilidade"]]],
+  [/^2 2 3 teorema de bayes$/, [["244712", "2289729", "06", "Probabilidade"]]],
+  [/^2 2 4 distribuicoes de probabilidade$/, [["244712", "2289731", "08", "Distribuições discretas"], ["244712", "2289738/videos/163335", "10", "Distribuições contínuas"]]],
+  [/^2 2 4 1 binomial$/, [["244712", "2289731", "08", "Distribuições discretas"]]],
+  [/^2 2 4 2 poisson$/, [["244712", "2289731", "08", "Distribuições discretas"]]],
+  [/^2 2 4 3 normal$/, [["244712", "2289738/videos/163335", "10", "Distribuições contínuas"]]],
+  [/^2 2 4 4 exponencial$/, [["244712", "2289738/videos/163335", "10", "Distribuições contínuas"]]],
+  [/^2 3 inferencia estatistica$/, [["244712", "2289733", "11", "Estimação pontual e intervalar"], ["244712", "2289734", "12", "Testes de hipóteses"]]],
+  [/^2 3 2 estimacao pontual$/, [["244712", "2289733", "11", "Estimação pontual e intervalar"]]],
+  [/^2 3 3 estimacao intervalar$/, [["244712", "2289733", "11", "Estimação pontual e intervalar"]]],
+  [/^2 3 4 testes de hipoteses$/, [["244712", "2289734", "12", "Testes de hipóteses"]]],
+  [/^2 3 5 valor p$/, [["244712", "2289734", "12", "Testes de hipóteses"]]],
+  [/^2 4 correlacao e regressao$/, [["244712", "2289736", "14", "Regressão linear simples"], ["244712", "2289737", "15", "Regressão linear múltipla"], ["244712", "2289740", "16", "Regressão logística (PDF)"]]],
+  [/^2 4 2 regressao linear simples$/, [["244712", "2289736", "14", "Regressão linear simples"]]],
+  [/^2 4 3 regressao linear multipla$/, [["244712", "2289737", "15", "Regressão linear múltipla"]]],
+  [/^2 4 4 regressao logistica$/, [["244712", "2289740", "16", "Regressão logística (PDF)"]]],
+]);
+
+addOfficial('Administração Geral e Pública e Finanças Públicas', [
+  [/^1 1(?: fundamentos da administracao| [1-5] abordagem )/, [['244717','2289819','01','Teorias da administração e das organizações']]],
+  [/^1 2(?: funcoes da administracao| [1-4] (?:planejamento|organizacao|direcao|controle)\b)/, [['244717','2289818','00','Funções da administração']]],
+  [/^1 3(?: niveis de planejamento| [1-3] planejamento )/, [['244717','2289820','02','Níveis e métodos de planejamento · I'],['244717','2289821','03','Níveis e métodos de planejamento · II']]],
+  [/^1 4 1 1 cultura organizacional$/, [['244717','2289827','09','Cultura organizacional']]],
+  [/^1 4 1 2 motivacao$/, [['244717','2289824','06','Motivação']]],
+  [/^1 4 1 3 lideranca$/, [['244717','2289823','05','Direção e liderança']]],
+  [/^1 4 1 4 comunicacao organizacional$/, [['244717','2289825','07','Comunicação']]],
+  [/^1 4 1 5 trabalho em equipe$/, [['244717','2289832','14','Equipes de trabalho']]],
+  [/^1 4 2 gestao de pessoas$/, [['244717','2289833','15','Gestão de pessoas']]],
+  [/^1 4 2 2 gestao por competencias$/, [['244717','2289835','17','Gestão por competências']]],
+  [/^1 4 2 3 gestao do desempenho$/, [['244717','2289834','16','Gestão do desempenho']]],
+  [/^1 5 1 2 indicadores de desempenho$/, [['244717','2289826','08','Controle e indicadores de desempenho']]],
+  [/^1 5 2(?: gestao de processos| [1-3] (?:abordagem por processos|mapeamento e analise de processos|racionalizacao e melhoria de processos))$/, [['244717','2289829','11','Mapeamento, análise e melhoria de processos']]],
+  [/^1 5 3(?: gestao de projetos| 1 ciclo de vida de projetos| 2 planejamento execucao monitoramento e encerramento de projetos)$/, [['244717','2289830','12','Etapas da gestão de projetos']]],
+  [/^2 1 1(?: evolucao da administracao publica| [1-3] modelo )/, [['244719','2289844','00','Reformas e modelos de administração pública · I'],['244719','2289845','01','Reformas e modelos de administração pública · II']]],
+  [/^2 1 3(?: governanca e gestao publicas| 1 conceitos distincoes e relacoes)$/, [['244719','2289846','02','Governança pública e accountability']]],
+  [/^2 1 4 transparencia accountability participacao e controle social$/, [['244719','2289846','02','Governança pública e accountability'],['244719','2289847','03','Transparência, controle social e cidadania']]],
+  [/^2 2 governo digital servicos publicos e inovacao$/, [['244719','2289848','04','Governo eletrônico']]],
+  [/^2 3 ciclo de politicas publicas$/, [['244719','2289854','10','Agenda, formulação e implementação'],['244719','2289859','15','Avaliação e controle']]],
+  [/^2 3 (?:1 formacao da agenda|2 formulacao|3 implementacao)$/, [['244719','2289854','10','Agenda, formulação e implementação']]],
+  [/^2 3 5 avaliacao$/, [['244719','2289859','15','Avaliação e controle']]]
+]);
+
+addOfficial('Fluência em Dados', [
+  [/^1(?: conceitos| [1-3] (?:atributos|metricas|transformacao de dados))$/, [['244722','2289882','03','Atributos, métricas e transformação de dados']]],
+  [/^2(?: analise de dados| [1-4] (?:conceitos de analytics|agrupamentos|tendencias|projecoes))$/, [['244722','2289886','07','Analytics, agrupamentos, tendências e projeções']]],
+  [/^4(?: governanca de dados| 1 conceitos| 3 tipos centralizada compartilhada e federada)$/, [['244722','2289882','03','Governança de dados: conceitos e modelos']]],
+  [/^7 2 python$/, [['244722','2289880','01','Python']]],
+  [/^7 3 r$/, [['244722','2289881','02','Linguagem R']]],
+  [/^8 1 bancos de dados relacionais$/, [['244722','2289884','05','Modelagem de dados relacionais'],['244722','2289892','12','Principais SGBDs relacionais']]],
+  [/^8 3 modelagem de dados$/, [['244722','2289884','05','Modelagem de dados relacionais']]],
+  [/^8 4 principais sgbds relacionais$/, [['244722','2289892','12','Principais SGBDs relacionais']]],
+  [/^9 big data$|^11(?: ciencia de dados| 2 ciclo de vida do processo de ciencia de dados| 3 papeis dos envolvidos em projetos de ciencia de dados)$/, [['244722','2289889','10','Big Data e Ciência de Dados · I'],['244722','2289890','11','Big Data e Ciência de Dados · II']]],
+  [/^10 computacao em nuvens$/, [['244722','2289879','00','Computação em nuvens']]],
+  [/^12(?: inteligencia artificial| 1 conceitos e aplicacoes de inteligencia artificial e de aprendizado de maquina)$/, [['244722','2289887','08','Inteligência artificial e aprendizado de máquina']]]
+]);
+
+addOfficial('Contabilidade Geral', [
+  [/^1 estrutura conceitual para elaboracao e divulgacao de relatorio contabil financeiro|^1 [123] (?:patrimonio componentes|caracteristicas fundamentais|entidade que reporta)/, [['244724','2289924','17','CPC 00: Estrutura Conceitual']]],
+  [/^1 4 ativos conceitos/, [['244724','2289911/videos/174933','04','Estrutura, classificação e avaliação do ativo']]],
+  [/^1 5 passivos conceitos/, [['244724','2289915/videos/182720','08','Passivo']]],
+  [/^1 6 patrimonio liquido/, [['244724','2289917/videos/185298','10','Patrimônio Líquido · I'],['244724','2289918/videos/184454','11','Patrimônio Líquido · II']]],
+  [/^4 1 livros contabeis obrigatorios sped contabil$/, [['244724','2289908/videos/174549','02','Escrituração e livros contábeis'],['244724','2289909','02','Escrituração e livros contábeis · II (PDF)']]],
+  [/^14 demonstracoes contabeis obrigatoriedade/, [['244724','2289928/videos/191849','21','CPC 26: apresentação das demonstrações']]],
+  [/^14 1 balanco patrimonial/, [['244724','2289911/videos/174933','04','Estrutura do balanço: ativo e passivo'],['244724','2289928/videos/191849','21','CPC 26: apresentação das demonstrações']]],
+  [/^14 2 demonstracao do resultado do exercicio/, [['244724','2289919/videos/185424','12','Demonstração do Resultado do Exercício']]],
+  [/^14 4 demonstracao de mutacoes/, [['244724','2289920/videos/193707','13','DLPA e Mutações do Patrimônio Líquido']]],
+  [/^14 5 demonstracao do fluxo de caixa/, [['244724','2289921','14','Demonstração dos Fluxos de Caixa']]],
+  [/^14 6 demonstracao do valor adicionado/, [['244724','2289922/videos/193711','15','Demonstração do Valor Adicionado']]]
+]);
+
+{
+  const aula=(course,part,number,label)=>[String(course),String(part),number,label];
+  const C=(...x)=>aula(244713,...x), A=(...x)=>aula(244714,...x), T=(...x)=>aula(244715,...x), P=(...x)=>aula(244727,...x), L=(...x)=>aula(244720,...x), D=(...x)=>aula(244716,...x), R=(...x)=>aula(336337,...x);
+  // "3.1" matches only that official item. "3.1+" also matches numbered descendants.
+  const k=(numbers,...links)=>[new RegExp('^(?:'+numbers.split(',').map(n=>n.replace(/\./g,' ').replace(/\+$/,'(?: [0-9]+)*')).join('|')+') [a-z]'),links];
+  const estado=C(2289750,'08','Organização do Estado'), constitui=C(2289742,'00','Teoria geral da Constituição'), principios=C('2289743/videos/208646','01','Princípios e interpretação constitucional'), direitos1=C('2289744/videos/209055','02','Direitos individuais e coletivos I (relacionada)'), direitos2=C('2289745/videos/210780','03','Direitos individuais e coletivos II (relacionada)');
+  const legis=C(2289752,'10','Legislativo e fiscalização'), proc=C(2289753,'11','Processo legislativo'), executivo=C(2289754,'12','Poder Executivo'), jud=C(2289755,'13','Poder Judiciário'), sist=C(2289758,'16','Sistema Tributário Nacional'), fin=C(2289759,'17','Finanças públicas');
+  addOfficial('Direito Constitucional',[
+    k('1,2,13,13.1',estado),k('3,3.1,3.2,3.3,3.4,3.5,4,5+,6,10',constitui),k('3.6,7,11',principios),
+    k('8+',C(2289763,'21','Controle de constitucionalidade')),k('9,14.1.4',proc),k('12',direitos1,direitos2),
+    k('13.2,13.3',C(2289751,'09','Administração Pública e servidores')),k('14',legis,executivo,jud),
+    k('14.1',legis,proc),k('14.1.1,14.1.2,14.1.3',legis),k('14.2+',executivo),k('14.3+',jud),
+    k('15',C('2289756/videos/262479','14','Ministério Público (parte do tópico)')),
+    k('16',C(2289757,'15','Defesa do Estado')),k('17',sist,fin),k('17.1+',sist),k('17.2+',fin),
+    k('18',C('2289760/videos/301514','18','Ordem econômica e financeira')),k('19',C(2289761,'19','Ordem social')),k('20',C(2289762,'20','Disposições constitucionais gerais e transitórias'))
+  ]);
+  const atos1=A('2289767/videos/169463','02','Atos administrativos: conceito, atributos e requisitos'), atos2=A('2289768/videos/169464','03','Atos administrativos: anulação, revogação e convalidação'), organiz=A('2289769/videos/157202','04','Organização administrativa (relacionada)'), servicos=A('2289777/videos/158285','12','Serviços públicos (relacionada)');
+  addOfficial('Direito Administrativo',[
+    k('1',A('2289765/videos/157200','00','Princípios da Administração')),
+    k('2+',A('2289766/videos/158283','01','Poderes e abuso do poder')),
+    k('3',atos1,atos2),k('3.1,3.3',atos1),k('3.2',atos2),k('4+,6+',organiz),
+    k('5',A(2289770,'05','Consórcios públicos')),k('7+',A('2289772/videos/185627','07','Servidores: cargo, emprego e função')),
+    k('8+',A('2289773/videos/158282','08','Lei 8.112: Regime Jurídico (relacionada)')),
+    k('9',A(2289778,'13','Lei 9.784: Processo administrativo')),k('10+',A('2289780/videos/158284','15','Controle da Administração')),
+    k('11',A('2289779/videos/158286','14','Responsabilidade do Estado')),k('12',A(2289781,'16','Lei de Improbidade')),
+    k('13',A('2289774/videos/186439','09','Licitações I'),A('2289775/videos/186440','10','Licitações II'),A(2289776,'11','Contratos administrativos')),
+    k('14+',servicos),k('15+',A(2289782,'17','Bens públicos (relacionada)')),k('16+',A(2289783,'18','Intervenção na propriedade (relacionada)')),
+    k('17+',A(2289771,'06','Terceiro setor e entes paraestatais')),k('18',A(2289787,'20','LGPD')),k('19',A(2289784,'19','Lei de Acesso à Informação'))
+  ]);
+  const limites=T(2289795,'01','Limitações e princípios'), imunes=T(2289796,'02','Imunidades tributárias'), lanc=T(2289801,'07','Constituição e lançamento'), susp=T(2289802,'08','Suspensão da exigibilidade'), excl=T(2732894,'09','Exclusão do crédito'), ext=T(2289804,'10','Extinção do crédito'), adm=T(2732895,'12','Administração tributária, fiscalização e sigilo');
+  const segur=P(2289996,'00','Seguridade Social: conceito, organização e princípios'), origem=P(2290005,'09','Seguridade Social: origem e evolução legislativa'), rg=P(2289997,'01','RGPS: princípios, segurados e inscrição'), p2=P(2289998,'02','Financiamento da seguridade I'), p3=P(2289999,'03','Financiamento da seguridade II'), salario=P(2290000,'04','Salário de contribuição'), arrec=P(2290001,'05','Arrecadação e recolhimento (relacionada)'), qual=P(2290003,'07','Manutenção e perda da qualidade de segurado');
+  addOfficial('Direito Tributário e Previdenciário',[
+    k('1.1',T(2289797,'03','Competência tributária')),k('1.2',limites,imunes),k('1.2.1',imunes),k('1.2.2',limites),
+    k('1.3',T(2289794,'00','Conceito, espécies e classificação de tributos')),k('1.4',T(2732896,'13','Tributos da União')),
+    k('1.5',T(2732897,'14','Tributos dos Estados e DF')),k('1.6',T(2732898,'15','Tributos municipais')),
+    k('1.7+',T(2289798,'04','Legislação tributária: fontes, vigência e interpretação')),
+    k('1.8,1.9,1.10+,1.11',T(2289799,'05','Obrigação tributária (relacionada)')),k('1.12+',T(2289800,'06','Responsabilidade tributária')),
+    k('1.13',lanc,susp,ext,excl),k('1.13.1,1.13.2,1.13.3+',lanc),k('1.13.4+',susp),k('1.13.5+,1.14',ext),k('1.13.6+',excl),
+    k('1.15',T(2289805,'11','Garantias e privilégios')),k('1.16+,1.17',adm),k('1.19',T(2732903,'20','Processo Administrativo Fiscal (Decreto 70.235)')),
+    k('2.1,2.2.2,2.2.3',segur),k('2.2',segur,origem),k('2.2.1',origem),
+    k('2.3,2.3.1,2.3.2,2.3.2.1',P(2290004,'08','Legislação previdenciária (relacionada)')),
+    k('2.5',rg,qual,P(2290002,'06','Dependentes')),k('2.5.1,2.5.2,2.5.4,2.5.4.1,2.5.5,2.5.6',rg),k('2.5.3',segur,p2),k('2.5.7+',qual),k('2.5.8',P(2290002,'06','Dependentes')),
+    k('2.8',p2,p3,salario,arrec),k('2.8.1+,2.8.2',p2),k('2.8.3',p2,p3),k('2.8.5,2.8.5.1,2.8.5.2,2.8.5.3',salario),k('2.8.6+',arrec),
+    k('2.10',P(2290004,'08','Parcelamentos (parte do tópico)')),k('2.11',P(2290006,'10','Infrações e crimes previdenciários'))
+  ]);
+  const ir=L(2289865,'03','IR: noções e critérios'), pf1=L(2289866,'04','IRPF: fato gerador e contribuintes'), pf2=L(2289867,'05','IRPF: base e deduções'), pf3=L(2289868,'06','IRPF: regimes, recolhimento e ajuste anual (relacionada)'), pj1=L(2289869,'07','IRPJ: contribuintes'), pj2=L(2289870,'08','IRPJ: fato gerador, lucro real e deduções'), pj3=L(2289871,'09','IRPJ: lucro presumido, arbitrado e fonte'), pj4=L('2289872/videos/182519','10','IRPJ: exterior e preços de transferência'), cide=L(2289874,'12','CSLL e CIDE (relacionada)');
+  const I0=L(2289862,'00','IPI: princípios'), I1=L(2289863,'01','IPI: contribuintes'), I2=L(2289864,'02','IPI: fato gerador e base de cálculo'), CBS0=R(3278357,'00','CBS: regras constitucionais'), CBS1=R(3278358,'01','CBS: incidência, imunidades e fato gerador'), CBS2=R(3278359,'02','CBS: local, base, alíquotas e sujeição'), CBS3=R(3278360,'03','CBS: extinção, apuração e não cumulatividade (relacionada)'), is=R(3278367,'10','Imposto Seletivo (relacionada)');
+  addOfficial('Legislação Tributária',[
+    k('1,1.1,1.2+',ir),k('1.3',pf1,pf2,pf3),k('1.3.1,1.3.2',pf1),k('1.3.3,1.3.4',pf2),k('1.3.5,1.3.6,1.3.7,1.3.8,1.3.9',pf3),
+    k('1.4',pj1,pj2,pj3,pj4),k('1.4.2',pj1),k('1.4.1,1.4.3,1.4.4,1.4.5',pj2),k('1.4.6,1.4.7,1.4.12',pj3),k('1.4.8,1.4.9',pj4),
+    k('2+,7+',cide),k('3.2+',L(2289875,'13','PIS/Pasep e Cofins (relacionada)')),
+    k('4',I0,I1,I2),k('4.1',I0),k('4.3',I1),k('4.2,4.4',I2),
+    k('6+',L(2289873,'11','Imposto Territorial Rural (relacionada)')),
+    k('8',CBS0,CBS1,CBS2,CBS3),k('8.1',CBS0),k('8.2,8.3,8.4',CBS1),k('8.5,8.6,8.7,8.8',CBS2),k('8.9,8.10,8.11,8.12,8.13,8.14,8.15,8.16',CBS3),
+    k('9+',is),k('10,10.1,10.2,10.3,10.3.1,10.3.2,10.3.3,10.3.4,10.3.6,10.3.8',T(2732902,'19','Simples Nacional (relacionada)'))
+  ]);
+  const jur=D('2289809/videos/278093','00','Jurisdição e alfandegamento'), des=D(2289812,'03','Despacho de importação e exportação'), normas=D(2289815,'08','Abandono, extravio e mercadorias idênticas'), rt=D(2289813,'04','Trânsito, admissão temporária e drawback'), rec=D('2289814/videos/157789','05','Entreposto e Recof'), areas=R(3278370,'13','Zona Franca e Áreas de Livre Comércio (LC 214)'), imp=D(2289810,'01','Imposto de Importação (relacionada)'), expt=D(2289811,'02','Imposto de Exportação (relacionada)'), cbsim=R(3278361,'04','CBS/IBS: importações e exportações (relacionada)'), penal=D('2289816/videos/168714','06','Infrações, penalidades e perdimento (relacionada)');
+  addOfficial('Legislação Aduaneira',[
+    k('1,1.1,1.2',jur), k('3,3.1,3.1.1,3.1.2',des),k('3.2,3.2.1,3.2.2,5.5',normas),
+    k('4,4.1',rt,rec,areas),k('4.1.1,4.1.2,4.1.2.1,4.1.4.1,4.1.4.3',rt),k('4.1.3,4.1.3.1,4.1.4.2',rec),k('4.1.4',rt,rec),
+    k('4.2,4.2.1,4.2.2',areas),k('5',imp,expt),k('5.1+',imp),k('5.2+',expt),
+    k('5.3.2+',R(3278367,'10','Imposto Seletivo (relacionada)')),k('5.3.3,5.3.3.1,5.3.3.1.1,5.3.3.1.2,5.3.3.1.3,5.3.3.1.4,5.3.3.2',cbsim),
+    k('6,6.1,6.3',penal)
+  ]);
+}
+
+const legacyBase='https://www.estrategiaconcursos.com.br/app/dashboard/cursos/';
+function legacyLessonRows(t,p){
+ if(!(isProvisionalRfb26(p)||isRfb26(p))||!p.ids?.includes(t.id)||p.practiceOnly?.includes(t.id))return [];
+ const group=legacyGroup(t.group), title=normal(t.name), rows=new Map();
+ const official=isRfb26(p);
+ for(const [pattern,lessons] of legacyMap(official).get(group)||[]){
+  if(!pattern.test(title))continue;
+  for(const [course,route,number,description] of lessons){
+   if(!Object.hasOwn(legacyRfbCourses,course)||!/^\d+(?:\/videos\/\d+)?$/.test(route))continue;
+   rows.set(course+'/'+route,{url:legacyBase+course+'/aulas/'+route,label:'Aula '+number+' · '+description,course});
+  }
  }
- if(group===5){
-  if(/financas publicas/.test(normal(t.subject))||/^3 financas publicas\b/.test(title))return 1;
-  if(/^1 administracao geral\b/.test(title))return 17;
-  if(/^2 administracao publica\b/.test(title))return 18;
- }
- return provisionalCourseGroup.get(group)??null;
+ return Array.from(rows.values());
+}
+function legacyCoursePanel(){
+ return '<details><summary>Estratégia · Área do Aluno antiga</summary><p>Nos assuntos com aulas identificadas, abra os links diretos em Hoje ou Assuntos. Aqui ficam os índices completos dos cursos. As versões antigas não cobrem necessariamente todas as novidades do edital.</p>'+
+ Object.entries(legacyRfbCourses).map(([id,label])=>'<p><a href="'+legacyBase+id+'/aulas" target="_blank" rel="noopener noreferrer">'+esc(label)+' ↗</a></p>').join('')+'</details>';
 }
 function automaticLesson(t,slot){
  if(isNit(plan())&&!plan().practiceOnly?.includes(t.id))return nitLesson(t);
- const p=plan();
- if(p.practiceOnly?.includes(t.id))return '';
- if(isProvisionalRfb26(p)){
-  const i=provisionalCourse(t);
-  return i===null?'':'<p>Curso sugerido · Estratégia · '+courseAnchor(i)+'</p>';
- }
- if(!isRfb26(p))return '';
- const pair=slot?.discursive?[14,'2–8']:syllabus26.get(t.group+'|'+t.name);
- if(!pair)return '';
- const [i,cap]=pair;
- return '<p>Estratégia · '+courseAnchor(i,cap)+(i===29?'<br>Revisão · '+courseAnchor(13):'')+(i===28?'<br>Confira mudanças do edital antes de estudar.':'')+'</p>';
+ const p=plan(), rows=slot?.discursive?[]:legacyLessonRows(t,p);
+ if(!rows.length)return '';
+ return '<div class="actions"><small>Estratégia · plataforma antiga · aulas relacionadas</small>'+rows.map(m=>materialAnchor(m,m.label)).join(' ')+'</div>';
 }
 
  function materialAnchor(m,label){
@@ -485,7 +991,7 @@ function automaticLesson(t,slot){
  function rowMaterial(t){
   const m=materialFor(t);
   if(m)return materialAnchor(m,'Abrir aula')+' '+btn('Editar material','mentorLink',t.id);
-  if(isProvisionalRfb26(plan()))return link(t,null,false)||btn('Material','mentorLink',t.id);
+  if(isProvisionalRfb26(plan())||isRfb26(plan()))return link(t,null,false)||btn('Material','mentorLink',t.id);
   return btn('Material','mentorLink',t.id);
  }
  const entry=()=>'<section class="box between"><div><h2>Mentor · '+phaseLabel(cycle(plan()))+'</h2><small>Desempenho, agenda e descanso</small></div>'+btn('Ver análise','mentorOpen')+'</section>';
@@ -546,10 +1052,12 @@ function automaticLesson(t,slot){
    ${cyclePanel(phase)}
    ${isRfb26(p)?(live?postInfo(p,now):''):today<'2027-03-21'&&isRevenueAnalyst(p)?'<section><p class="tag">EDITAL RFB 1/2026 · ANALISTA</p><h3>Prova prevista para 21/03/2027</h3><button type="button" id="post26" class="primary">Revisar e ativar pós-edital</button><p>Confira os vínculos antes de atualizar os pesos e a agenda neste objetivo. Os números abaixo ainda usam o objetivo anterior.</p></section>':''}
    <p>${esc(p.name)} · ${br(c.start)} até ${br(today)}</p>
+   ${phase.announced?'<p><small>Base provisória: '+items.length+' entradas de planejamento. O Anexo I oficial tem 766 entradas numeradas; assuntos de prática complementar ficam fora dessa contagem.</small></p>':''}
    <div class="mg"><div>Tempo cronometrado<b>${time(c.minutes)}</b>Disponibilidade semanal atual de ${time(c.weeklyGoal)}</div><div>Questões inéditas<b>${q(c)}</b>${c.days.filter(v=>v.min>0).length} dias com tempo registrado</div><div>Assuntos concluídos<b>${c.complete} de ${c.total}</b>${data.due} cartões na fila do objetivo</div></div>
    <p>Semana anterior até o mesmo horário · ${time(last.minutes)} · ${q(last)}</p>
    ${data.weaknesses.length?'<details><summary>Assuntos com erros · amostra de 20 ou mais inéditas</summary>'+data.weaknesses.map(r=>'<p>'+esc(r.name)+' · '+r.ok+'/'+r.n+' acertos</p>').join('')+'</details>':'<small>Sem assunto com erros e pelo menos 20 inéditas nesta semana. O corte de 20 é uma regra de triagem.</small>'}
-   ${isRfb26(p)||isProvisionalRfb26(p)||isNit(p)?'<section>'+(p.hideCourseSuggestions?'':isNit(p)?nitPanel():coursePanel())+'<button type="button" id="toggleCourses">'+(p.hideCourseSuggestions?'Mostrar sugestões de cursos':'Ocultar sugestões do Estratégia neste objetivo')+'</button></section>':''}${priorPanel(items,now)}${report(items,now)}
+   ${isRfb26(p)?'<p><small>Área antiga do Estratégia: '+items.filter(t=>legacyLessonRows(t,p).length).length+' de '+items.length+' entradas têm ao menos uma aula relacionada. Um item amplo pode ter cobertura parcial no curso pré-edital.</small></p>':''}
+   ${isRfb26(p)||isProvisionalRfb26(p)||isNit(p)?'<section>'+(p.hideCourseSuggestions?'':isNit(p)?nitPanel():legacyCoursePanel())+'<button type="button" id="toggleCourses">'+(p.hideCourseSuggestions?'Mostrar sugestões de cursos':'Ocultar sugestões do Estratégia neste objetivo')+'</button></section>':''}${priorPanel(items,now)}${report(items,now)}
    <section><h3>Próximos passos</h3><ol>${(off?['Retome a partir de '+br(phase.resume)+', no próximo horário disponível.']:data.acts).map(a=>'<li>'+esc(a)+'</li>').join('')}</ol><small>Escolha o que couber nos blocos disponíveis. Sugestões calculadas localmente. Contagens de sessões e acertos não comprovam retenção.</small></section>
    <details><summary>Organizar a semana</summary><p>Desconte trabalho, deslocamentos, refeições, sono e compromissos antes de informar os minutos disponíveis. Reserve tempo para corrigir erros. O objetivo ativo concentra a agenda.</p><p>Nas quatro semanas finais, se houver pelo menos 60 minutos livres, o plano pode reservar um bloco misto de até 90 minutos. Use questões de assuntos diferentes da mesma disciplina. O tempo faz parte da agenda.</p></details>
    <section><h3>Simulados externos</h3><p>${trend}</p>${history||'Sem simulados até hoje.'}<small>Até cinco provas recentes. Pontuação de cada prova separada das questões inéditas.</small></section>
@@ -662,6 +1170,6 @@ function automaticLesson(t,slot){
    catch{answer.textContent='Use Copiar no texto selecionado.'}
   }
  }
- return {rowMaterial,setMaterial,revenueConfig:()=>structuredClone(base26),isRfb26,mockReadiness,nitConfig:()=>structuredClone(nitPreset),isNit,nitPanel,correlate,coursePanel,lesson26,courseUrl,courseAnchor,linkSummary,groupedEvidence,priorPanel,extract26,verify26,guideToday,sessionData,sessionFields,reviewList,cycle,phaseLabel,phaseText,records,update26,group26,evidence26,related26,entry,open,edit,link,valid,safe,projection,facts,overdue}
+ return {rowMaterial,setMaterial,revenueConfig:()=>structuredClone(base26),isRfb26,mockReadiness,nitConfig:()=>structuredClone(nitPreset),isNit,nitPanel,correlate,coursePanel,courseUrl,courseAnchor,linkSummary,groupedEvidence,priorPanel,extract26,verify26,guideToday,sessionData,sessionFields,reviewList,cycle,phaseLabel,phaseText,records,update26,group26,evidence26,related26,entry,open,edit,link,valid,safe,projection,facts,overdue}
 })();
 if(typeof module!=='undefined')module.exports=Mentor;
