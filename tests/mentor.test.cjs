@@ -358,3 +358,32 @@ test('a projeção reserva obrigações conhecidas sem somá-las à mesma margem
  assert.equal(r(`Mentor.projection(localDay('2027-03-20'),'2027-03-21',Array(7).fill(150),null,1,20,
   new Map([['2027-03-20',30]]),new Map([['2027-03-20',40]]))[0].net`),80)
 })
+test('matriz integrada usa o edital ativo e não aumenta o peso da mesma fraqueza em matéria menor',()=>{
+ const r=app();
+ r(`Mentor.update26(state);const fixtureTime=localDay('2027-02-10'),matrixTopics=studyItems();
+ var lowMat=matrixTopics.find(t=>t.group==='Direito Administrativo'&&t.name.includes('Lei de Licitações'));
+ var highMat=matrixTopics.find(t=>t.group==='Legislação Aduaneira');
+ state.logs=[lowMat,highMat].flatMap(t=>[1,2].map(d=>({id:t.id,time:+dayPlus(fixtureTime,-d),n:20,ok:6,fresh:true})));
+ var snapMatrix=JSON.stringify(state),matrixCtx=planningContext(matrixTopics,plan(),+fixtureTime);
+ `);
+ assert.equal(r('matrixCtx.entries.get(lowMat.id).decision.action'),'Investimento seletivo');
+ assert.equal(r('matrixCtx.entries.get(highMat.id).decision.action'),'Recuperação prioritária');
+ assert.equal(r('matrixCtx.entries.get(lowMat.id).decision.factor'),1);
+ assert.ok(r('matrixCtx.entries.get(highMat.id).decision.factor>1'));
+ assert.ok(r('priorityReason(lowMat,matrixCtx).includes("Investimento seletivo")&&JSON.stringify(state)===snapMatrix'));
+});
+test('peso manual unitário vira pontos; outra matéria sem peso fica com a quantidade de questões',()=>{
+ const r=app();
+ r(`const topicsPeso=[{id:'a',group:'Matéria A'},{id:'b',group:'Matéria B'}];
+ const planPeso={name:'Teste',ref:'Fonte',unknown:['Matéria A'],weights:{'Matéria A':1,'Matéria B':15},examWeights:{'Matéria A':{questions:10},'Matéria B':{questions:5,basis:'pontos'}}};
+ var gotPeso=resolveExamWeights(planPeso,topicsPeso);`);
+ assert.equal(r("gotPeso.weights.get('Matéria A').value"),10);
+ assert.equal(r("gotPeso.weights.get('Matéria B').value"),15);
+ r(`Object.assign(plan(),planPeso);studyItems=()=>topicsPeso;var submitPeso;
+ modal=(_title,html,save)=>{if(!html.includes('Peso por questão'))throw Error('campo ausente');submitPeso=save};
+ weights();var valsPeso={ref:'Fonte manual',w0:'',q0:'10',w1:'15',q1:'5',pw1:'4',h0:'',h1:'',hs0:'',hs1:''};
+ submitPeso({get:k=>valsPeso[k]??''});gotPeso=resolveExamWeights(plan(),topicsPeso);`);
+ assert.equal(r("gotPeso.weights.get('Matéria B').value"),20);
+ assert.equal(r("gotPeso.weights.get('Matéria A').value"),10);
+ assert.equal(r("plan().examWeights['Matéria B'].basis"),'pontos');
+});

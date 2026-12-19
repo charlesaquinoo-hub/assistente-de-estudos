@@ -87,6 +87,28 @@ function groupedEvidence(items,now){
   if(!blocks.length)return '';
   return '<section><h3>Resultados de blocos anteriores</h3>'+blocks.map(b=>'<p><b>'+esc(b.block[0].name)+'</b> · '+b.ok+'/'+b.n+' inéditas no bloco anterior. A pontuação pertence ao conjunto. Teste os subitens sem consulta antes de voltar à teoria.</p><details><summary>Ver subitens</summary>'+b.block.slice(1).map(t=>'<p>'+esc(t.name)+'</p>').join('')+'</details>').join('')+'</section>';
  }
+ function decisionMatrix({relevance=null,performance=null,target=70,risk=false,prerequisite=false}={}){
+  const a=performance||{},n=a.recentN||0,x=a.recentOK||0;
+  const measured=n>=20&&(a.recentDates?.size||0)>=2&&!a.prior;
+  const goal=Number.isFinite(target)&&target>0&&target<=100?target:70;
+  let band='A medir',factor=1;
+  if(measured){
+   // Wilson 95% is used to avoid hard decisions from borderline samples.
+   // The interval describes these exercises, not predicted exam results.
+   const value=x/n,z=1.95996398454,z2=z*z,mid=(value+z2/(2*n))/(1+z2/n);
+   const radius=z*Math.sqrt(value*(1-value)/n+z2/(4*n*n))/(1+z2/n);
+   band=100*(mid+radius)<goal?'Baixo':100*(mid-radius)>=goal&&!(a.uncertainAt>(a.checkedAt||0))?'Alto':'Médio';
+   // Reuse the existing small nudge around the practice target. Weakness
+   // without demonstrated relevance cannot claim extra theory by itself.
+   if(relevance==='Alta'&&band==='Baixo')factor=1+Math.max(0,goal/100-value)*.5;
+   if(band==='Alto')factor=1+Math.min(0,goal/100-value)*.5;
+  }
+  const grid={Alta:{Baixo:'Recuperação prioritária',Médio:'Aprofundamento',Alto:'Manutenção estratégica'},
+   Baixa:{Baixo:'Investimento seletivo',Médio:'Revisão econômica',Alto:'Manutenção espaçada'}};
+  const base=band==='A medir'?'Diagnóstico com questões inéditas':grid[relevance]?.[band]||'Verificar relevância antes de ampliar o estudo';
+  const action=risk?'Proteger mínimo eliminatório':prerequisite?'Destravar conteúdo prioritário':base;
+  return {relevance:relevance||'A confirmar',band,action,goal,factor};
+ }
  function records(items,now){
   const m=new Map(items.map(t=>[t.id,{t,n:0,ok:0,dates:new Set(),recentDates:new Set(),last:0,recentN:0,recentOK:0}]));
   const cut=dayPlus(new Date(now),-27);cut.setHours(0,0,0,0);
@@ -1200,6 +1222,15 @@ function automaticLesson(t,slot){
    save(d,target=>setMaterial(target,key(),m))
   }
  }
+ function matrixPanel(items,p,now){
+  if(typeof planningContext!=='function')return '';
+  const ctx=planningContext(items,p,+now),{entries}=ctx;
+  const ordered=adaptiveRank(items,undefined,undefined,scheduleConfig().block,ctx);
+  const measured=ordered.map(t=>entries.get(t.id)).filter(e=>e?.decision&&(e.decision.band!=='A medir'||['Proteger mínimo eliminatório','Destravar conteúdo prioritário'].includes(e.decision.action)));
+  return '<details><summary>Matriz de decisão do Mentor</summary><p>Fraqueza e relevância são coisas diferentes. Se faltam dados, o Mentor sugere diagnóstico, não recuperação longa.</p>'+
+   (measured.length?'<ul>'+measured.slice(0,8).map(e=>'<li><b>'+esc(e.t.subject+' · '+e.t.name)+'</b>: '+esc(e.decision.action)+' · relevância '+esc(e.decision.relevance.toLowerCase())+' · '+esc(e.decision.band)+(e.performance.recentN?' ('+e.performance.recentOK+'/'+e.performance.recentN+' inéditas recentes)':'')+'</li>').join('')+'</ul>':'<p>A medir: ainda falta amostra individual suficiente para classificar desempenho.</p>')+
+   '<small>A referência compara pesos registrados e incidências comparáveis; não prevê o percentual de questões da próxima prova. A meta de prática, configurável por matéria, não é mínimo eliminatório. Para classificar desempenho, a regra pede pelo menos 20 inéditas recentes em dois dias e mantém casos limítrofes no meio.</small></details>';
+ }
  function open(){
   const p=plan(),save=guard(),now=new Date(),items=syllabusTopics(),data=facts(p,items,now),cfg=scheduleConfig(),pref=p.mentor||{};
   const phase=cycle(p,now),live=phase.phase==='post',off=['exam','rest'].includes(phase.phase);
@@ -1227,7 +1258,7 @@ function automaticLesson(t,slot){
    <p>Semana anterior até o mesmo horário · ${time(last.minutes)} · ${q(last)}</p>
    ${data.weaknesses.length?'<details><summary>Assuntos com erros · amostra de 20 ou mais inéditas</summary>'+data.weaknesses.map(r=>'<p>'+esc(r.name)+' · '+r.ok+'/'+r.n+' acertos</p>').join('')+'</details>':'<small>Sem assunto com erros e pelo menos 20 inéditas nesta semana. O corte de 20 é uma regra de triagem.</small>'}
    ${isRfb26(p)?'<p><small>Área antiga do Estratégia: '+items.filter(t=>legacyLessonRows(t,p).length).length+' de '+items.length+' entradas têm ao menos uma aula relacionada. Um item amplo pode ter cobertura parcial no curso pré-edital.</small></p>':''}
-   ${isRfb26(p)||isProvisionalRfb26(p)||isNit(p)?'<section>'+(p.hideCourseSuggestions?'':isNit(p)?nitPanel():legacyCoursePanel())+'<button type="button" id="toggleCourses">'+(p.hideCourseSuggestions?'Mostrar sugestões de cursos':'Ocultar sugestões do Estratégia neste objetivo')+'</button></section>':''}${priorPanel(items,now)}${report(items,now)}
+   ${isRfb26(p)||isProvisionalRfb26(p)||isNit(p)?'<section>'+(p.hideCourseSuggestions?'':isNit(p)?nitPanel():legacyCoursePanel())+'<button type="button" id="toggleCourses">'+(p.hideCourseSuggestions?'Mostrar sugestões de cursos':'Ocultar sugestões do Estratégia neste objetivo')+'</button></section>':''}${priorPanel(items,now)}${matrixPanel(items,p,now)}${report(items,now)}
    <section><h3>Próximos passos</h3><ol>${(off?['Retome a partir de '+br(phase.resume)+', no próximo horário disponível.']:data.acts).map(a=>'<li>'+esc(a)+'</li>').join('')}</ol><small>Escolha o que couber nos blocos disponíveis. Sugestões calculadas localmente. Contagens de sessões e acertos não comprovam retenção.</small></section>
    <details><summary>Organizar a semana</summary><p>Desconte trabalho, deslocamentos, refeições, sono e compromissos antes de informar os minutos disponíveis. Reserve tempo para corrigir erros. O objetivo ativo concentra a agenda.</p><p>Nas quatro semanas finais, se houver pelo menos 60 minutos livres, o plano pode reservar um bloco misto de até 90 minutos. Use questões de assuntos diferentes da mesma disciplina. O tempo faz parte da agenda.</p></details>
    <section><h3>Simulados externos</h3><p>${trend}</p>${history||'Sem simulados até hoje.'}<small>Até cinco provas recentes. Pontuação de cada prova separada das questões inéditas.</small></section>
@@ -1344,6 +1375,6 @@ function automaticLesson(t,slot){
    catch{answer.textContent='Use Copiar no texto selecionado.'}
   }
  }
- return {priorEvidenceTotals,rowMaterial,setMaterial,nitLesson,studySelection,selectedFor,savedSelection,completionCarry,reuseCompletion,revenueConfig:()=>structuredClone(base26),isRfb26,mockReadiness,nitConfig:()=>structuredClone(nitPreset),isNit,nitPanel,correlate,coursePanel,courseUrl,courseAnchor,linkSummary,groupedEvidence,priorPanel,extract26,verify26,guideToday,sessionData,sessionFields,reviewList,cycle,phaseLabel,phaseText,records,update26,group26,evidence26,related26,entry,open,edit,link,valid,safe,projection,dayCapacity,theoryLimit,committedMinutes,facts,overdue}
+ return {decisionMatrix,priorEvidenceTotals,rowMaterial,setMaterial,nitLesson,studySelection,selectedFor,savedSelection,completionCarry,reuseCompletion,revenueConfig:()=>structuredClone(base26),isRfb26,mockReadiness,nitConfig:()=>structuredClone(nitPreset),isNit,nitPanel,correlate,coursePanel,courseUrl,courseAnchor,linkSummary,groupedEvidence,priorPanel,extract26,verify26,guideToday,sessionData,sessionFields,reviewList,cycle,phaseLabel,phaseText,records,update26,group26,evidence26,related26,entry,open,edit,link,valid,safe,projection,dayCapacity,theoryLimit,committedMinutes,facts,overdue}
 })();
 if(typeof module!=='undefined')module.exports=Mentor;
