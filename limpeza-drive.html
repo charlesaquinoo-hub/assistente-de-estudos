@@ -5139,20 +5139,25 @@ async function previewLegacyDrive(){
   button.onclick=async()=>{
    if(button.disabled||run?.disabled||!unchanged())return;
    button.disabled=true;
-   let worker;
+   let worker,phase='a lista mudou durante a conferência';
    try{
     if(stamp(await listPhysicalDriveFiles(connection))!==expected||!unchanged())throw Error();
     const nextOffset=Math.min(offset+6,r.candidates.length);
     let c=0,p=0; const found=new Set(),batch=new Map();
+    phase='não foi possível ler ou validar a versão atual';
     worker=openDriveWorker();
     const {result:current}=await readDrivePayload(head,worker,connection,true);
     validate(structuredClone(current));
+    phase='a sessão ou a lista do Drive mudou';
     for(let j=offset;j<nextOffset;j++){
      if(!unchanged())throw Error();
      dialog.textContent=header+' Lendo revisão '+(j+1)+' de '+r.candidates.length+'…';
-     const {result:prior}=await readDrivePayload(r.candidates[j].id,worker,connection,true);
-     validate(structuredClone(prior));
-     const comparison=RotacaoDrive.compareLegacyContent(prior,current);
+     let comparison;
+     try{
+      const {result:prior}=await readDrivePayload(r.candidates[j].id,worker,connection,true);
+      validate(structuredClone(prior));
+      comparison=RotacaoDrive.compareLegacyContent(prior,current);
+     }catch{if(!unchanged())throw Error();comparison={status:'protected',reasons:['Revisão antiga não pôde ser lida ou validada']}}
      if(comparison.status==='covered'){c++;const id=r.candidates[j].id;batch.set(id,files.find(f=>f.id===id)?.headRevisionId);}
      else{p++;comparison.reasons.forEach(x=>found.add(x));}
     }
@@ -5161,7 +5166,7 @@ async function previewLegacyDrive(){
     for(const [id,v] of batch)verified.set(id,v);if(run)run.hidden=!verified.size;
     dialog.textContent=header+' Conferidas '+offset+' de '+r.candidates.length+': '+covered+' com conteúdo coberto pela atual; '+protectedNo+' preservadas por diferenças.'+(reasons.size?' Diferenças: '+[...reasons].join(', ')+'.':'')+' Nada foi apagado ou compactado.';
     button.hidden=offset===r.candidates.length;
-   }catch(e){if(dialog.isConnected){dialog.textContent='A conferência não pôde ser confirmada. Nenhum arquivo foi alterado. Feche e reabra a prévia.';button.hidden=true;}}
+   }catch(e){if(dialog.isConnected){dialog.textContent='Conferência interrompida: '+phase+'. Nenhum arquivo foi alterado.';button.hidden=true;}}
    finally{worker?.close();button.disabled=false;}
   };
   if(run)run.onclick=async()=>{
