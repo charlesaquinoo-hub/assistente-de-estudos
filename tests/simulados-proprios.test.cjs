@@ -93,3 +93,41 @@ test('importações simultâneas idênticas convergem com a mesclagem habitual d
  await r('appendMockBulk(plan(),previewMockBulk(data,bulkOpts),bulkOpts,data)');
  assert.ok(r('first.myQuestions[0].id===state.myQuestions[0].id&&driveMerge(original,first,state).myQuestions.length===1'));
 });
+test('o JSON pode fixar uma questão somente no Quiz mesmo com o lote destinado a simulados',()=>{
+ const data=bulk([bulkQuestion({quizOnly:true}),bulkQuestion({prompt:'Segunda questão sem restrição'}),bulkQuestion({prompt:'Marcador inválido',quizOnly:'true'})]);
+ const v=S.previewImport(data,[t1],[],{five:true,reserved:true});
+ assert.equal(v.accepted.length,2);assert.equal(v.rejected.length,1);
+ assert.ok(v.accepted[0].quizOnly&&!v.accepted[0].mockReserve);
+ assert.ok(v.accepted[1].mockReserve&&!v.accepted[1].quizOnly);
+ const w=S.previewImport(data,[t1],[],{five:true,quizOnly:true});
+ assert.ok(w.accepted.every(q=>q.quizOnly&&!q.mockReserve));
+});
+test('questão somente Quiz não aumenta cota na prévia ou depois de importar; sincronização preserva o marcador',async()=>{
+ const r=app();
+ r(`render=()=>{};commitStudyReplacement=async next=>{state=validate(structuredClone(next));return true};var t=studyItems()[0],base=structuredClone(state),data={format:'assistente-questoes-v1',questions:[{subject:t.subject,topic:t.name,prompt:'Questão autoral exclusiva de Quiz?',options:['A','B','C','D','E'],correct:'A'}]},bulkOpts={five:true,quizOnly:true},preview=previewMockBulk(data,bulkOpts),qtext=data.questions[0].prompt`);
+ assert.ok(r(`preview.accepted[0].quizOnly&&!['edital','personalizado'].some(mode=>ownMockCandidates(mode,preview.accepted).some(q=>q.prompt===qtext))`));
+ await r('appendMockBulk(plan(),preview,bulkOpts,data)');
+ assert.ok(r(`quizPool().some(q=>q.q===qtext)&&!['edital','personalizado'].some(mode=>ownMockCandidates(mode).some(q=>q.prompt===qtext))`));
+ assert.ok(r(`validate(structuredClone(driveMerge(base,state,{...base,weeklyHours:31}))).myQuestions[0].quizOnly===true`));
+});
+test('Meu acervo exibe destino, permite editar e excluir do Quiz sem alterar resultados gravados',()=>{
+ const r=app();
+ r(`var t=studyItems()[0],qid='questao-apenas-quiz',bankQ={id:qid,topic:t.id,q:'Somente Quiz teste?',answers:['Certa','Errada'],why:'Explicação',quizOnly:true};
+ state.myQuestions=[bankQ];collectionKind='quiz';var statusBefore=JSON.stringify([plan().externalMocks,plan().quizHistory]);var writes=0;persist=()=>{writes++};var savedCb=null,body='';modal=(_title,html,save)=>{body=html;savedCb=save};`);
+ assert.ok(r(`acervo().includes('Importar questões em lote')&&acervo().includes('Somente no Quiz')&&acervo().includes('Excluir')`));
+ r(`manageAsset(qid,false)`);
+ assert.ok(r(`body.includes('name="destination"')&&body.includes('value="quiz" selected')`));
+ r(`var form={q0:bankQ.q,a0:'Certa',w0:'Errada',why:bankQ.why,destination:'mock'};savedCb({get:k=>form[k]});`);
+ assert.ok(r(`!bankQ.quizOnly&&bankQ.mockReserve&&!quizPool().some(q=>q.id===qid)&&ownMockCandidates('personalizado').some(q=>q.id===qid)`));
+ r(`form.destination='quiz';savedCb({get:k=>form[k]});manageAsset(qid,true);`);
+ assert.ok(r(`writes===1&&bankQ.removed&&!inventory().some(q=>q.key===qid)&&!quizPool().some(q=>q.id===qid)&&!ownMockCandidates('personalizado').some(q=>q.id===qid)&&JSON.stringify([plan().externalMocks,plan().quizHistory])===statusBefore`));
+});
+test('cadastro manual aceita Certo/Errado, persiste gabarito e respeita o destino escolhido',()=>{
+ const r=app();
+ r(`var t=studyItems()[0],submitted, markup;modal=(_title,html,save)=>{markup=html;submitted=save};createQuestion();`);
+ assert.ok(r(`markup.includes('Verdadeiro ou falso (Certo/Errado)')&&markup.includes('Somente no Quiz')`));
+ r(`var fields={topic:t.id,prompt:'Afirmação de teste',why:'Justificativa',format:'tf',truth:'Falso',destination:'quiz'};submitted({get:k=>fields[k]});state=validate(structuredClone(state));`);
+ assert.ok(r(`state.myQuestions[0].answers.join('/')==='Falso/Verdadeiro'&&quizPool().some(q=>q.q===fields.prompt)&&!ownMockCandidates('personalizado').some(q=>q.prompt===fields.prompt)`));
+ r(`fields.prompt='Outra afirmação de teste';fields.truth='Verdadeiro';fields.destination='both';submitted({get:k=>fields[k]});`);
+ assert.ok(r(`ownMockCandidates('personalizado').some(q=>q.prompt===fields.prompt)&&!Simulados.roster([{subject:t.subject,count:1,weight:1}],ownMockCandidates('personalizado').filter(q=>q.prompt===fields.prompt),{multipleChoice:true}).ready`));
+});

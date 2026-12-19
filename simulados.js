@@ -33,7 +33,7 @@
   const ready=rows.every(r=>!r.shortage);
   return {ready,coverage:rows.map(({pool,...row})=>row),questions:ready?rows.flatMap(r=>shuffle([...r.pool]).slice(0,r.count)):[]};
  }
- function previewImport(file,topics,existing,{five=false,reserved=true}={}){
+ function previewImport(file,topics,existing,{five=false,reserved=true,quizOnly=false}={}){
   if(!file||file.format!=='assistente-questoes-v1'||!Array.isArray(file.questions)||!int(file.questions.length,1,2000))throw Error('Use o modelo assistente-questoes-v1 com 1 a 2.000 questões.');
   const label=v=>typeof v==='string'?v.trim().normalize('NFC'):'';
   const pair=(subject,topic)=>JSON.stringify([label(subject),label(topic)]);
@@ -51,6 +51,7 @@
    if(!q||typeof q!=='object'||!label(q.subject)||!label(q.topic)){fail('Informe matéria e assunto.');continue}
    const k=pair(q.subject,q.topic),topic=byTopic.get(k);
    if(!topic){fail(topic===null?'Matéria e assunto ambíguos neste objetivo.':'Matéria e assunto não encontrados neste objetivo.');continue}
+   if(q.quizOnly!==undefined&&typeof q.quizOnly!=='boolean'){fail('O campo quizOnly deve ser true ou false.');continue}
    const prompt=label(q.prompt),why=label(q.explanation),sourceId=label(q.sourceId);
    if(!prompt||prompt.length>12000||why.length>12000||sourceId.length>180||(q.explanation!==undefined&&typeof q.explanation!=='string')||(q.sourceId!==undefined&&typeof q.sourceId!=='string')){fail('Confira enunciado, comentário e referência.');continue}
    const options=Array.isArray(q.options)?q.options.map(label):[],letter=label(q.correct),answer='ABCDE'.indexOf(letter);
@@ -60,7 +61,7 @@
    const pk=questionKey(prompt),sk=questionKey(sourceId);
    if(knownPrompts.has(pk)||sk&&knownSources.has(sk)){fail('Questão repetida no acervo ou no arquivo.');continue}
    knownPrompts.add(pk);if(sk)knownSources.add(sk);
-   accepted.push({q:prompt,topic,answers:[options[answer],...options.filter((_,j)=>j!==answer)],why:why||'Comentário não informado.',...(sourceId?{sourceId}:{}),...(reserved?{mockReserve:true}:{})});
+   accepted.push({q:prompt,topic,answers:[options[answer],...options.filter((_,j)=>j!==answer)],why:why||'Comentário não informado.',...(sourceId?{sourceId}:{}),...(quizOnly||q.quizOnly===true?{quizOnly:true}:reserved?{mockReserve:true}:{})});
   }
   return {accepted,rejected};
  }
