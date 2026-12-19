@@ -140,8 +140,8 @@
  function compareLegacyContent(old,current){
   if(!record(old)||!record(current)||!['plans','topics','logs','cards'].every(k=>Array.isArray(old[k])&&Array.isArray(current[k])))return {status:'protected',reasons:['Cópia ou versão incompleta']};
   const reasons=new Set();
-  const top={topics:'Assuntos',logs:'Questões, acertos e erros',cards:'Flashcards e revisões',reviewDays:'Dias de revisão',playHistory:'Histórico de prática'};
-  const planLists={ids:'Assuntos do objetivo',focusHistory:'Sessões de estudo',quizHistory:'Quizzes, acertos e erros',missionHistory:'Missões',missionsHistory:'Missões',notes:'Anotações',myQuestions:'Questões cadastradas',myPairs:'Exercícios cadastrados'};
+  const top={topics:'Assuntos',logs:'Questões, acertos e erros',cards:'Flashcards e revisões',reviewDays:'Dias de revisão',playHistory:'Histórico de prática',notes:'Anotações',myQuestions:'Questões cadastradas',myPairs:'Exercícios cadastrados'};
+  const planLists={ids:'Assuntos do objetivo',focusHistory:'Sessões de estudo',quizHistory:'Quizzes, acertos e erros',missionHistory:'Missões',missionsHistory:'Missões',notes:'Anotações',myQuestions:'Questões cadastradas',myPairs:'Exercícios cadastrados',seenStarters:'Cartões iniciais já utilizados'};
   const planMaps={stages:'Progresso nos assuntos',externalMocks:'Simulados',materials:'Materiais e links de aula'};
   const named={edital:'Edital',officialATRFB:'Edital',post26:'Modo pós-edital',externalMocks:'Simulados',materials:'Materiais e links de aula',missions:'Missões'};
   const hasAll=(a,b)=>{
@@ -151,8 +151,30 @@
    for(const v of a){const k=exact(v),n=counts.get(k)||0;if(!n)return false;counts.set(k,n-1)}
    return true;
   };
+  // A agenda de revisão mais recente substitui a antiga apenas se o cartão,
+  // a mídia e os demais dados continuarem iguais e a nova revisão for comprovada.
+  const reviewFields=new Set(['due','step','fsrs','lastReview']);
+  const cardIdentity=c=>exact(Object.fromEntries(Object.entries(c).filter(([key])=>!reviewFields.has(key))));
+  const hasCards=(a,b)=>{
+   if(!Array.isArray(a)||!Array.isArray(b)||a.some(c=>!record(c))||b.some(c=>!record(c)))return false;
+   const buckets=new Map();
+   for(const c of b){const k=cardIdentity(c);if(!buckets.has(k))buckets.set(k,[]);buckets.get(k).push(c)}
+   for(const c of a){
+    const bucket=buckets.get(cardIdentity(c))||[],idx=bucket.findIndex(n=>exact(n)===exact(c));
+    const oldTime=c.lastReview==null?0:c.lastReview;
+    const later=idx<0&&Number.isFinite(oldTime)?bucket.findIndex(n=>Number.isFinite(n.lastReview)&&n.lastReview>oldTime&&(!Object.hasOwn(c,'fsrs')||Object.hasOwn(n,'fsrs'))):-1;
+    if(idx<0&&later<0)return false;
+    bucket.splice(idx>=0?idx:later,1);
+   }
+   return true;
+  };
   for(const [k,v] of Object.entries(old)){
    if(k==='active'||k==='plans')continue; // active is navigation, not a record
+   if(k==='cards'){if(!hasCards(v,current.cards))reasons.add(top.cards);continue}
+   if(k==='ankiMedia'){
+    if(!record(v)||!record(current[k])||Object.keys(v).some(id=>!Object.hasOwn(current[k],id)||exact(v[id])!==exact(current[k][id])))reasons.add('Arquivos de mídia dos flashcards');
+    continue
+   }
    if(Object.hasOwn(top,k)){if(!hasAll(v,current[k]))reasons.add(top[k]);continue}
    if(!Object.hasOwn(current,k)||exact(v)!==exact(current[k]))reasons.add(Object.hasOwn(named,k)?named[k]:'Outros dados ou configurações');
   }
