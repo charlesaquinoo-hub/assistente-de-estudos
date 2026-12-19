@@ -387,3 +387,20 @@ test('peso manual unitário vira pontos; outra matéria sem peso fica com a quan
  assert.equal(r("gotPeso.weights.get('Matéria A').value"),10);
  assert.equal(r("plan().examWeights['Matéria B'].basis"),'pontos');
 });
+test('novidade oficial usa parte de um bloco real sem aumentar tempo nem duplicar tópico',()=>{
+ const r=app();
+ r(`var np=Mentor.update26(state),nowN=localDay('2027-02-10'),allN=studyItems();
+ var newN=allN.find(t=>t.name.includes('Código de Defesa do Contribuinte')),ordinaryN=allN.find(t=>t.group===newN.group&&t.subject===newN.subject&&/^1\\.17\\. /.test(t.name));
+ var policyN=allN.find(t=>t.name.includes('647/2026')&&t.group==='Fluência em Dados');
+ var fullN=planningContext(allN,np,+nowN);
+ studyItems=()=>[ordinaryN,newN];adaptiveRank=xs=>xs.filter(t=>t.id===ordinaryN.id);
+ var cfgN={auto:false,block:45,minutes:Array(7).fill(45)},originalN=JSON.stringify(state);
+ var weekN=makeWeek(nowN,[],null,{cfg:cfgN});`);
+ assert.ok(r('fullN.entries.get(newN.id).earlyNovelty&&fullN.entries.get(policyN.id).novelty'));
+ assert.equal(r('weekN.flatMap(d=>d.slots).filter(s=>s.id===newN.id).length'),1);
+ assert.equal(r('weekN.flatMap(d=>d.slots).find(s=>s.id===newN.id).min'),15);
+ assert.ok(r('weekN.every(d=>d.slots.reduce((n,s)=>n+s.min,0)===45)&&JSON.stringify(state)===originalN'));
+ assert.ok(r('priorityReason(newN,fullN).includes("Novo no edital")'));
+ r('(np.stages??={})[newN.id]=1;weekN=makeWeek(nowN,[],null,{cfg:cfgN})');
+ assert.ok(r('!weekN.some(d=>d.slots.some(s=>s.id===newN.id))'));
+});

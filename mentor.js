@@ -1273,6 +1273,36 @@ function automaticLesson(t,slot){
   }
   return null;
  }
+ // Novelty is verified against an edition, not inferred from missing history.
+ function officialNovelty(p,t,phase,official=false){
+  if(phase?.phase!=='post'||!(official||p.edital?.examDay===phase.exam&&phase.exam)||!p.edital?.bindings?.[t.id]||p.practiceOnly?.includes(t.id))return '';
+  const mark=p.incidence?.[t.id]?.novelty;
+  if(mark&&mark.edition===p.ref&&mark.exam===phase.exam){
+   if(mark.hidden===true)return '';
+   if(typeof mark.source==='string'&&mark.source.trim())return 'Comparação informada por você: '+mark.source.trim().slice(0,240);
+  }
+  if(!official)return '';
+  const name=normal(t.name),group=normal(t.group);
+  if(group==='direito tributario e previdenciario'&&/^1 18 codigo de defesa do contribuinte/.test(name)&&/225 2026/.test(name))return 'LC nº 225/2026 · Anexo I, item 1.18 · novo em relação ao edital de 2022';
+  if(group==='fluencia em dados'&&/^14 5 politica de inteligencia artificial/.test(name)&&/647 2026/.test(name))return 'Portaria RFB nº 647/2026 · Anexo I, item 14.5 · nova em relação ao edital de 2022';
+  return '';
+ }
+ function earlyTopic(ctx,p,allowed,regular,{size,done=false,carried=false}={}){
+  if(done||carried||size<30||!regular||ctx.cycle.phase!=='post')return null;
+  const same=ctx.entries.get(regular.id);
+  if(same?.measuredMinimumRisk||same?.decision?.action==='Destravar conteúdo prioritário'
+   ||same?.decision?.action==='Recuperação prioritária'||p.stages?.[regular.id]===1)return null;
+  return allowed.find(t=>{
+   const e=ctx.entries.get(t.id);
+   return e?.earlyNovelty&&!e.noveltySeen&&!e.blockAdviceNeedsPrerequisite&&(t.id===regular.id||t.group===regular.group&&t.subject===regular.subject);
+  })||null;
+ }
+ function noveltyPanel(ctx){
+  const marked=[...(ctx?.entries.values()||[])].filter(e=>e.novelty);
+  if(!marked.length)return '';
+  const show=marked.slice(0,12).map(e=>'<li><b>'+esc(e.t.name)+'</b> · '+esc(e.novelty)+(e.noveltySeen?' · já iniciado; siga pelo desempenho':e.earlyNovelty?' · vale diagnosticar cedo':' · no ciclo normal, sem aumento automático')+'</li>').join('');
+  return '<section><h3>Novos no edital</h3><ul>'+show+'</ul>'+(marked.length>12?'<p>Mostrando 12 de '+marked.length+' assuntos sinalizados. Veja os demais em Assuntos.</p>':'')+'<small>Novidade não é frequência de prova. Quando couber na mesma matéria, reserve até 15 min do bloco já previsto para uma primeira leitura ou algumas inéditas. Não use esse trecho para substituir uma recuperação prioritária.</small></section>';
+ }
  function nextBlockPanel(advice){
   if(!advice)return '';
   const {stalled:a,alternative:b}=advice;
@@ -1287,7 +1317,7 @@ function automaticLesson(t,slot){
   const {entries}=ctx;
   const ordered=adaptiveRank(items,undefined,undefined,scheduleConfig().block,ctx);
   const measured=ordered.map(t=>entries.get(t.id)).filter(e=>e?.decision&&(e.decision.band!=='A medir'||['Proteger mínimo eliminatório','Destravar conteúdo prioritário'].includes(e.decision.action)));
-  return nextBlockPanel(advice)+'<details><summary>Matriz de decisão do Mentor</summary><p>Fraqueza e relevância são coisas diferentes. Se faltam dados, o Mentor sugere diagnóstico, não recuperação longa.</p>'+
+  return noveltyPanel(ctx)+nextBlockPanel(advice)+'<details><summary>Matriz de decisão do Mentor</summary><p>Fraqueza e relevância são coisas diferentes. Se faltam dados, o Mentor sugere diagnóstico, não recuperação longa.</p>'+
    (!advice?'<p><small>Troca de bloco: a medir. Sem evidência suficiente para sugerir uma troca, mantenha o plano e compare novas séries de dificuldade parecida.</small></p>':'')+
    (measured.length?'<ul>'+measured.slice(0,8).map(e=>'<li><b>'+esc(e.t.subject+' · '+e.t.name)+'</b>: '+esc(e.decision.action)+' · relevância '+esc(e.decision.relevance.toLowerCase())+' · '+esc(e.decision.band)+(e.performance.recentN?' ('+e.performance.recentOK+'/'+e.performance.recentN+' inéditas recentes)':'')+'</li>').join('')+'</ul>':'<p>A medir: ainda falta amostra individual suficiente para classificar desempenho.</p>')+
    '<small>A referência compara pesos registrados e incidências comparáveis; não prevê o percentual de questões da próxima prova. A meta de prática, configurável por matéria, não é mínimo eliminatório. Para classificar desempenho, a regra pede pelo menos 20 inéditas recentes em dois dias e mantém casos limítrofes no meio.</small></details>';
@@ -1438,6 +1468,6 @@ function automaticLesson(t,slot){
    catch{answer.textContent='Use Copiar no texto selecionado.'}
   }
  }
- return {nextBlockAdvice,nextBlockPanel,decisionMatrix,priorEvidenceTotals,rowMaterial,setMaterial,nitLesson,studySelection,selectedFor,savedSelection,completionCarry,reuseCompletion,revenueConfig:()=>structuredClone(base26),isRfb26,mockReadiness,nitConfig:()=>structuredClone(nitPreset),isNit,nitPanel,correlate,coursePanel,courseUrl,courseAnchor,linkSummary,groupedEvidence,priorPanel,extract26,verify26,guideToday,sessionData,sessionFields,reviewList,cycle,phaseLabel,phaseText,records,update26,group26,evidence26,related26,entry,open,edit,link,valid,safe,projection,dayCapacity,theoryLimit,committedMinutes,facts,overdue}
+ return {officialNovelty,earlyTopic,nextBlockAdvice,nextBlockPanel,decisionMatrix,priorEvidenceTotals,rowMaterial,setMaterial,nitLesson,studySelection,selectedFor,savedSelection,completionCarry,reuseCompletion,revenueConfig:()=>structuredClone(base26),isRfb26,mockReadiness,nitConfig:()=>structuredClone(nitPreset),isNit,nitPanel,correlate,coursePanel,courseUrl,courseAnchor,linkSummary,groupedEvidence,priorPanel,extract26,verify26,guideToday,sessionData,sessionFields,reviewList,cycle,phaseLabel,phaseText,records,update26,group26,evidence26,related26,entry,open,edit,link,valid,safe,projection,dayCapacity,theoryLimit,committedMinutes,facts,overdue}
 })();
 if(typeof module!=='undefined')module.exports=Mentor;
