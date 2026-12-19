@@ -5127,7 +5127,7 @@ async function previewLegacyDrive(){
   if(!unchanged())throw Error();
   const r=RotacaoDrive.legacyPreview({live:files,graph,head,base:driveBase});
   if(r.status!=='ready'){dialog.textContent=r.reason+' Nada foi alterado.';return}
-  const metadata=f=>JSON.stringify([f.id,f.headRevisionId,f.appProperties,f.createdTime]);
+  const metadata=f=>JSON.stringify([f.id,f.headRevisionId,Object.entries(f.appProperties||{}).sort(([a],[b])=>a.localeCompare(b)),f.createdTime]);
   const stamp=a=>JSON.stringify(a.map(metadata).sort());
   const expected=stamp(files);
   const size=r.bytes===null?'':' · '+(r.bytes/1048576).toLocaleString('pt-BR',{maximumFractionDigits:2})+' MiB em arquivos de origem';
