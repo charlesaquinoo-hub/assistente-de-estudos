@@ -119,19 +119,20 @@ test('ciclo padrão · domingo prova, segunda descanso e terça pré-edital',()=
  assert.ok(r("var w=makeWeek(localDay('2027-03-21'));!w[0].slots.length&&!w[1].slots.length&&w[2].slots.length>0&&!w.flatMap(d=>d.slots).some(s=>s.discursive||s.mixed)"))
 })
 test('descanso zero, personalizado e virada de ano',()=>{
- const r=app();r("var p=plan();p.priorityConfig={deadline:'2026-12-31'};p.restDays=0");
+ const r=app();r("var p=plan();p.priorityConfig={deadline:'2026-12-31'};p.edital={examDay:'2026-12-31'};p.restDays=0");
  assert.equal(r("Mentor.cycle(p,localDay('2027-01-01')).phase"),'pre');
  assert.equal(r("p.restDays=4;Mentor.cycle(p,localDay('2027-01-02')).resume"),'2027-01-05');
  assert.ok(r("var w=makeWeek(localDay('2027-01-01'));w.slice(0,4).every(d=>!d.slots.length)&&!!w[4].slots.length"));
  assert.throws(()=>r("p.restDays=-1;validate(state)"))
 })
-test('data antiga não bloqueia estudos nem traz atrasos antigos para o novo ciclo',()=>{
- const r=app();r("var p=plan(),id=p.ids[0];p.priorityConfig={deadline:'2025-12-01'};p.week={start:'2025-11-25',days:[{date:'2025-11-26',slots:[{id,min:30,done:false}]}],backlog:[{id,min:30}]}");
- assert.equal(r("Mentor.overdue(p,'2026-12-18').length"),0);
+test('edital antigo é só referência e sua data não apaga pendências atuais',()=>{
+ const r=app();r("var p=plan(),id=p.ids[0];p.priorityConfig={deadline:'2025-12-01'};p.edital={examDay:'2025-12-01'};p.week={start:'2026-12-14',days:[{date:'2026-12-16',slots:[{id,min:30,done:false}]}],backlog:[{id,min:30}]}");
+ assert.equal(r("Mentor.overdue(p,'2026-12-18').length"),2);
+ assert.ok(r("var c=Mentor.cycle(p,localDay('2026-12-18'));c.phase==='pre'&&c.reference&&!c.exam"));
  assert.ok(r("weekly().some(d=>d.slots.length)&&priorityConfig().deadline==='2025-12-01'"))
 })
 test('pré-edital respeita pausa e dia livre na retomada',()=>{
- const r=app();r("var p=plan();p.priorityConfig={deadline:'2027-03-21'};p.capacity={minutes:[0,30,0,30,30,30,0],block:30};var w=makeWeek(localDay('2027-03-22'),[],null,{pause:{start:'2027-03-24',end:'2027-03-24'}})");
+ const r=app();r("var p=plan();p.priorityConfig={deadline:'2027-03-21'};p.edital={examDay:'2027-03-21'};p.capacity={minutes:[0,30,0,30,30,30,0],block:30};var w=makeWeek(localDay('2027-03-22'),[],null,{pause:{start:'2027-03-24',end:'2027-03-24'}})");
  assert.ok(r("w.slice(0,3).every(d=>!d.slots.length)&&w[3].slots.length===1"))
 })
 test('autoavaliação antiga não interfere nos pesos nem na agenda',()=>{
@@ -258,4 +259,15 @@ test('Mapa usa as 766 entradas oficiais, não a numeração ou o curso provisór
  assert.equal(r("a.filter(t=>Mentor.link(t).includes('/app/dashboard/cursos/')).length"),563);
  assert.match(r("Mentor.link(a.find(t=>/Origem e evolu[cç][aã]o legislativa no Brasil/i.test(t.name)&&t.group==='Direito Tributário e Previdenciário'))"),/244727\/aulas\/2290005/);
  assert.doesNotMatch(r("Mentor.link(a.find(t=>/Exigência de Salvaguardas/i.test(t.name)&&t.group==='Legislação Aduaneira'))"),/\/aulas\/|\/ldi\//);
+});
+
+test('ciclo genérico distingue sem data, estimativa pré-edital e edital vigente',()=>{
+ const r=app();r("var p=plan(),today=localDay('2026-12-18');p.name='Concurso de teste';p.ref='Referência de teste';p.priorityConfig={deadline:''}");
+ assert.ok(r("Mentor.cycle(p,today).phase==='pre'&&!Mentor.cycle(p,today).exam"));
+ assert.ok(r("p.name='Concurso de teste · Pré-edital';p.priorityConfig.deadline='2027-02-28';Mentor.cycle(p,today).phase==='pre'&&!Mentor.cycle(p,today).exam"));
+ assert.ok(r("p.name='Concurso de teste';p.edital={examDay:'2027-03-21'};var c=Mentor.cycle(p,today);c.phase==='post'&&c.exam==='2027-03-21'"));
+});
+test('data passada sem confirmação não cria um descanso fictício',()=>{
+ const r=app();r("var p=plan();p.name='Concurso de teste';p.ref='Edital anterior';p.priorityConfig={deadline:'2026-12-17'};p.edital={examDay:'2026-12-17'};");
+ assert.ok(r("var c=Mentor.cycle(p,localDay('2026-12-18'));c.phase==='pre'&&!c.exam&&!c.resume"));
 });

@@ -8,23 +8,31 @@ const Mentor=(()=>{
   // The provisional RFB objective can show the edital's announced date without
   // enabling the exam-day reset or throwing away overdue work on its old estimate.
   if(isProvisionalRfb26(p))return {phase:'pre',days,exam:'',resume:'',today,announced:base26.examDay};
-  if(isRfb26(p)&&(!date(exam)||exam==='2027-02-28'))exam=base26.examDay;
+  const officialRfb=isRfb26(p),label=normal([p.name,p.ref].filter(Boolean).join(' '));
+  const reference=/\b(?:pre edital|provisorio|referencia historica|edital anterior|edital antigo|simulacao)\b/.test(label)&&!officialRfb;
+  if(reference)return {phase:'pre',days,exam:'',resume:'',today,reference:true};
+  const recorded=p.edital?.examDay;
+  if(officialRfb&&(!date(exam)||exam==='2027-02-28'))exam=base26.examDay;
+  else if(date(recorded))exam=recorded;
   if(!date(exam))return {phase:'pre',days,exam:'',resume:'',today};
   const resume=dayKey(dayPlus(localDay(exam),days+1));
+  // A past date alone may be from the edital used as reference, not a completed cycle.
+  if(today>exam&&!officialRfb&&!(recorded===exam&&today<resume))return {phase:'pre',days,exam:'',resume:'',today,reference:true};
   return {phase:today<exam?'post':today===exam?'exam':today<resume?'rest':'pre',days,exam,resume,today}
  }
  function phaseLabel(c){
-  return c.announced?'Base provisória':({post:'Pós-edital',exam:'Dia da prova',rest:'Descanso',pre:'Pré-edital'})[c.phase]
+  return c.announced?'Pré-edital · Base provisória':({post:'Pós-edital',exam:'Dia da prova',rest:'Descanso',pre:'Pré-edital'})[c.phase]
  }
  function phaseText(c){
   if(c.announced)return 'Prova prevista no edital vigente para '+br(c.announced)+'. O objetivo ainda usa o programa provisório; ele não impõe descanso ou reinício pela data antiga.';
+  if(c.reference)return 'Sem prova vigente agendada. O edital anterior ou provisório serve só de referência.';
   if(!c.exam)return 'Sem prova agendada. Continue com seu objetivo atual.';
   return 'Prova em '+br(c.exam)+' · '+(c.days?c.days+' dia'+(c.days===1?'':'s')+' de descanso':'sem dia extra de descanso')+' · pré-edital a partir de '+br(c.resume)+'. Dias livres e pausas continuam valendo.'
  }
  function cyclePanel(c){
   return '<section><p class="tag">CICLO DE ESTUDOS</p><h3>'+phaseLabel(c)+'</h3><p>'+phaseText(c)+'</p>'+
    (c.exam?'<label>Descanso após a prova, em dias<input id="restDays" type="number" min="0" step="1" required value="'+c.days+'"></label><small id="resumeHint" aria-live="polite"></small><button type="button" id="saveRest">Salvar descanso neste objetivo</button>':'')+
-   (c.announced?'<small>Revise e ative o edital no objetivo atual para aplicar os novos pesos e a agenda oficial sem apagar seus estudos.</small>':'<small>O plano anterior permanece como referência. Após a prova, os atrasos daquela preparação deixam de ser cobrados. O histórico e os vencimentos dos cartões são preservados.</small>')+'</section>'
+   (c.announced?'<small>Revise e ative o edital no objetivo atual para aplicar os novos pesos e a agenda oficial sem apagar seus estudos.</small>':c.exam?'<small>O plano anterior permanece como referência. Após a prova, os atrasos daquela preparação deixam de ser cobrados. O histórico e os vencimentos dos cartões são preservados.</small>':'')+'</section>'
  }
 function correlate(previous,active){
  const norm=s=>normal(s).replace(/^lingua portuguesa$/,'portugues').replace(/^lingua inglesa$/,'ingles');
