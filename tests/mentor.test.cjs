@@ -221,3 +221,19 @@ test('link manual do Gran prevalece na discursiva e pode ser removido sem reativ
  assert.ok(r("plan().hideCourseSuggestions=true;studyItems().every(t=>!Mentor.link(t))"));
  assert.throws(()=>r("Mentor.setMaterial(plan(),lessonKey,{...gran,url:'javascript:alert(1)'})"));
 })
+
+test('RFB provisório: curso de Previdenciário visível sem gravar ou ativar edital',()=>{
+ const r=app();
+ r("var p=plan();p.name='Receita Federal · Analista-Tributário · provisório 2026';p.ref='RFB · programa provisório Analista-Tributário 2026';p.officialATRFB=false;var seg={id:'segu',name:'2. Direito Previdenciário. › 2.2. Seguridade Social.',group:'Direito Tributário e Previdenciário',subject:'Direito Tributário e Previdenciário'};var orig=JSON.stringify(state)");
+ assert.match(r('Mentor.link(seg,null,true)'),/direito-previdenciario-para-receita-federal/);
+ assert.match(r('Mentor.rowMaterial(seg)'),/direito-previdenciario-para-receita-federal/);
+ assert.ok(r('orig===JSON.stringify(state)'));
+ assert.doesNotMatch(r("Mentor.link({...seg,name:'3. Contribuições sociais'},null,true)"),/direito-previdenciario-para-receita-federal/);
+ r("p.materials={'t:segu':{url:'https://example.org/aula'}}");
+ assert.match(r('Mentor.rowMaterial(seg)'),/example\.org\/aula/);
+ assert.doesNotMatch(r('Mentor.rowMaterial(seg)'),/estrategia\.com/);
+ r("delete p.materials;p.hideCourseSuggestions=true");
+ assert.doesNotMatch(r('Mentor.rowMaterial(seg)'),/estrategia\.com/);
+ r("p.hideCourseSuggestions=false;p.name='Outro concurso';p.ref='Outro edital'");
+ assert.doesNotMatch(r('Mentor.rowMaterial(seg)'),/estrategia\.com/);
+});

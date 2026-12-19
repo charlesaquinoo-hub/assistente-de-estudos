@@ -420,9 +420,37 @@ function coursePanel(){
  return '<details><summary>Estratégia · 18 materiais por disciplina</summary><p>Abra o LDI e selecione o capítulo indicado. A plataforma mantém a mesma URL entre capítulos. Os números são referências de estudo e podem mudar. Confira atualizações, especialmente nos cursos pré-edital.</p>'+[13,29,3,9,16,0,4,17,18,1,11,5,6,10,7,21,28,14].map(i=>'<p>'+courseAnchor(i)+'</p>').join('')+'</details>';
 }
 const syllabus26=new Map(base26.groups.flatMap((g,i)=>g.body.split('\n').map(name=>[g.name+'|'+name,lesson26(i,name.split(' ')[0].slice(0,-1))])));
+function isProvisionalRfb26(p){
+ return isRevenueAnalyst(p)&&/\bprovisorio(?: 2026)?\b/.test(normal(p.name+' '+p.ref))&&!isRfb26(p);
+}
+const provisionalCourseGroup=new Map([[0,29],[1,3],[3,0],[4,4],[6,5],[7,6],[9,21],[10,28]]);
+function provisionalCourse(t){
+ const group=group26(t.group), title=normal(t.name);
+ if(group===8){
+  if(/^2 direito previdenciario\b/.test(title))return 7;
+  if(/^1 direito tributario\b/.test(title))return 10;
+  return null;
+ }
+ if(group===2){
+  if(/(?:^| )estatistica(?: |$)/.test(normal(t.subject))||/^2 estatistica\b/.test(title))return 16;
+  if(/raciocinio logico/.test(normal(t.subject))||/^1 raciocinio logico\b/.test(title))return 9;
+ }
+ if(group===5){
+  if(/financas publicas/.test(normal(t.subject))||/^3 financas publicas\b/.test(title))return 1;
+  if(/^1 administracao geral\b/.test(title))return 17;
+  if(/^2 administracao publica\b/.test(title))return 18;
+ }
+ return provisionalCourseGroup.get(group)??null;
+}
 function automaticLesson(t,slot){
  if(isNit(plan())&&!plan().practiceOnly?.includes(t.id))return nitLesson(t);
- if(!isRfb26(plan())||plan().practiceOnly?.includes(t.id))return '';
+ const p=plan();
+ if(p.practiceOnly?.includes(t.id))return '';
+ if(isProvisionalRfb26(p)){
+  const i=provisionalCourse(t);
+  return i===null?'':'<p>Curso sugerido · Estratégia · '+courseAnchor(i)+'</p>';
+ }
+ if(!isRfb26(p))return '';
  const pair=slot?.discursive?[14,'2–8']:syllabus26.get(t.group+'|'+t.name);
  if(!pair)return '';
  const [i,cap]=pair;
@@ -442,7 +470,7 @@ function automaticLesson(t,slot){
    if(p.hiddenLessons)delete p.hiddenLessons[k];
   }else{
    if(p.materials)delete p.materials[k];
-   if(isNit(p)||isRfb26(p))(p.hiddenLessons??={})[k]=true;
+   if(isNit(p)||isRfb26(p)||isProvisionalRfb26(p))(p.hiddenLessons??={})[k]=true;
   }
  }
  function link(t,slot,offer=false){
@@ -456,7 +484,9 @@ function automaticLesson(t,slot){
  }
  function rowMaterial(t){
   const m=materialFor(t);
-  return (m?materialAnchor(m,'Abrir aula')+' ':'')+btn(m?'Editar material':'Material','mentorLink',t.id);
+  if(m)return materialAnchor(m,'Abrir aula')+' '+btn('Editar material','mentorLink',t.id);
+  if(isProvisionalRfb26(plan()))return link(t,null,false)||btn('Material','mentorLink',t.id);
+  return btn('Material','mentorLink',t.id);
  }
  const entry=()=>'<section class="box between"><div><h2>Mentor · '+phaseLabel(cycle(plan()))+'</h2><small>Desempenho, agenda e descanso</small></div>'+btn('Ver análise','mentorOpen')+'</section>';
  function popup(title,html){
@@ -519,7 +549,7 @@ function automaticLesson(t,slot){
    <div class="mg"><div>Tempo cronometrado<b>${time(c.minutes)}</b>Disponibilidade semanal atual de ${time(c.weeklyGoal)}</div><div>Questões inéditas<b>${q(c)}</b>${c.days.filter(v=>v.min>0).length} dias com tempo registrado</div><div>Assuntos concluídos<b>${c.complete} de ${c.total}</b>${data.due} cartões na fila do objetivo</div></div>
    <p>Semana anterior até o mesmo horário · ${time(last.minutes)} · ${q(last)}</p>
    ${data.weaknesses.length?'<details><summary>Assuntos com erros · amostra de 20 ou mais inéditas</summary>'+data.weaknesses.map(r=>'<p>'+esc(r.name)+' · '+r.ok+'/'+r.n+' acertos</p>').join('')+'</details>':'<small>Sem assunto com erros e pelo menos 20 inéditas nesta semana. O corte de 20 é uma regra de triagem.</small>'}
-   ${isRfb26(p)||isNit(p)?'<section>'+(p.hideCourseSuggestions?'':isRfb26(p)?coursePanel():nitPanel())+'<button type="button" id="toggleCourses">'+(p.hideCourseSuggestions?'Mostrar sugestões de cursos':'Ocultar sugestões do Estratégia neste objetivo')+'</button></section>':''}${priorPanel(items,now)}${report(items,now)}
+   ${isRfb26(p)||isProvisionalRfb26(p)||isNit(p)?'<section>'+(p.hideCourseSuggestions?'':isNit(p)?nitPanel():coursePanel())+'<button type="button" id="toggleCourses">'+(p.hideCourseSuggestions?'Mostrar sugestões de cursos':'Ocultar sugestões do Estratégia neste objetivo')+'</button></section>':''}${priorPanel(items,now)}${report(items,now)}
    <section><h3>Próximos passos</h3><ol>${(off?['Retome a partir de '+br(phase.resume)+', no próximo horário disponível.']:data.acts).map(a=>'<li>'+esc(a)+'</li>').join('')}</ol><small>Escolha o que couber nos blocos disponíveis. Sugestões calculadas localmente. Contagens de sessões e acertos não comprovam retenção.</small></section>
    <details><summary>Organizar a semana</summary><p>Desconte trabalho, deslocamentos, refeições, sono e compromissos antes de informar os minutos disponíveis. Reserve tempo para corrigir erros. O objetivo ativo concentra a agenda.</p><p>Nas quatro semanas finais, se houver pelo menos 60 minutos livres, o plano pode reservar um bloco misto de até 90 minutos. Use questões de assuntos diferentes da mesma disciplina. O tempo faz parte da agenda.</p></details>
    <section><h3>Simulados externos</h3><p>${trend}</p>${history||'Sem simulados até hoje.'}<small>Até cinco provas recentes. Pontuação de cada prova separada das questões inéditas.</small></section>
