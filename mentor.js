@@ -87,6 +87,11 @@ function groupedEvidence(items,now){
   if(!blocks.length)return '';
   return '<section><h3>Resultados de blocos anteriores</h3>'+blocks.map(b=>'<p><b>'+esc(b.block[0].name)+'</b> · '+b.ok+'/'+b.n+' inéditas no bloco anterior. A pontuação pertence ao conjunto. Teste os subitens sem consulta antes de voltar à teoria.</p><details><summary>Ver subitens</summary>'+b.block.slice(1).map(t=>'<p>'+esc(t.name)+'</p>').join('')+'</details>').join('')+'</section>';
  }
+ function observedRange(x,n){
+  const value=x/n,z=1.95996398454,z2=z*z,mid=(value+z2/(2*n))/(1+z2/n);
+  const radius=z*Math.sqrt(value*(1-value)/n+z2/(4*n*n))/(1+z2/n);
+  return {value,lower:mid-radius,upper:mid+radius};
+ }
  function decisionMatrix({relevance=null,performance=null,target=70,risk=false,prerequisite=false}={}){
   const a=performance||{},n=a.recentN||0,x=a.recentOK||0;
   const measured=n>=20&&(a.recentDates?.size||0)>=2&&!a.prior;
@@ -95,9 +100,8 @@ function groupedEvidence(items,now){
   if(measured){
    // Wilson 95% is used to avoid hard decisions from borderline samples.
    // The interval describes these exercises, not predicted exam results.
-   const value=x/n,z=1.95996398454,z2=z*z,mid=(value+z2/(2*n))/(1+z2/n);
-   const radius=z*Math.sqrt(value*(1-value)/n+z2/(4*n*n))/(1+z2/n);
-   band=100*(mid+radius)<goal?'Baixo':100*(mid-radius)>=goal&&!(a.uncertainAt>(a.checkedAt||0))?'Alto':'Médio';
+   const {value,upper,lower}=observedRange(x,n);
+   band=100*upper<goal?'Baixo':100*lower>=goal&&!(a.uncertainAt>(a.checkedAt||0))?'Alto':'Médio';
    // Reuse the existing small nudge around the practice target. Weakness
    // without demonstrated relevance cannot claim extra theory by itself.
    if(relevance==='Alta'&&band==='Baixo')factor=1+Math.max(0,goal/100-value)*.5;
@@ -520,7 +524,7 @@ function mockReadiness(test){
  const zeros=subjects.filter(s=>map.get(s.k).correct===0).map(s=>s.name);
  return {basic,specific,zeros,passes:basic>=30&&specific>=40&&!zeros.length};
 }
- function facts(p,items,now){
+ function facts(p,items,now,advice=null){
   const current=followMetrics(now),last=followMetrics(new Date(new Date(now).setDate(now.getDate()-7))),today=dayKey(now);
   const ids=new Set(p.ids),selected=new Map(items.map(t=>[t.id,t]));
   const byId=new Map(),spent=new Map();let due=0;
@@ -536,8 +540,9 @@ function mockReadiness(test){
   const mocks=Object.values(p.externalMocks||{}).filter(m=>m.date<=today).sort((a,b)=>b.date.localeCompare(a.date)).map(m=>({...m,result:Simulados.score(m)}));
   const weaknesses=[...byId.values()].filter(r=>r.n>=20&&r.ok<r.n).sort((a,b)=>a.ok/a.n-b.ok/b.n);
   const acts=[];
-  if(weaknesses.length){
-   const r=weaknesses[0];acts.push(r.name+' merece atenção entre os assuntos com ao menos 20 inéditas ('+r.ok+'/'+r.n+'). Reserve até 30 min para revisar os erros e compare com novas questões na próxima semana.');
+  const reinforcement=weaknesses.find(r=>r.id!==advice?.stalled.entry.t.id);
+  if(reinforcement){
+   const r=reinforcement;acts.push(r.name+' merece atenção entre os assuntos com ao menos 20 inéditas ('+r.ok+'/'+r.n+'). Reserve até 30 min para revisar os erros e compare com novas questões na próxima semana.');
   }
   if(mocks.length){
    const row=[...mocks[0].result.rows].sort((a,b)=>a.points/a.max-b.points/b.max)[0];
@@ -1222,17 +1227,75 @@ function automaticLesson(t,slot){
    save(d,target=>setMaterial(target,key(),m))
   }
  }
- function matrixPanel(items,p,now){
-  if(typeof planningContext!=='function')return '';
-  const ctx=planningContext(items,p,+now),{entries}=ctx;
+ // Advice only: no writes, no agenda changes, no forecast of exam points.
+ function nextBlockAdvice(ctx,logs,sessions,now){
+  if(!['pre','post'].includes(ctx?.cycle?.phase))return null;
+  const from=+dayPlus(localDay(dayKey(new Date(now))),-27);
+  const split=+dayPlus(localDay(dayKey(new Date(now))),-13);
+  const rows=new Map(),newWindow=()=>({n:0,ok:0,uncertain:0,ms:0,last:0,days:new Set(),focusDays:new Set()});
+  for(const l of logs){
+   if(!l.fresh||!Number.isFinite(l.time)||l.time<from||l.time>+now||!Number.isSafeInteger(l.n)||l.n<1||!Number.isSafeInteger(l.ok)||l.ok<0||l.ok>l.n||!ctx.entries.has(l.id))continue;
+   if(!rows.has(l.id))rows.set(l.id,[newWindow(),newWindow()]);
+   const r=rows.get(l.id)[l.time>=split?1:0];
+   r.n+=l.n;r.ok+=l.ok;r.uncertain+=Math.min(l.ok,Math.max(0,l.uncertain||0));r.days.add(dayKey(new Date(l.time)));r.last=Math.max(r.last,l.time);
+  }
+  for(const f of sessions){
+   if(f.mixed||f.discursive||!Number.isFinite(f.ms)||f.ms<=0||!Number.isFinite(f.ended)||f.ended<from||f.ended>+now||!rows.has(f.id))continue;
+   const r=rows.get(f.id)[f.ended>=split?1:0];
+   const start=f.ended-f.ms;
+   if(f.ended<=r.last&&start>=(f.ended>=split?split:from)){r.ms+=f.ms;r.focusDays.add(dayKey(new Date(f.ended)))}
+  }
+  const candidates=[];
+  for(const [id,[before,after]] of rows){
+   const entry=ctx.entries.get(id),rule=entry.decision;
+   if(!rule||entry.blockAdviceProtected||['Proteger mínimo eliminatório','Destravar conteúdo prioritário'].includes(rule.action))continue;
+   if(![before,after].every(w=>w.n>=20&&w.days.size>=2&&w.ms>0))continue;
+   const raw=observedRange(before.ok,before.n),recent=observedRange(after.ok,after.n);
+   const secure=observedRange(after.ok-after.uncertain,after.n),target=rule.goal/100;
+   candidates.push({entry,before,after,
+    stalled:rule.band==='Baixo'&&before.focusDays.size+after.focusDays.size>=2&&raw.upper<target&&recent.upper<target&&recent.value<=raw.value,
+    improving:secure.lower>raw.upper&&recent.value<target});
+  }
+  // Same discipline and incidence sample, or a shared exam denominator with
+  // sourced inputs and no estimated split. Unknown or proxy data stay unknown.
+  function comparison(a,b){
+   if(a.sample&&a.sample===b.sample&&a.t.group===b.t.group&&a.sampleScope===b.sampleScope&&!a.proxy&&!b.proxy)return b.inc-a.inc;
+   const reliable=e=>!e.proxy&&!e.estimatedShare&&e.sample&&Number.isFinite(e.examPercent)&&e.examPercent>0&&ctx.weights.get(e.t.group)?.kind==='Pontos informados';
+   if(a.sampleScope==='prova'&&b.sampleScope==='prova'&&a.examSample&&a.examSample===b.examSample&&Number.isFinite(a.examPercent)&&Number.isFinite(b.examPercent))return b.examPercent-a.examPercent;
+   if(ctx.weights.size&&[...ctx.weights.values()].every(w=>w.kind==='Pontos informados'&&!/estimad|provis[oó]ri/i.test(w.source||''))&&reliable(a)&&reliable(b)&&a.sampleScope===b.sampleScope&&a.examSample&&a.examSample===b.examSample)return b.examPercent-a.examPercent;
+   return null;
+  }
+  for(const stalled of candidates.filter(x=>x.stalled).sort((a,b)=>b.after.ms-a.after.ms)){
+   const alternative=candidates.filter(x=>x.improving&&!x.entry.blockAdviceNeedsPrerequisite&&x.after.ms<=stalled.after.ms&&x!==stalled)
+    .map(x=>({x,delta:comparison(stalled.entry,x.entry)})).filter(x=>x.delta!==null&&x.delta>=-1e-9)
+    .sort((a,b)=>b.delta-a.delta||a.x.after.ms-b.x.after.ms)[0];
+   if(alternative)return {stalled,alternative:alternative.x};
+  }
+  return null;
+ }
+ function nextBlockPanel(advice){
+  if(!advice)return '';
+  const {stalled:a,alternative:b}=advice;
+  const name=x=>esc(x.entry.t.subject+' · '+x.entry.t.name);
+  const evidence=x=>x.before.ok+'/'+x.before.n+' → '+x.after.ok+'/'+x.after.n+' inéditas, com '+time(Math.round(x.after.ms/60000))+' registrados no período mais recente';
+  return '<section><h3>Próximo bloco: vale trocar?</h3><p>Se as séries tinham dificuldade parecida e você já tentou corrigir os erros de <b>'+name(a)+'</b> de outra forma, considere usar um próximo bloco livre em <b>'+name(b)+'</b>. A referência indica relevância igual ou maior e você avançou nas inéditas sem registrar mais tempo no período recente.</p>'+
+   '<ul><li>'+name(a)+': '+evidence(a)+'.</li><li>'+name(b)+': '+evidence(b)+'.</li></ul><p>Mantenha uma revisão curta do assunto que travou e reavalie com inéditas. Se a dificuldade das séries mudou ou você ainda não mudou a forma de estudar, faça um reteste comparável antes de trocar.</p>'+
+   '<small>Compara dois períodos de 14 dias; o atual pode estar incompleto. Dificuldade das questões e tempo sem registro podem variar. Não prevê pontos, não troca a agenda e não mexe nos intervalos dos flashcards.</small></section>';
+ }
+ function matrixPanel(items,ctx,advice){
+  if(!ctx)return '';
+  const {entries}=ctx;
   const ordered=adaptiveRank(items,undefined,undefined,scheduleConfig().block,ctx);
   const measured=ordered.map(t=>entries.get(t.id)).filter(e=>e?.decision&&(e.decision.band!=='A medir'||['Proteger mínimo eliminatório','Destravar conteúdo prioritário'].includes(e.decision.action)));
-  return '<details><summary>Matriz de decisão do Mentor</summary><p>Fraqueza e relevância são coisas diferentes. Se faltam dados, o Mentor sugere diagnóstico, não recuperação longa.</p>'+
+  return nextBlockPanel(advice)+'<details><summary>Matriz de decisão do Mentor</summary><p>Fraqueza e relevância são coisas diferentes. Se faltam dados, o Mentor sugere diagnóstico, não recuperação longa.</p>'+
+   (!advice?'<p><small>Troca de bloco: a medir. Sem evidência suficiente para sugerir uma troca, mantenha o plano e compare novas séries de dificuldade parecida.</small></p>':'')+
    (measured.length?'<ul>'+measured.slice(0,8).map(e=>'<li><b>'+esc(e.t.subject+' · '+e.t.name)+'</b>: '+esc(e.decision.action)+' · relevância '+esc(e.decision.relevance.toLowerCase())+' · '+esc(e.decision.band)+(e.performance.recentN?' ('+e.performance.recentOK+'/'+e.performance.recentN+' inéditas recentes)':'')+'</li>').join('')+'</ul>':'<p>A medir: ainda falta amostra individual suficiente para classificar desempenho.</p>')+
    '<small>A referência compara pesos registrados e incidências comparáveis; não prevê o percentual de questões da próxima prova. A meta de prática, configurável por matéria, não é mínimo eliminatório. Para classificar desempenho, a regra pede pelo menos 20 inéditas recentes em dois dias e mantém casos limítrofes no meio.</small></details>';
  }
  function open(){
-  const p=plan(),save=guard(),now=new Date(),items=syllabusTopics(),data=facts(p,items,now),cfg=scheduleConfig(),pref=p.mentor||{};
+  const p=plan(),save=guard(),now=new Date(),items=syllabusTopics(),cfg=scheduleConfig(),pref=p.mentor||{};
+  const ctx=typeof planningContext==='function'?planningContext(items,p,+now):null;
+  const advice=nextBlockAdvice(ctx,state.logs,p.focusHistory||[],now),data=facts(p,items,now,advice);
   const phase=cycle(p,now),live=phase.phase==='post',off=['exam','rest'].includes(phase.phase);
   const {current:c,last,mocks}=data,deadline=live?phase.exam:'',today=dayKey(now);
   const q=m=>m.questions?m.correct+'/'+m.questions+' · '+Math.round(100*m.correct/m.questions)+'%':'Sem amostra';
@@ -1258,7 +1321,7 @@ function automaticLesson(t,slot){
    <p>Semana anterior até o mesmo horário · ${time(last.minutes)} · ${q(last)}</p>
    ${data.weaknesses.length?'<details><summary>Assuntos com erros · amostra de 20 ou mais inéditas</summary>'+data.weaknesses.map(r=>'<p>'+esc(r.name)+' · '+r.ok+'/'+r.n+' acertos</p>').join('')+'</details>':'<small>Sem assunto com erros e pelo menos 20 inéditas nesta semana. O corte de 20 é uma regra de triagem.</small>'}
    ${isRfb26(p)?'<p><small>Área antiga do Estratégia: '+items.filter(t=>legacyLessonRows(t,p).length).length+' de '+items.length+' entradas têm ao menos uma aula relacionada. Um item amplo pode ter cobertura parcial no curso pré-edital.</small></p>':''}
-   ${isRfb26(p)||isProvisionalRfb26(p)||isNit(p)?'<section>'+(p.hideCourseSuggestions?'':isNit(p)?nitPanel():legacyCoursePanel())+'<button type="button" id="toggleCourses">'+(p.hideCourseSuggestions?'Mostrar sugestões de cursos':'Ocultar sugestões do Estratégia neste objetivo')+'</button></section>':''}${priorPanel(items,now)}${matrixPanel(items,p,now)}${report(items,now)}
+   ${isRfb26(p)||isProvisionalRfb26(p)||isNit(p)?'<section>'+(p.hideCourseSuggestions?'':isNit(p)?nitPanel():legacyCoursePanel())+'<button type="button" id="toggleCourses">'+(p.hideCourseSuggestions?'Mostrar sugestões de cursos':'Ocultar sugestões do Estratégia neste objetivo')+'</button></section>':''}${priorPanel(items,now)}${matrixPanel(items,ctx,advice)}${report(items,now)}
    <section><h3>Próximos passos</h3><ol>${(off?['Retome a partir de '+br(phase.resume)+', no próximo horário disponível.']:data.acts).map(a=>'<li>'+esc(a)+'</li>').join('')}</ol><small>Escolha o que couber nos blocos disponíveis. Sugestões calculadas localmente. Contagens de sessões e acertos não comprovam retenção.</small></section>
    <details><summary>Organizar a semana</summary><p>Desconte trabalho, deslocamentos, refeições, sono e compromissos antes de informar os minutos disponíveis. Reserve tempo para corrigir erros. O objetivo ativo concentra a agenda.</p><p>Nas quatro semanas finais, se houver pelo menos 60 minutos livres, o plano pode reservar um bloco misto de até 90 minutos. Use questões de assuntos diferentes da mesma disciplina. O tempo faz parte da agenda.</p></details>
    <section><h3>Simulados externos</h3><p>${trend}</p>${history||'Sem simulados até hoje.'}<small>Até cinco provas recentes. Pontuação de cada prova separada das questões inéditas.</small></section>
@@ -1375,6 +1438,6 @@ function automaticLesson(t,slot){
    catch{answer.textContent='Use Copiar no texto selecionado.'}
   }
  }
- return {decisionMatrix,priorEvidenceTotals,rowMaterial,setMaterial,nitLesson,studySelection,selectedFor,savedSelection,completionCarry,reuseCompletion,revenueConfig:()=>structuredClone(base26),isRfb26,mockReadiness,nitConfig:()=>structuredClone(nitPreset),isNit,nitPanel,correlate,coursePanel,courseUrl,courseAnchor,linkSummary,groupedEvidence,priorPanel,extract26,verify26,guideToday,sessionData,sessionFields,reviewList,cycle,phaseLabel,phaseText,records,update26,group26,evidence26,related26,entry,open,edit,link,valid,safe,projection,dayCapacity,theoryLimit,committedMinutes,facts,overdue}
+ return {nextBlockAdvice,nextBlockPanel,decisionMatrix,priorEvidenceTotals,rowMaterial,setMaterial,nitLesson,studySelection,selectedFor,savedSelection,completionCarry,reuseCompletion,revenueConfig:()=>structuredClone(base26),isRfb26,mockReadiness,nitConfig:()=>structuredClone(nitPreset),isNit,nitPanel,correlate,coursePanel,courseUrl,courseAnchor,linkSummary,groupedEvidence,priorPanel,extract26,verify26,guideToday,sessionData,sessionFields,reviewList,cycle,phaseLabel,phaseText,records,update26,group26,evidence26,related26,entry,open,edit,link,valid,safe,projection,dayCapacity,theoryLimit,committedMinutes,facts,overdue}
 })();
 if(typeof module!=='undefined')module.exports=Mentor;
