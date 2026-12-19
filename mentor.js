@@ -82,13 +82,13 @@ function groupedEvidence(items,now){
   return '<section><h3>Resultados de blocos anteriores</h3>'+blocks.map(b=>'<p><b>'+esc(b.block[0].name)+'</b> · '+b.ok+'/'+b.n+' inéditas no bloco anterior. A pontuação pertence ao conjunto. Teste os subitens sem consulta antes de voltar à teoria.</p><details><summary>Ver subitens</summary>'+b.block.slice(1).map(t=>'<p>'+esc(t.name)+'</p>').join('')+'</details>').join('')+'</section>';
  }
  function records(items,now){
-  const m=new Map(items.map(t=>[t.id,{t,n:0,ok:0,dates:new Set(),last:0,recentN:0,recentOK:0}]));
+  const m=new Map(items.map(t=>[t.id,{t,n:0,ok:0,dates:new Set(),recentDates:new Set(),last:0,recentN:0,recentOK:0}]));
   const cut=dayPlus(new Date(now),-27);cut.setHours(0,0,0,0);
   for(const l of state.logs){
    const a=m.get(l.id);
    if(!a||!l.fresh||!Number.isFinite(l.time)||l.time>+now||!(l.n>0))continue;
    a.n+=l.n;a.ok+=l.ok;a.last=Math.max(a.last,l.time);a.dates.add(dayKey(new Date(l.time)));
-   if(l.time>=+cut){a.recentN+=l.n;a.recentOK+=l.ok;if(l.uncertain&&l.time>=(a.uncertainAt||0))a.uncertainAt=l.time;if(l.uncertain===0&&l.time>=(a.checkedAt||0))a.checkedAt=l.time}
+   if(l.time>=+cut){a.recentDates.add(dayKey(new Date(l.time)));a.recentN+=l.n;a.recentOK+=l.ok;if(l.uncertain&&l.time>=(a.uncertainAt||0))a.uncertainAt=l.time;if(l.uncertain===0&&l.time>=(a.checkedAt||0))a.checkedAt=l.time}
   }
   for(const a of m.values()){
    const n=a.recentN,k=a.recentOK;
@@ -160,6 +160,7 @@ function groupedEvidence(items,now){
    (k.startsWith('g:')||k.startsWith('t:')&&p.ids.includes(k.slice(2)))&&obj(m)&&safe(m.url)&&[m.label,m.ref].every(v=>typeof v==='string'&&v.length<=200))))return false;
   if(p.mentor!==undefined){
    const m=p.mentor;if(!obj(m)||!Number.isInteger(m.unit)||m.unit<0||m.unit>6000||!Number.isInteger(m.reserve)||m.reserve<0||m.reserve>90)return false;
+   if(m.prioritize!==undefined&&typeof m.prioritize!=='boolean')return false;
    if(m.parts!=null&&(!Array.isArray(m.parts)||m.parts.length!==3||!m.parts.every(x=>Number.isInteger(x)&&x>=0&&x<=2000)||!sum(m.parts)))return false;
    if(m.pause&&(!date(m.pause.start)||!date(m.pause.end)||m.pause.start>m.pause.end))return false;
   }
@@ -186,6 +187,57 @@ function groupedEvidence(items,now){
    }
   }
   return pending;
+ }
+ function verifiedCycle(p,c){
+  return c.phase==='post'&&(isRfb26(p)||p.edital?.schedule?.date===c.exam&&p.edital.schedule.url&&p.edital.schedule.reference);
+ }
+ function studySelection(items,p,today,budget,ctx){
+  const candidates=items.filter(t=>p.stages?.[t.id]!==2&&ctx.entries.get(t.id)?.macro>0);
+  const buckets=new Map();
+  for(const t of candidates){
+   if(!buckets.has(t.group))buckets.set(t.group,[]);
+   buckets.get(t.group).push(ctx.entries.get(t.id));
+  }
+  const review=items.filter(t=>p.stages?.[t.id]===2);
+  const risks=new Set(),byGroup=ctx.byGroup;
+  const official=isRfb26(p)?evidence26(p,+today):null;
+  for(const [g,list] of byGroup){
+   const sample=list.map(t=>ctx.entries.get(t.id)?.performance).filter(Boolean);
+   const dates=new Set(sample.flatMap(a=>[...(a.recentDates||[])]));
+   const n=sum(sample.map(x=>x.recentN)),ok=sum(sample.map(x=>x.recentOK));
+   const rr=official&&official[group26(g)];
+   if(rr?.zero||rr?.danger||n>=20&&dates.size>=2&&ok/n<.5)risks.add(g);
+  }
+  const groups=[...buckets].map(([g,entries])=>{
+   const ranked=studyTopicOrder(entries,p,ctx),pending=ranked.slice(),pool=[];
+   while(pending.length){
+    const ready=pending.findIndex(e=>!(p.incidence?.[e.t.id]?.prerequisites||[]).some(name=>pending.some(k=>k!==e&&normal(k.t.name)===normal(name))));
+    pool.push(pending.splice(ready<0?0:ready,1)[0]);
+   }
+   return {g,weight:ctx.weights.get(g).value,pool,used:0};
+  });
+  const order=[];
+  const pick=(row)=>{order.push(row.pool.shift().t);row.used++};
+  const rank=(a,b)=>Number(risks.has(b.g))-Number(risks.has(a.g))||b.weight-a.weight;
+  for(const row of groups.slice().sort(rank))pick(row);
+  while(groups.some(g=>g.pool.length)){
+   const value=g=>g.weight*(risks.has(g.g)?1.35:1)/(1+g.used);
+   const choices=groups.filter(g=>g.pool.length).sort((a,b)=>value(b)-value(a)||rank(a,b));
+   pick(choices[0]);
+  }
+  const fits=budget>=buckets.size,keep=order.slice(0,Math.max(0,budget)),later=order.slice(Math.max(0,budget));
+  return {keep,later,review,risks,fits,minimum:buckets.size,allow:fits&&later.length?new Set(keep.map(t=>t.id)):null};
+ }
+ function selectedFor(items,p,today,cfg,pause,ctx,{unit,reserve,deadline}){
+  if(!(unit>0)||!deadline||deadline<=dayKey(today))return null;
+  const slots=projection(dayPlus(today,1),deadline,cfg.minutes,pause,1,reserve)[0].net;
+  return studySelection(items,p,today,Math.floor(slots/unit),ctx);
+ }
+ function savedSelection(items,p,today,cfg,pause,ctx){
+  const cycleNow=ctx.cycle,m=p.mentor;
+  if(!m?.prioritize||!verifiedCycle(p,cycleNow))return null;
+  const unit=m.parts?sum(m.parts):m.unit||facts(p,items,today).unit;
+  return selectedFor(items,p,today,cfg,pause,ctx,{unit,reserve:m.parts?0:m.reserve,deadline:cycleNow.exam});
  }
  function projection(start,deadline,minutes,pause,work,reserve){
   const out=[0,30,60].map(extra=>({extra,capacity:0,finish:null}));
@@ -292,6 +344,17 @@ function reuseCompletion(p){
  if(ids.size){p.stages={...p.stages};for(const id of ids)p.stages[id]=2}
  return ids.size;
 }
+// An unchanged item can reuse an actual Analista sample. Do not propagate a single
+// category percentage over split items or pass Auditor proxies off as Analista data.
+function carryExactIncidence(previous,next,source){
+ const extra=new Set(next.practiceOnly||[]),valid=p=>p&&Number.isFinite(p.value)&&typeof p.source==='string'&&p.source.trim()&&!/afrfb|auditor fiscal|proxy/i.test(normal(p.source));
+ const exact=source.filter(t=>previous.ids.includes(t.id)&&valid(previous.incidence?.[t.id]));
+ const targets=next.ids.filter(id=>!extra.has(id)&&next.edital?.bindings?.[id]).map(id=>({...next.edital.bindings[id],id}));
+ for(const m of correlate(exact,targets)){
+  if(m.block.length!==1||next.incidence?.[m.v.id])continue;
+  (next.incidence??={})[m.v.id]=structuredClone(previous.incidence[m.prev.id]);
+ }
+}
 function update26(x,conf=base26){
  verify26(conf);
  const p=x.plans[x.active];
@@ -299,7 +362,8 @@ function update26(x,conf=base26){
  if(!isRevenueAnalyst(p))throw Error('Selecione o objetivo de Analista da Receita.');
  const draft=contestPresetDraft(conf,'RFB.json');draft.role=p.name;
  const imported=makePlan(draft,false);applyPreset(imported,draft.preset);
- const next=updateContestPlan(p,imported.plan,topics(),false);
+ const previous=topics(),next=updateContestPlan(p,imported.plan,previous,false);
+ carryExactIncidence(p,next,previous);
  next.priorityConfig={...priorityConfig(p),mode:'intensive',deadline:conf.examDay};
  reuseCompletion(next);
  next.post26=true;next.mentor={reserve:25,unit:0,...p.mentor};
@@ -417,16 +481,22 @@ function nitA(k,cap=''){
  return '<a target="_blank" rel="noopener noreferrer" href="'+esc(nitURL(k))+'">'+esc(nitCourses[k][1])+' ↗</a>'+(cap?' · cap. '+esc(cap):' · consultar índice');
 }
 function nitPanel(){
- return '<details><summary>Estratégia · 11 cursos do ISS Niterói</summary><p>Pré-edital · referência de 2015 e pesos específicos estimados. Confira atualizações. O link abre o curso. Localize o capítulo sugerido no índice do LDI.</p>'+[1,12,2,7,8,3,4,5,6,11,9].map(k=>'<p>'+nitA(k)+'</p>').join('')+'</details>';
+ return '<details><summary>Estratégia · 11 cursos do ISS Niterói</summary><p>Pré-edital · referência de 2015 e pesos específicos estimados. Em Hoje e Assuntos, use as aulas verificadas da área antiga. Os índices abaixo também ficam disponíveis quando não houver aula direta confirmada.</p>'+[1,12,2,7,8,3,4,5,6,11,9].map(k=>'<p>'+nitA(k)+'</p>').join('')+'</details>';
 }
 
 const nitPreset={"format": "assistente-concurso-v1", "name": "ISS Niterói — Fiscal de Tributos | Pré-edital", "source": "Edital SMF Niterói nº 1, 06/10/2015, FGV, itens 9.9 e Anexo I, pp. 23–25. Conteúdo sintetizado e atualizações complementares identificadas. Pesos específicos provisórios: estimativa de planejamento, não oficiais. https://conhecimento.fgv.br/concursos/smfniteroi", "examDay": "Novo edital e data da prova não confirmados.", "groups": [{"name": "Língua Portuguesa", "weight": 20, "note": "20 questões no edital de 2015.", "body": "Interpretação de textos e gêneros textuais\nEstrutura e organização textual\nSemântica e vocabulário\nClasses gramaticais e flexões\nFormação de palavras\nTempos e modos verbais\nSintaxe da oração e do período\nCoordenação e subordinação\nConcordância nominal e verbal\nRegência e transitividade\nColocação pronominal\nCoesão textual\nOrtografia e acentuação\nCrase\nPontuação\nFiguras de linguagem\nReescrita, paralelismo e variação linguística"}, {"name": "Matemática Financeira", "weight": 10, "note": "10 questões no edital de 2015.", "body": "Juros simples e compostos; valor presente e futuro\nTaxas e prazos, inclusive fracionários\nEquivalência de capitais e fluxo de caixa\nSéries uniformes de pagamentos e perpetuidades\nTaxas proporcionais, equivalentes, nominais e efetivas\nTaxas reais, aparentes, brutas e líquidas; inflação\nAmortização: Price, SAC, misto e variável\nDescontos comerciais e racionais, simples e compostos\nTaxa implícita de juros\nAnálise de investimentos: VPL, TIR e fluxo incremental\nProjetos independentes e mutuamente excludentes"}, {"name": "Noções de Informática", "weight": 10, "note": "10 questões no edital de 2015.", "body": "Hardware, armazenamento e representação de dados\nPeriféricos\nRedes, equipamentos e protocolos\nAmeaças digitais e segurança da informação\nSistemas de informação e documentação\nFundamentos de bancos de dados e Access\nComputação em nuvem\nPlanilhas eletrônicas e Excel avançado\nEditores de texto\nNavegadores e mecanismos de busca\nSistemas operacionais"}, {"name": "Direito Tributário", "weight": 32, "note": "Peso de planejamento estimado, incluindo legislação municipal; o edital não individualizou os 80 pontos específicos.", "body": "Receitas públicas e Sistema Tributário Nacional\nCompetência e capacidade tributária\nPrincípios e limitações constitucionais ao poder de tributar\nEspécies tributárias e tributos federais, estaduais e municipais\nRepartição de receitas tributárias\nFontes, vigência, aplicação, interpretação e integração da legislação tributária\nObrigação principal e acessória; fato gerador\nIncidência, imunidade e isenção; domicílio tributário\nSujeitos ativo e passivo; responsabilidade e substituição tributária\nBase de cálculo e alíquota\nCrédito tributário e modalidades de lançamento\nSuspensão, extinção e exclusão do crédito tributário\nFiscalização, administração e sigilo fiscal; sonegação\nDívida ativa, certidões e restituição de indébito\nProcesso administrativo e judicial tributário\nExecução fiscal e Lei 6.830/1980; ações tributárias\nCódigo Tributário de Niterói (Lei 2.597/2008, texto vigente)\nReforma tributária e transição: atualização complementar pré-edital"}, {"name": "Direito Constitucional", "weight": 8, "note": "Peso estimado de planejamento, não distribuição oficial.", "body": "Teoria constitucional, poder constituinte e eficácia das normas\nInterpretação constitucional, emendas e limites à reforma\nPrincípios fundamentais e controle de constitucionalidade\nDireitos e garantias fundamentais e direitos sociais\nOrganização federativa e repartição de competências\nAutonomia e intervenção dos entes federados\nMunicípios e Lei Orgânica de Niterói\nControle externo e Tribunais de Contas\nPoder Legislativo, imunidades e CPIs\nProcesso legislativo e medidas provisórias\nPoder Executivo, regulamentação e prestação de contas\nPoder Judiciário e Ministério Público\nSistema Tributário Nacional e limitações constitucionais\nOrdem econômica, financeira e social"}, {"name": "Direito Administrativo", "weight": 8, "note": "Peso estimado; estudar legislação atualizada.", "body": "Conceito, fontes e princípios administrativos\nAdministração direta e indireta; descentralização e desconcentração\nAutarquias, agências, fundações, estatais e consórcios\nEntidades paraestatais e organizações sociais; órgãos públicos\nAgentes públicos; cargos, provimento e concurso\nRegime dos servidores: acumulação, estabilidade, remuneração e responsabilidade\nAtos administrativos: elementos, atributos, classificação e invalidação\nPoderes administrativos e poder de polícia; abuso de poder\nServiços públicos, concessão, permissão e autorização\nLicitações e contratos administrativos (legislação vigente, incluindo Lei 14.133/2021)\nConvênios, consórcios e contratos de gestão\nBens públicos\nResponsabilidade civil do Estado\nImprobidade e anticorrupção (legislação vigente)\nControle administrativo interno e externo"}, {"name": "Direito Civil", "weight": 8, "note": "Peso estimado de planejamento.", "body": "Normas jurídicas, interpretação e aplicação da lei no tempo e no espaço\nDireito subjetivo, potestativo, adquirido e expectativa de direito\nPessoas naturais e jurídicas, desconsideração e domicílio\nBens e fatos jurídicos\nNegócios jurídicos, atos ilícitos e abuso de direito\nPrescrição e decadência\nObrigações: modalidades, transmissão, adimplemento e inadimplemento\nContratos em geral e espécies; atos unilaterais\nResponsabilidade civil\nPosse, propriedade e direitos reais\nSuperfície, servidões, usufruto, uso e habitação\nPromessa de compra, penhor, hipoteca e anticrese\nDireito de família, união estável, tutela e curatela\nSucessão legítima e testamentária; inventário e partilha"}, {"name": "Direito Empresarial", "weight": 8, "note": "Peso estimado de planejamento; atualizar institutos revogados.", "body": "Empresário, registro, requisitos, impedimentos e escrituração\nEmpresário individual e sociedades limitadas unipessoais (atualização da antiga EIRELI)\nEstabelecimento empresarial e trespasse\nSociedades simples e empresárias\nSociedade em conta de participação\nSociedade limitada: capital, administração, sócios e dissolução\nSociedade anônima: capital, valores mobiliários, órgãos e acionistas\nTransformação, incorporação, fusão e cisão\nContratos empresariais: compra e venda, leasing, franquia e factoring\nTítulos de crédito: princípios, letra de câmbio, duplicata, cheque e cédulas\nInsolvência, falência e recuperação judicial e extrajudicial"}, {"name": "Contabilidade Geral e Societária", "weight": 16, "note": "Peso estimado; estudar CPC e normas vigentes.", "body": "Patrimônio, ativo, passivo e patrimônio líquido\nFatos contábeis, contas patrimoniais e de resultado\nPlano de contas, partidas dobradas, caixa e competência\nApuração de resultados e controle de estoques\nLegislação societária e pronunciamentos CPC vigentes\nEstrutura conceitual das demonstrações contábeis\nApresentação das demonstrações e notas explicativas\nBalanço patrimonial e DRE\nDFC pelos métodos direto e indireto\nDVA e DMPL\nMensuração de ativos e passivos\nImobilizado, depreciação e intangível\nAnálise vertical e horizontal e indicadores de liquidez, estrutura, rentabilidade e lucratividade\nPrazos e ciclos\nConsolidação de demonstrações e destinação do resultado"}], "incidences": [], "strategy": {"mode": "adaptive", "deadline": "", "coverage": 85, "unknownShare": 20}, "minimums": {}};
 function isNit(p){return normal(p.name)===normal(nitPreset.name)||(/niteroi/.test(normal(p.name))&&/fiscal de tributos/.test(normal(p.name))&&p.ref===nitPreset.source)}
 let nitCache;const nitTable=()=>nitCache??=new Map(nitPreset.groups.flatMap((g,i)=>g.body.split('\n').map((name,j)=>[normal(g.name)+'|'+normal(name),nitPair(i,j)])));
+// Only stable, directly observed lesson routes from the ISS Niterói legacy catalog.
+const nitLegacy={"Direito Tributário":{"Receitas públicas e Sistema Tributário Nacional":[[303146,2859349,"Aula 00 · Sistema Tributário e tributos municipais (parcial)"],[302950,2857067,"Aula 18 · Repartição de receitas (parcial)"]],"Competência e capacidade tributária":[[302950,2857052,"Aula 03 · Competência tributária (parcial)"]],"Princípios e limitações constitucionais ao poder de tributar":[[302950,2857050,"Aula 01 · Princípios e limitações"],[302950,2857051,"Aula 02 · Imunidades"]],"Espécies tributárias e tributos federais, estaduais e municipais":[[302950,2857049,"Aula 00 · Espécies tributárias"],[302950,2857062,"Aula 13 · Tributos da União"],[302950,2857063,"Aula 14 · Tributos dos Estados e do DF"],[302950,2857064,"Aula 15 · Tributos municipais"]],"Repartição de receitas tributárias":[[302950,2857067,"Aula 18 · Repartição de receitas tributárias"]],"Fontes, vigência, aplicação, interpretação e integração da legislação tributária":[[302950,2857053,"Aula 04 · Fontes e legislação tributária (parcial)"]],"Obrigação principal e acessória; fato gerador":[[302950,2857054,"Aula 05 · Obrigação tributária e fato gerador"]],"Incidência, imunidade e isenção; domicílio tributário":[[302950,2857054,"Aula 05 · Incidência, isenção e domicílio"],[302950,2857051,"Aula 02 · Imunidades"]],"Sujeitos ativo e passivo; responsabilidade e substituição tributária":[[302950,2857055,"Aula 06 · Responsabilidade e substituição tributária (parcial)"]],"Base de cálculo e alíquota":[[302950,2857055,"Aula 06 · Base de cálculo e alíquota"]],"Crédito tributário e modalidades de lançamento":[[302950,2857056,"Aula 07 · Lançamento: efeitos e modalidades"]],"Suspensão, extinção e exclusão do crédito tributário":[[302950,2857057,"Aula 08 · Suspensão"],[302950,2857058,"Aula 09 · Extinção"],[302950,2857059,"Aula 10 · Exclusão"]],"Fiscalização, administração e sigilo fiscal; sonegação":[[302950,2857061,"Aula 12 · Administração, fiscalização e sigilo fiscal (parcial)"]],"Dívida ativa, certidões e restituição de indébito":[[302950,2857061,"Aula 12 · Dívida ativa, certidões e repetição de indébito"]],"Processo administrativo e judicial tributário":[[302950,2857068,"Aula 19 · Processo judicial tributário (parcial; PDF)"]],"Execução fiscal e Lei 6.830/1980; ações tributárias":[[302950,2857068,"Aula 19 · Execução fiscal e ações tributárias (PDF)"]],"Código Tributário de Niterói (Lei 2.597/2008, texto vigente)":[[303146,2859356,"Aula 07 · ISS no Código Tributário Municipal (parcial)"],[303146,2859357,"Aula 08 · IPTU no Código Tributário Municipal (parcial)"],[303146,2859358,"Aula 09 · ITBI no Código Tributário Municipal (parcial)"]],"Reforma tributária e transição: atualização complementar pré-edital":[[302950,2857065,"Aula 16 · IBS (parcial)"],[302950,2857066,"Aula 17 · CBS (parcial)"]]},"Direito Civil":{"Normas jurídicas, interpretação e aplicação da lei no tempo e no espaço":[[302954,2857143,"Aula 00 · Normas jurídicas, interpretação e aplicação"]],"Direito subjetivo, potestativo, adquirido e expectativa de direito":[[302954,2857143,"Aula 00 · Direito subjetivo e situações jurídicas (parcial)"]],"Pessoas naturais e jurídicas, desconsideração e domicílio":[[302954,2857144,"Aula 01 · Pessoas naturais"],[302954,2857145,"Aula 02 · Pessoas jurídicas, desconsideração e domicílio"]],"Bens e fatos jurídicos":[[302954,2857146,"Aula 03 · Bens"],[302954,2857147,"Aula 04 · Fatos e atos jurídicos"]],"Negócios jurídicos, atos ilícitos e abuso de direito":[[302954,2857147,"Aula 04 · Negócios jurídicos"],[302954,2857148,"Aula 05 · Ilícitos e abuso de direito"]],"Prescrição e decadência":[[302954,2857149,"Aula 06 · Prescrição e decadência"]],"Obrigações: modalidades, transmissão, adimplemento e inadimplemento":[[302954,2857150,"Aula 07 · Modalidades e transmissão das obrigações"],[302954,2857151,"Aula 08 · Adimplemento e inadimplemento"]],"Contratos em geral e espécies; atos unilaterais":[[302954,2857152,"Aula 09 · Contratos em geral"],[302954,2857153,"Aula 10 · Espécies de contrato e atos unilaterais"]],"Responsabilidade civil":[[302954,2857154,"Aula 11 · Responsabilidade civil"]],"Posse, propriedade e direitos reais":[[302954,2857155,"Aula 12 · Posse, propriedade e direitos reais"]],"Superfície, servidões, usufruto, uso e habitação":[[302954,2857156,"Aula 13 · Superfície, servidões, usufruto, uso e habitação"]],"Promessa de compra, penhor, hipoteca e anticrese":[[302954,2857156,"Aula 13 · Promitente comprador, penhor e hipoteca (parcial)"]],"Direito de família, união estável, tutela e curatela":[[302954,2857157,"Aula 14 · Família, união estável, tutela e curatela"]],"Sucessão legítima e testamentária; inventário e partilha":[[302954,2857158,"Aula 15 · Sucessão, inventário e partilha"]]},"Direito Empresarial":{"Empresário, registro, requisitos, impedimentos e escrituração":[[303208,2860319,"Aula 00 · Teoria da empresa e empresário"],[303208,2860320,"Aula 01 · Registro e escrituração"]],"Empresário individual e sociedades limitadas unipessoais (atualização da antiga EIRELI)":[[303208,2860319,"Aula 00 · Empresário (parcial)"],[303208,2860322,"Aula 03 · Sociedade limitada (parcial)"]],"Estabelecimento empresarial e trespasse":[[303208,2860320,"Aula 01 · Estabelecimento empresarial (parcial)"]],"Sociedades simples e empresárias":[[303208,2860321,"Aula 02 · Classificação das sociedades"],[303208,2860322,"Aula 03 · Sociedades simples e limitadas"]],"Sociedade em conta de participação":[[303208,2860321,"Aula 02 · Sociedade em conta de participação"]],"Sociedade limitada: capital, administração, sócios e dissolução":[[303208,2860322,"Aula 03 · Sociedade limitada"],[303208,2860325,"Aula 06 · Dissolução, liquidação e extinção"]],"Sociedade anônima: capital, valores mobiliários, órgãos e acionistas":[[303208,2860323,"Aula 04 · Sociedade anônima I"],[303208,2860324,"Aula 05 · Sociedade anônima II"]],"Transformação, incorporação, fusão e cisão":[[303208,2860325,"Aula 06 · Operações societárias"]],"Contratos empresariais: compra e venda, leasing, franquia e factoring":[[303208,2860330,"Aula 11 · Compra e venda e contratos empresariais (parcial)"]],"Títulos de crédito: princípios, letra de câmbio, duplicata, cheque e cédulas":[[303208,2860328,"Aula 09 · Títulos de crédito (parcial)"]],"Insolvência, falência e recuperação judicial e extrajudicial":[[303208,2860326,"Aula 07 · Falência"],[303208,2860327,"Aula 08 · Recuperação judicial e extrajudicial"]]},"Matemática Financeira":{"Juros simples e compostos; valor presente e futuro":[[303203,2860238,"Aula 00 · Juros simples"],[303203,2860239,"Aula 01 · Juros compostos"]],"Taxas e prazos, inclusive fracionários":[[303203,2860241,"Aula 03 · Taxas (correspondência parcial)"]],"Equivalência de capitais e fluxo de caixa":[[303203,2860242,"Aula 04 · Equivalência de capitais (correspondência parcial)"]],"Taxas proporcionais, equivalentes, nominais e efetivas":[[303203,2860241,"Aula 03 · Taxas"]],"Taxas reais, aparentes, brutas e líquidas; inflação":[[303203,2860241,"Aula 03 · Taxas (correspondência parcial)"]],"Amortização: Price, SAC, misto e variável":[[303203,2860244,"Aula 06 · Sistemas de amortização"]],"Descontos comerciais e racionais, simples e compostos":[[303203,2860240,"Aula 02 · Operações de desconto"]],"Análise de investimentos: VPL, TIR e fluxo incremental":[[303203,2860243,"Aula 05 · Análise de investimentos"]],"Projetos independentes e mutuamente excludentes":[[303203,2860243,"Aula 05 · Análise de investimentos (correspondência parcial)"]]},"Contabilidade Geral e Societária":{"Patrimônio, ativo, passivo e patrimônio líquido":[[303213,2860404,"Aula 04 · Balanço: ativo circulante"],[303213,2860406,"Aula 06 · Ativo não circulante"],[303213,2860408,"Aula 08 · Passivo"],[303213,2860410,"Aula 10 · Patrimônio líquido I"],[303213,2860411,"Aula 11 · Patrimônio líquido II"]],"Fatos contábeis, contas patrimoniais e de resultado":[[303213,2860401,"Aula 02 · Plano de contas e lançamentos (correspondência parcial)"],[303213,2860403,"Aula 03 · Apuração do resultado (correspondência parcial)"]],"Plano de contas, partidas dobradas, caixa e competência":[[303213,2860401,"Aula 02 · Plano de contas, partidas dobradas e lançamentos"],[303213,2860402,"Aula 02 · Plano de contas e lançamentos II"],[303213,2860403,"Aula 03 · Regimes de caixa e de competência"]],"Apuração de resultados e controle de estoques":[[303213,2860403,"Aula 03 · Apuração de resultados"],[303213,2860405,"Aula 05 · Estoques"],[303213,2860424,"Aula 24 · Estoques (CPC 16)"]],"Legislação societária e pronunciamentos CPC vigentes":[[303213,2860404,"Aula 04 · Demonstrações pela legislação societária e CPC (correspondência parcial)"]],"Estrutura conceitual das demonstrações contábeis":[[303213,2860417,"Aula 17 · Estrutura conceitual (CPC 00)"]],"Apresentação das demonstrações e notas explicativas":[[303213,2860421,"Aula 21 · Apresentação das demonstrações (CPC 26)"]],"Balanço patrimonial e DRE":[[303213,2860404,"Aula 04 · Balanço patrimonial"],[303213,2860412,"Aula 12 · Demonstração do resultado do exercício"]],"DFC pelos métodos direto e indireto":[[303213,2860414,"Aula 14 · DFC: métodos direto e indireto"]],"DVA e DMPL":[[303213,2860415,"Aula 15 · Demonstração do valor adicionado"],[303213,2860413,"Aula 13 · Mutações do patrimônio líquido"]],"Mensuração de ativos e passivos":[[303213,2860418,"Aula 18 · Redução ao valor recuperável (correspondência parcial)"],[303213,2860420,"Aula 20 · Provisões e passivos contingentes (correspondência parcial)"]],"Imobilizado, depreciação e intangível":[[303213,2860422,"Aula 22 · Imobilizado (CPC 27)"],[303213,2860419,"Aula 19 · Intangível (CPC 04)"]],"Análise vertical e horizontal e indicadores de liquidez, estrutura, rentabilidade e lucratividade":[[303214,2860464,"Aula 02 · Análise vertical e horizontal (correspondência parcial)"]],"Consolidação de demonstrações e destinação do resultado":[[303213,2860429,"Aula 29 · Demonstrações consolidadas"],[303213,2860413,"Aula 13 · Lucros ou prejuízos acumulados (correspondência parcial)"]]},"Língua Portuguesa":{"Interpretação de textos e gêneros textuais":[[302841,2855749,"Aula 14 · Gêneros, construção e sentido do texto"]],"Estrutura e organização textual":[[302841,2855749,"Aula 14 · Elementos de construção do texto"],[302841,2855747,"Aula 12 · Coesão e reescrita"]],"Semântica e vocabulário":[[302841,2855748,"Aula 13 · Semântica e campos semânticos"]],"Classes gramaticais e flexões":[[302841,2855736,"Aula 01 · Classes gramaticais e flexão nominal"],[302841,2855737,"Aula 02 · Preposições e conjunções"],[302841,2855738,"Aula 03 · Pronomes"],[302841,2855739,"Aula 04 · Verbos e flexão verbal"]],"Formação de palavras":[[302841,2855741,"Aula 06 · Formação de palavras"]],"Tempos e modos verbais":[[302841,2855739,"Aula 04 · Tempos e modos verbais"]],"Sintaxe da oração e do período":[[302841,2855742,"Aula 07 · Frase, oração, período e seus termos"],[302841,2855743,"Aula 08 · Coordenação e subordinação"]],"Coordenação e subordinação":[[302841,2855743,"Aula 08 · Coordenação e subordinação"]],"Concordância nominal e verbal":[[302841,2855745,"Aula 10 · Concordância nominal e verbal"]],"Regência e transitividade":[[302841,2855746,"Aula 11 · Transitividade e regência"]],"Colocação pronominal":[[302841,2855738,"Aula 03 · Colocação pronominal"]],"Coesão textual":[[302841,2855747,"Aula 12 · Coesão textual"]],"Ortografia e acentuação":[[302841,2855735,"Aula 00 · Ortografia e acentuação"]],"Crase":[[302841,2855746,"Aula 11 · Emprego da crase"]],"Pontuação":[[302841,2855744,"Aula 09 · Pontuação"]],"Figuras de linguagem":[[302841,2855748,"Aula 13 · Figuras de linguagem"]],"Reescrita, paralelismo e variação linguística":[[302841,2855747,"Aula 12 · Reescrita"],[302841,2855743,"Aula 08 · Paralelismo"],[302841,2855750,"Aula 15 · Variação linguística"]]},"Noções de Informática":{"Hardware, armazenamento e representação de dados":[[302843,2855791,"Aula 15 · Componentes, armazenagem e dados"]],"Redes, equipamentos e protocolos":[[302843,2855776,"Aula 00 · Redes: protocolos e equipamentos"],[302843,2855777,"Aula 01 · Redes: protocolos e equipamentos"]],"Ameaças digitais e segurança da informação":[[302843,2855786,"Aula 10 · Boas práticas de segurança"],[302843,2855787,"Aula 11 · Ataques maliciosos"],[302843,2855788,"Aula 12 · Mecanismos de defesa"]],"Sistemas de informação e documentação":[[302843,2855792,"Aula 16 · Sistemas de informação e documentação"]],"Fundamentos de bancos de dados e Access":[[302843,2855793,"Aula 17 · Princípios de bancos de dados"],[302843,2855785,"Aula 09 · MS Access"]],"Computação em nuvem":[[302843,2855778,"Aula 02 · Computação em nuvem"]],"Planilhas eletrônicas e Excel avançado":[[302843,2855781,"Aula 05 · Planilhas e Excel avançado"],[302843,2855782,"Aula 06 · Planilhas e Calc"]],"Editores de texto":[[302843,2855783,"Aula 07 · Word"],[302843,2855784,"Aula 08 · Writer"]],"Navegadores e mecanismos de busca":[[302843,2855779,"Aula 03 · Mecanismos de busca"],[302843,2855780,"Aula 04 · Navegadores"]],"Sistemas operacionais":[[302843,2855789,"Aula 13 · Windows"],[302843,2855790,"Aula 14 · Linux"]]},"Direito Constitucional":{"Teoria constitucional, poder constituinte e eficácia das normas":[[302944,2856957,"Aula 00 · Teoria da Constituição, poder constituinte e eficácia"]],"Interpretação constitucional, emendas e limites à reforma":[[302944,2856965,"Aula 08 · Emendas e limites à reforma (parte do tópico)"]],"Princípios fundamentais e controle de constitucionalidade":[[302944,2856973,"Aula 16 · Controle de constitucionalidade (parte do tópico)"]],"Direitos e garantias fundamentais e direitos sociais":[[302944,2856961,"Aula 04 · Direitos sociais (parte do tópico)"]],"Organização federativa e repartição de competências":[[302944,2856962,"Aula 05 · Organização federativa e competências"]],"Controle externo e Tribunais de Contas":[[302944,2856964,"Aula 07 · Controle parlamentar (parte do tópico)"],[302944,2856966,"Aula 09 · Prestação de contas dos prefeitos (parte do tópico)"]],"Poder Legislativo, imunidades e CPIs":[[302944,2856964,"Aula 07 · Legislativo, imunidades e CPIs"]],"Processo legislativo e medidas provisórias":[[302944,2856965,"Aula 08 · Processo legislativo (parte do tópico)"]],"Poder Executivo, regulamentação e prestação de contas":[[302944,2856966,"Aula 09 · Poder Executivo, regulamentação e contas"]],"Poder Judiciário e Ministério Público":[[302944,2856967,"Aula 10 · Poder Judiciário (parte do tópico)"]],"Sistema Tributário Nacional e limitações constitucionais":[[302944,2856969,"Aula 12 · Sistema Tributário, competências e limites"]],"Ordem econômica, financeira e social":[[302944,2856970,"Aula 13 · Orçamento e finanças (parte do tópico)"],[302944,2856972,"Aula 15 · Ordem social (parte do tópico)"]]},"Direito Administrativo":{"Conceito, fontes e princípios administrativos":[[302956,2857191,"Aula 00 · Regime e princípios administrativos"],[302956,2857192,"Aula 01 · Conceito, objeto e fontes"]],"Administração direta e indireta; descentralização e desconcentração":[[302956,2857196,"Aula 05 · Organização, descentralização e desconcentração"]],"Autarquias, agências, fundações, estatais e consórcios":[[302956,2857196,"Aula 05 · Autarquias, agências e fundações"],[302956,2857197,"Aula 06 · Consórcios públicos"]],"Entidades paraestatais e organizações sociais; órgãos públicos":[[302956,2857198,"Aula 07 · Paraestatais e organizações sociais (parte do tópico)"]],"Agentes públicos; cargos, provimento e concurso":[[302956,2857199,"Aula 08 · Agentes públicos, cargos e concurso"]],"Regime dos servidores: acumulação, estabilidade, remuneração e responsabilidade":[[302956,2857199,"Aula 08 · Regime de servidores, acumulação e estabilidade (parte do tópico)"]],"Poderes administrativos e poder de polícia; abuso de poder":[[302956,2857193,"Aula 02 · Poderes administrativos e de polícia"]],"Serviços públicos, concessão, permissão e autorização":[[302956,2857204,"Aula 13 · Serviços públicos, concessão, permissão e autorização"]],"Licitações e contratos administrativos (legislação vigente, incluindo Lei 14.133/2021)":[[302956,2857200,"Aula 09 · Licitações na Lei 14.133/2021, parte I"],[302956,2857202,"Aula 11 · Contratos administrativos na Lei 14.133/2021"]],"Convênios, consórcios e contratos de gestão":[[302956,2857203,"Aula 12 · Convênios"],[302956,2857197,"Aula 06 · Consórcios públicos"],[302956,2857202,"Aula 11 · Contratos de gestão"]],"Bens públicos":[[302956,2857208,"Aula 17 · Bens públicos"]],"Responsabilidade civil do Estado":[[302956,2857205,"Aula 14 · Responsabilidade civil do Estado"]],"Improbidade e anticorrupção (legislação vigente)":[[302956,2857207,"Aula 16 · Improbidade administrativa"],[302956,2857209,"Aula 18 · Lei Anticorrupção"]],"Controle administrativo interno e externo":[[302956,2857206,"Aula 15 · Controle administrativo interno e externo"]]}};
 function nitLesson(t){
+ const courses=Object.entries(nitLegacy).find(([group])=>normal(group)===normal(t.group))?.[1];
+ const verified=courses&&Object.entries(courses).find(([topic])=>normal(topic)===normal(t.name))?.[1];
+ if(verified?.length)return '<div class="actions"><small>Estratégia · área antiga · aulas relacionadas</small>'+verified.map(([c,a,label])=>materialAnchor({url:'https://www.estrategiaconcursos.com.br/app/dashboard/cursos/'+c+'/aulas/'+a},label)).join(' ')+'</div>';
  const pair=nitTable().get(normal(t.group)+'|'+normal(t.name));
- return pair?'<p>Estratégia · '+nitA(...pair)+'</p>':'';
+ return pair?'<p>Estratégia · índice do curso (sem aula direta confirmada) · '+nitA(...pair)+'</p>':'';
 }
+
 const course26={
 0:['direito-constitucional','Direito Constitucional'],1:['financas-publicas-itens-3-1-ao-3-2','Finanças Públicas'],3:['lingua-inglesa','Inglês'],4:['direito-administrativo','Direito Administrativo'],5:['fluencia-em-dados','Fluência em Dados'],6:['contabilidade-geral','Contabilidade Geral','-profs-julio-cardozo-luciano-rosa-e-silvio-sande'],7:['direito-previdenciario','Previdenciário','-prof-rubens-mauricio'],9:['raciocinio-logico-matematico','Raciocínio Lógico'],10:['direito-tributario','Direito Tributário'],11:['financas-publicas-itens-3-2-1-a-3-2-3','Receitas públicas'],13:['passo-estrategico-de-lingua-portuguesa','Português · Passo Estratégico'],14:['discursiva','Discursiva'],16:['estatistica','Estatística'],17:['administracao-geral','Administração Geral'],18:['administracao-publica','Administração Pública'],21:['legislacao-tributaria','Legislação Tributária'],28:['legislacao-aduaneira','Legislação Aduaneira','-equipe-comercio-exterior-e-legislacao-aduaneira'],29:['portugues','Português · Felipe Luccas','-prof-felipe-luccas']};
 function courseUrl(i){
@@ -1017,7 +1087,7 @@ function automaticLesson(t,slot){
  function rowMaterial(t){
   const m=materialFor(t);
   if(m)return materialAnchor(m,'Abrir aula')+' '+btn('Editar material','mentorLink',t.id);
-  if(isProvisionalRfb26(plan())||isRfb26(plan()))return link(t,null,false)||btn('Material','mentorLink',t.id);
+  if(isProvisionalRfb26(plan())||isRfb26(plan())||isNit(plan()))return link(t,null,false)||btn('Material','mentorLink',t.id);
   return btn('Material','mentorLink',t.id);
  }
  const entry=()=>'<section class="box between"><div><h2>Mentor · '+phaseLabel(cycle(plan()))+'</h2><small>Desempenho, agenda e descanso</small></div>'+btn('Ver análise','mentorOpen')+'</section>';
@@ -1100,6 +1170,7 @@ function automaticLesson(t,slot){
    ${done.length?'<details><summary>Reestudar um assunto concluído</summary><label>Bloco extra de até 30 min, sem apagar o progresso<select name="again"><option value="">Nenhum</option>'+done.map(t=>'<option value="'+esc(t.id)+'">'+esc(t.subject+' · '+t.name)+'</option>').join('')+'</select></label></details>':''}
    <h3>Pausa opcional</h3><div class="mg">${field('start','Primeiro dia','date',pref.pause?.start||'')}${field('end','Último dia','date',pref.pause?.end||'')}</div>
    <p>Deixe as duas datas vazias para remover a pausa. A fila de flashcards mantém os vencimentos.</p>
+   ${verifiedCycle(p,phase)?'<label><input type="checkbox" name="prioritize" value="yes" '+(pref.prioritize?'checked':'')+'> Usar o recorte até a prova ao aplicar. Assuntos adiados continuam no objetivo.</label>':''}
    <button class="primary" type="submit">Simular sem alterar</button></form>
    <div id="mResult" aria-live="polite"></div></section>
    <section><details><summary>Explicar com IA</summary>
@@ -1125,7 +1196,10 @@ function automaticLesson(t,slot){
    for(const day of old)if(day.date>=today)for(const s of day.slots)if((!phase.exam||live||day.date>=phase.resume)&&s.recovered&&!s.done&&!p.practiceOnly?.includes(s.id)&&!p.focusHistory?.some(f=>(f.date||dayKey(new Date(f.ended)))===day.date&&f.id===s.id))queue.push({...s});
    const repeat=done.find(t=>t.id===v.again);
    if(repeat&&!queue.some(row=>row.id===repeat.id))queue.push({id:repeat.id,min:30,discursive:false});
-   const days=makeWeek(now,old,null,{cfg:proposed,strategy:{deadline:v.deadline||phase.exam},pause:pause||false,queue,rebuild:true});
+   const postContext=verifiedCycle(p,phase)?planningContext(items,p,+now):null;
+   const selection=postContext?selectedFor(items,p,now,proposed,pause,postContext,{unit,reserve,deadline:v.deadline}):null;
+   const useCut=v.prioritize==='yes'&&selection?.fits&&v.deadline===deadline;
+   const days=makeWeek(now,old,null,{cfg:proposed,strategy:{deadline:v.deadline||phase.exam},pause:pause||false,queue,rebuild:true,selection:useCut?selection:{}});
    const names=new Map(items.map(t=>[t.id,t.subject+' · '+t.name]));
    const seen=new Set(days.flatMap(day=>day.slots.map(s=>s.id)));
    const missing=items.filter(t=>p.stages?.[t.id]!==2&&!seen.has(t.id));
@@ -1133,23 +1207,18 @@ function automaticLesson(t,slot){
    const coverage=work&&v.deadline?'<p>Com os horários indicados cabem até '+Math.min(data.pending,Math.floor(scenarios[0].net/unit))+' de '+data.pending+' assuntos à média informada. Reposições e reestudo consomem parte desse tempo.</p>':'';
    const pending=sum(blocks.map(x=>x.min)),extra=sum(queue.map(x=>x.min));
    let cut='';
-   if(isRfb26(p)&&live){
+   if(postContext){
     const totalMin=sum(days.flatMap(d=>d.slots.map(s=>s.min)));
     const writing=sum(days.flatMap(d=>d.slots.filter(s=>s.discursive).map(s=>s.min)));
-    cut=(!work&&data.pending?'<p>Preencha os minutos por bloco e simule para ver o que pode ficar de fora.</p>':'')+'<p><b>'+totalMin+' min na agenda de sete dias</b>'+ (writing?writing+' min de discursiva incluídos.':'Sem nova discursiva alocada. Confira tempo livre e treinos já registrados.')+'</p>';
-    if(unit&&v.deadline){
-     const available=Math.floor(scenarios[0].net/unit);
-     const groups=subjects.map(s=>items.filter(t=>t.group===s.name&&p.stages?.[t.id]!==2));
-     const risk=evidence26(p,+now),used=subjects.map(()=>0),order=[];
-     const ctx=planningContext(items,p,+now);
-     for(const group of groups)group.sort((a,b)=>topicPriority(ctx.entries.get(b.id),ctx,p)-topicPriority(ctx.entries.get(a.id),ctx,p)||(ctx.counts.get(a.id)||0)-(ctx.counts.get(b.id)||0));
-     while(groups.some(g=>g.length)){
-      const score=i=>subjects[i].points*risk[i].factor/(used[i]+1);
-      const i=subjects.map(s=>s.k).filter(i=>groups[i].length).sort((a,b)=>(used[a]>0)-(used[b]>0)||score(b)-score(a))[0];
-      order.push(groups[i].shift());used[i]++;
-     }
-     const show=(label,list)=>'<details><summary>'+label+' · '+list.length+'</summary>'+list.map(t=>'<p>'+esc(names.get(t.id))+'</p>').join('')+'</details>';
-     cut+='<h3>Se o tempo acabar</h3><small>Triagem por blocos de duração média igual. Primeiro uma passagem por disciplina, depois pontos e riscos. A ordem dentro da disciplina usa incidências disponíveis, prática recente e a sequência do roteiro. É uma estimativa separada da agenda. Nenhum assunto é excluído.</small>'+show('Priorizar até a prova',order.slice(0,available))+show('Fora do tempo estimado',order.slice(available));
+    cut='<p><b>'+totalMin+' min na agenda de sete dias</b>'+ (writing?writing+' min de discursiva incluídos.':'Sem nova discursiva nesta prévia.')+'</p>';
+    if(!selection)cut+='<p>Informe os minutos médios por assunto para estimar o que cabe.</p>';
+    else{
+     const show=(label,list)=>'<details><summary>'+label+' · '+list.length+'</summary>'+list.map(t=>'<p>'+esc(names.get(t.id)||t.name)+'</p>').join('')+'</details>';
+     cut+='<h3>Se o tempo acabar</h3>'+
+      (selection.fits?(useCut?'<p>A prévia de sete dias usa este mesmo recorte.</p>':'<p>Marque “Usar o recorte até a prova” e simule para alinhar a semana antes de aplicar.</p>'):
+       '<p>O tempo não cobre nem um bloco por disciplina pendente. O recorte não será aplicado automaticamente; revise o tempo médio ou a disponibilidade.</p>')+
+      '<small>Uma primeira passagem por disciplina antes de concentrar nas mais pesadas. Erros consistentes e risco nos mínimos sobem na fila. Incidência só muda a ordem quando a referência é comparável. Itens adiados continuam no objetivo.</small>'+
+      show('Priorizar até a prova',selection.keep)+show('Revisar o que já concluiu',selection.review)+show('Fora do tempo estimado',selection.later);
     }
    }
    const frozen=state.plans.some(a=>a.timer)||v.deadline!==deadline;
@@ -1164,7 +1233,7 @@ function automaticLesson(t,slot){
    const b=out.querySelector('button');
    if(b)b.onclick=()=>save(d,target=>{
     if(minutes.some((n,i)=>n!==cfg.minutes[i]))target.capacity={...proposed,auto:cfg.auto!==false};
-    target.mentor={unit:!parts&&v.unit&&unit!==data.unit?unit:0,reserve,pause,parts};
+    target.mentor={unit:!parts&&v.unit&&unit!==data.unit?unit:0,reserve,pause,parts,...(useCut?{prioritize:true}:{})};
     target.week={start:today,sig:weekSignature(target,target.capacity?{auto:false,...target.capacity}:cfg,pause),days,backlog:queue};
    });
   }
@@ -1200,6 +1269,6 @@ function automaticLesson(t,slot){
    catch{answer.textContent='Use Copiar no texto selecionado.'}
   }
  }
- return {rowMaterial,setMaterial,completionCarry,reuseCompletion,revenueConfig:()=>structuredClone(base26),isRfb26,mockReadiness,nitConfig:()=>structuredClone(nitPreset),isNit,nitPanel,correlate,coursePanel,courseUrl,courseAnchor,linkSummary,groupedEvidence,priorPanel,extract26,verify26,guideToday,sessionData,sessionFields,reviewList,cycle,phaseLabel,phaseText,records,update26,group26,evidence26,related26,entry,open,edit,link,valid,safe,projection,facts,overdue}
+ return {rowMaterial,setMaterial,nitLesson,studySelection,savedSelection,completionCarry,reuseCompletion,revenueConfig:()=>structuredClone(base26),isRfb26,mockReadiness,nitConfig:()=>structuredClone(nitPreset),isNit,nitPanel,correlate,coursePanel,courseUrl,courseAnchor,linkSummary,groupedEvidence,priorPanel,extract26,verify26,guideToday,sessionData,sessionFields,reviewList,cycle,phaseLabel,phaseText,records,update26,group26,evidence26,related26,entry,open,edit,link,valid,safe,projection,facts,overdue}
 })();
 if(typeof module!=='undefined')module.exports=Mentor;

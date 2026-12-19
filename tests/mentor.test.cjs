@@ -170,7 +170,7 @@ test('registro opcional guarda dúvida sem exigir nota de domínio',()=>{
 test('ISS Niterói e RFB mantêm cursos e históricos separados',()=>{
  const r=app();
  r("Mentor.update26(state);var iss=Mentor.nitConfig(),draft=contestPresetDraft(iss,'teste.json'),built=makePlan(draft,false);applyPreset(built,iss);state.plans.push(built.plan);state.topics.push(...built.created);state.active=1;validate(state)");
- assert.ok(r("Mentor.isNit(plan())&&!Mentor.isRfb26(plan())&&studyItems().length===126&&studyItems().every(t=>Mentor.link(t).includes('niteroi'))"));
+ assert.ok(r("Mentor.isNit(plan())&&!Mentor.isRfb26(plan())&&studyItems().length===126&&studyItems().every(t=>Mentor.link(t).includes('niteroi')||Mentor.link(t).includes('/app/dashboard/cursos/'))"));
  assert.ok(r("var first=studyItems()[0];plan().materials={['t:'+first.id]:{url:'https://example.org/',label:'Minha aula',ref:''}};Mentor.link(first).includes('Minha aula')"));
  assert.ok(r("state.active=0;studyItems().length===766&&studyItems().some(t=>Mentor.link(t).includes('/app/dashboard/cursos/'))&&studyItems().every(t=>!Mentor.link(t).includes('/ldi/'))"));
  assert.throws(()=>r("Mentor.update26(state)"));
@@ -285,4 +285,33 @@ test('retomada depois da prova usa o mesmo objetivo e mantém pendências de est
  const r=app();r("var p=Mentor.update26(state),id=studyItems()[0].id;p.capacity={minutes:Array(7).fill(90),block:30};p.week={start:'2027-03-15',days:[{date:'2027-03-19',slots:[{id,min:25},{id,min:30,discursive:true}]}]};var before=JSON.stringify(state)");
  assert.ok(r("var c=Mentor.cycle(p,localDay('2027-03-23'));c.phase==='pre'&&Mentor.phaseText(c).includes('sem aquele prazo')&&makeWeek(localDay('2027-03-23'))[0].slots.length>0"));
  assert.ok(r("Mentor.overdue(p,'2027-03-23').some(x=>x.id===id&&x.min===25)&&!Mentor.overdue(p,'2027-03-23').some(x=>x.discursive)&&JSON.stringify(state)===before"));
+});
+test('prioridade usa amostra comparável e não confunde incidência com peso da disciplina',()=>{
+ const r=app();r(`var p=plan(),items=[
+ {id:'a2',name:'Separação silábica',group:'Português',subject:'Português',source:'Provas compatíveis',inc:null},
+ {id:'a20',name:'Interpretação',group:'Português',subject:'Português',source:'Provas compatíveis',inc:null},
+ {id:'b5',name:'Aduana',group:'Aduaneira',subject:'Aduaneira',source:'Provas compatíveis',inc:null},
+ {id:'b3',name:'Outro tema',group:'Aduaneira',subject:'Aduaneira',source:'Provas compatíveis',inc:null}];
+ p.weights={'Português':10,'Aduaneira':44};p.examWeights={};p.unknown=[];state.logs=[];
+ p.incidence=Object.fromEntries(items.map((t,i)=>[t.id,{value:[2,20,5,3][i],source:'Amostra compatível',sampleId:'t1',priority:1,scope:'materia',sampleGroup:t.group}]));
+ var today=localDay('2026-12-19'),ctx=planningContext(items,p,+today);`);
+ assert.equal(r("Mentor.studySelection(items,p,today,3,ctx).keep.map(t=>t.id).join(',')"),'b5,a20,b3');
+ assert.ok(r("var cut=Mentor.studySelection(items,p,today,1,ctx);!cut.fits&&!cut.allow"));
+ assert.ok(r("var before=JSON.stringify(p);Mentor.studySelection(items,p,today,3,ctx);before===JSON.stringify(p)"));
+});
+test('recorte conserva revisão, respeita pré-requisito e não é acionado por só uma data manual',()=>{
+ const r=app();r(`var p=plan(),items=syllabusTopics().slice(0,4),today=localDay('2026-12-19');p.stages={[items[3].id]:2};
+ p.mentor={unit:60,reserve:20,prioritize:true};p.priorityConfig={deadline:'2027-03-21'};
+ p.incidence={[items[1].id]:{value:50,source:'Teste',priority:2,scope:'materia',prerequisites:[items[0].name]}};
+ var ctx=planningContext(items,p,+today),cut=Mentor.studySelection(items,p,today,1,ctx)`);
+ assert.ok(r("cut.keep[0].id===items[0].id&&cut.review[0].id===items[3].id&&cut.later.length===2"));
+ assert.equal(r("Mentor.savedSelection(items,p,today,scheduleConfig(),null,ctx)"),null);
+});
+test('ISS: mapa antigo abre a aula em Hoje e Assuntos, com fallback sem fingir link direto',()=>{
+ const r=app();r(`state=initial();render=queueDrive=()=>{};var d=contestPresetDraft(Mentor.nitConfig(),'iss.json');var imp=makePlan(d,false);applyPreset(imp,d.preset);state.topics=imp.created;state.plans=[imp.plan];state.active=0;var x=syllabusTopics(),iss=x.find(t=>/Código Tributário de Niterói/.test(t.name)),other=x.find(t=>/Periféricos/.test(t.name))`);
+ assert.equal(r('x.length'),126);
+ assert.equal(r("x.filter(t=>Mentor.link(t).includes('/app/dashboard/cursos/')).length"),119);
+ assert.match(r('Mentor.rowMaterial(iss)'),/303146\/aulas\/(2859351|2859352|2859356)/);
+ assert.match(r('Mentor.rowMaterial(other)'),/sem aula direta confirmada/);
+ assert.ok(r("plan().hideCourseSuggestions=true;!Mentor.link(iss).includes('estrategia')"));
 });

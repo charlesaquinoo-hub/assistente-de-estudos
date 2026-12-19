@@ -2813,7 +2813,10 @@ function planningContext(items,p=plan(),now=Date.now()){
    const baseShare=scope==='bloco'?1:share;
    const supported=inc!==null&&!proxy&&(scope==='prova'||inGroup&&total>0&&knownWeight&&(!parts.length||part||scope==='bloco'));
    const examPercent=supported?(scope==='prova'?inc:macro/total*baseShare*inc):null;
-   const entry={t,performance:performance.get(t.id),index,unit,part,share,estimatedShare:!!part&&!sharesKnown,inc,examPercent,category,macro,effectiveWeight:macro*(postRisk?(postRisk[Mentor.group26(group)]?.factor??1):need*adjustment)};
+   const sample=incidenceSample(t,p);
+   const eligibleInc=Number.isFinite(inc)&&inc>=0&&!proxy&&sample.source.trim()&&(scope==='prova'||inGroup);
+   const entry={t,performance:performance.get(t.id),index,unit,part,share,estimatedShare:!!part&&!sharesKnown,inc,examPercent,category,macro,effectiveWeight:macro*(postRisk?(postRisk[Mentor.group26(group)]?.factor??1):need*adjustment),
+    sample:eligibleInc?sample.key:'',sampleScope:sample.scope,proxy};
    entries.set(t.id,entry);
   }
  }
@@ -2834,8 +2837,22 @@ function planningContext(items,p=plan(),now=Date.now()){
 function topicPriority(entry,ctx,p){
  const manual=p.incidence?.[entry.t.id]?.priority||1;
  const weakness=entry.performance?.factor??1;
- const score=entry.examPercent??(entry.inc===null?0:entry.inc*entry.macro*entry.share/(ctx.total||1));
+ const score=entry.examPercent??(entry.inc===null||(entry.proxy&&ctx.cycle?.phase==='post')?0:entry.inc*entry.macro*entry.share/(ctx.total||1));
  return (score||0)*manual*weakness;
+}
+// One ordering for the next block and the horizon projection. Comparable percentages
+// are used only inside their sample; missing or incompatible data stays unknown.
+function studyTopicOrder(entries,p,ctx){
+ const samples=new Map();
+ for(const e of entries)if(e.sample)samples.set(e.sample,(samples.get(e.sample)||0)+1);
+ const shared=(e)=>e.sample&&(samples.get(e.sample)||0)>1;
+ const strong=e=>e.performance?.recentN>=20&&(e.performance.recentDates?.size??0)>=2;
+ const need=e=>strong(e)?1+(.7-e.performance.recentOK/e.performance.recentN)*.5:1;
+ const manual=e=>p.incidence?.[e.t.id]?.priority||1;
+ const base=entries.slice().sort((a,b)=>manual(b)-manual(a)||need(b)-need(a)||(ctx.counts.get(a.t.id)||0)-(ctx.counts.get(b.t.id)||0)||a.index-b.index);
+ const replacements=new Map();
+ for(const [key,n] of samples)if(n>1)replacements.set(key,base.filter(e=>e.sample===key).sort((a,b)=>b.inc*need(b)*manual(b)-a.inc*need(a)*manual(a)||a.index-b.index));
+ return base.map(e=>shared(e)?replacements.get(e.sample).shift():e);
 }
 function adaptiveRank(items,load,count,block=30,ctx=planningContext(items)){
  const p=plan(),cfg=priorityConfig(p),bands=cfg.mode==='intensive'&&!Mentor.isRfb26(p)&&!(ctx.cycle?.exam&&ctx.cycle.phase!=='post')?priorityBands(items,p):null,available=new Set(items.map(t=>t.id));
@@ -2858,7 +2875,10 @@ function adaptiveRank(items,load,count,block=30,ctx=planningContext(items)){
   const comparableParts=pool.every(e=>e.part);
   const splitScore=e=>comparableParts?e.share/(block+(load.get(e.unit)||0)):0;
   const evidence=e=>(e.performance.factor-1)/(1+(count.get(e.t.id)||0));
-  pool.sort((a,b)=>splitScore(b)-splitScore(a)||topicPriority(b,ctx,p)-topicPriority(a,ctx,p)||
+  const samples=pool.map(e=>e.sample).filter(Boolean);
+  if(samples.length>new Set(samples).size||pool.some(e=>e.performance?.recentN>=20&&(e.performance.recentDates?.size??0)>=2)){
+   pool=studyTopicOrder(pool,p,{...ctx,counts:count});
+  }else pool.sort((a,b)=>splitScore(b)-splitScore(a)||topicPriority(b,ctx,p)-topicPriority(a,ctx,p)||
    (count.get(a.t.id)||0)-(count.get(b.t.id)||0)||evidence(b)-evidence(a)||a.index-b.index);
   const first=pool[0];
   const protection=!Mentor.isRfb26(p)&&ctx.rules.nonZero&&!ctx.load.get(group)&&!entries.some(e=>ctx.scores.get(e.t.id).ok>0)?1.1:1;
@@ -4145,6 +4165,10 @@ function makeWeek(today=new Date(),previous=[],carry=null,options={}){
  const p=plan(),cfg=options.cfg||scheduleConfig(),strategy={...priorityConfig(),...options.strategy},items=studyItems();
  const pause=options.pause??p.mentor?.pause,queue=options.queue||[];
  const now=+today,ctx=planningContext(items,p,now),load=new Map(ctx.load),count=new Map(ctx.counts);
+ const selection=options.selection??Mentor.savedSelection(items,p,today,cfg,pause,ctx);
+ const plannedItems=selection?.allow?items.filter(t=>selection.allow.has(t.id)||p.stages?.[t.id]===2):items;
+ const deferred=[];
+ if(selection?.allow)for(let i=0;i<queue.length;)if(!selection.allow.has(queue[i].id)&&p.stages?.[queue[i].id]!==2&&!queue[i].discursive)deferred.push(...queue.splice(i,1));else i++;
  const allEqual=[...ctx.weights.values()].every(r=>r.kind==='Divisão estimada'),days=[];
  const represented=new Set([...ctx.byGroup.keys()].filter(g=>ctx.load.has(g)));
  const rotating=items.length>1&&items.filter(t=>p.stages?.[t.id]===2).length*2>=items.length;
@@ -4198,17 +4222,17 @@ function makeWeek(today=new Date(),previous=[],carry=null,options={}){
    add(slots,t,take,!!task.discursive);slots.at(-1).recovered=true;
    available-=take;task.min-=take;if(!task.min)queue.shift();
   }
-  while(available>0&&items.length){
+  while(available>0&&plannedItems.length){
    const distinct=new Set(slots.map(s=>ctx.entries.get(s.id)?.t.subject));
-   const uncovered=ctx.rules.nonZero?items.filter(t=>!represented.has(t.group)&&ctx.weights.get(t.group)?.value>0):[];
-   const eligible=uncovered.length?uncovered:items;
+   const uncovered=ctx.rules.nonZero?plannedItems.filter(t=>!represented.has(t.group)&&ctx.weights.get(t.group)?.value>0):[];
+   const eligible=uncovered.length?uncovered:plannedItems;
    
    const size=Math.min(cfg.auto!==false&&capacity(date)>=60?Math.ceil((capacity(date)-reserve)/(rotating&&capacity(date)>=90?3:2)):cfg.block,available);
    const alternate=cfg.auto!==false&&capacity(date)>=60&&distinct.size===1?eligible.filter(t=>!distinct.has(t.subject)):eligible;
    const candidates=alternate.length?alternate:eligible;
    const varied=allEqual&&lastCategory?candidates.filter(t=>ctx.entries.get(t.id).category&&ctx.entries.get(t.id).category!==lastCategory):[];
-   const carried=i===0&&carry&&!slots.some(s=>!s.done)&&items.find(x=>x.id===carry.id&&ctx.weights.get(x.group)?.value>0);
-   const t=carried||adaptiveRank(varied.length?varied:candidates,load,count,size,ctx)[0]||adaptiveRank(items,load,count,size,ctx)[0];
+   const carried=i===0&&carry&&!slots.some(s=>!s.done)&&plannedItems.find(x=>x.id===carry.id&&ctx.weights.get(x.group)?.value>0);
+   const t=carried||adaptiveRank(varied.length?varied:candidates,load,count,size,ctx)[0]||adaptiveRank(plannedItems,load,count,size,ctx)[0];
    if(!t)break;
    add(slots,t,size);
    lastCategory=ctx.entries.get(t.id).category||lastCategory;
@@ -4217,10 +4241,11 @@ function makeWeek(today=new Date(),previous=[],carry=null,options={}){
   if(reserve)add(slots,discTopic,reserve,true);
   days.push({date:key,slots});
  }
+ queue.push(...deferred);
  return days;
 }
 function weekSignature(p,cfg,pause){
- return JSON.stringify(['week4',cfg,p.weights,p.unknown,p.ids,p.stages,p.priorityConfig,p.incidence,p.minimums,p.practiceOnly,p.restDays??1,Mentor.cycle(p).phase,p.examWeights,p.examRules,state.logs.length,p.focusHistory?.length,...(pause?[pause]:[]),...(Mentor.isRfb26(p)?[p.externalMocks,dayKey(new Date())]:[])]);
+ return JSON.stringify(['week5-prioridades',cfg,p.mentor,p.weights,p.unknown,p.ids,p.stages,p.priorityConfig,p.incidence,p.minimums,p.practiceOnly,p.restDays??1,Mentor.cycle(p).phase,p.examWeights,p.examRules,state.logs.length,p.focusHistory?.length,...(pause?[pause]:[]),...(Mentor.isRfb26(p)?[p.externalMocks,dayKey(new Date())]:[])]);
 }
 function weekly(){
  const p=plan(),cycle=Mentor.cycle(p),today=cycle.today,sig=weekSignature(p,scheduleConfig(),p.mentor?.pause);

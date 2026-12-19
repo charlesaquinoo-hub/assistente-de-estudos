@@ -590,7 +590,7 @@ for (const scenario of [
 const PLANNING_FUNCTIONS = [
   'priorityConfig','isPractice','studyItems','effectiveInc','priorityBands','isRevenueAnalyst',
   'historicalQuestions','resolveExamWeights','examParts','matchExamPart','subjectCategory',
-  'cleanExamRules','examStudyRules','planningContext','topicPriority','adaptiveRank','stage',
+  'cleanExamRules','examStudyRules','planningContext','topicPriority','incidenceSample','historicalReferenceSample','studyTopicOrder','adaptiveRank','stage',
   'dayKey','dayPlus','localDay','scheduleConfig','makeWeek','weekly','syllabusTopics',
   'journeyClosureKey','journeyGroups','journeySnapshot','journeyTransition','journeySaveStages',
 ];
