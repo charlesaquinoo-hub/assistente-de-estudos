@@ -171,7 +171,7 @@ test('ISS Niterói e RFB mantêm cursos e históricos separados',()=>{
  r("Mentor.update26(state);var iss=Mentor.nitConfig(),draft=contestPresetDraft(iss,'teste.json'),built=makePlan(draft,false);applyPreset(built,iss);state.plans.push(built.plan);state.topics.push(...built.created);state.active=1;validate(state)");
  assert.ok(r("Mentor.isNit(plan())&&!Mentor.isRfb26(plan())&&studyItems().length===126&&studyItems().every(t=>Mentor.link(t).includes('niteroi'))"));
  assert.ok(r("var first=studyItems()[0];plan().materials={['t:'+first.id]:{url:'https://example.org/',label:'Minha aula',ref:''}};Mentor.link(first).includes('Minha aula')"));
- assert.ok(r("state.active=0;studyItems().length===766&&studyItems().every(t=>Mentor.link(t).includes('receita-federal'))"));
+ assert.ok(r("state.active=0;studyItems().length===766&&studyItems().some(t=>Mentor.link(t).includes('/app/dashboard/cursos/'))&&studyItems().every(t=>!Mentor.link(t).includes('/ldi/'))"));
  assert.throws(()=>r("Mentor.update26(state)"));
 });
 test('bloco dividido não multiplica nem transfere nota para cada subtópico',()=>{
@@ -217,23 +217,45 @@ test('link manual do Gran prevalece na discursiva e pode ser removido sem reativ
  }
  r("Mentor.setMaterial(plan(),lessonKey,null);state=validate(structuredClone(state))");
  assert.doesNotMatch(r('Mentor.link(t,null,true)'),/estrategia|grancursos/);
- assert.match(r('Mentor.link(studyItems()[1])'),/estrategia/);
+ assert.ok(r("studyItems().some(t=>Mentor.link(t).includes('/app/dashboard/cursos/'))"));
  assert.ok(r("plan().hideCourseSuggestions=true;studyItems().every(t=>!Mentor.link(t))"));
  assert.throws(()=>r("Mentor.setMaterial(plan(),lessonKey,{...gran,url:'javascript:alert(1)'})"));
 })
 
-test('RFB provisório: curso de Previdenciário visível sem gravar ou ativar edital',()=>{
+test('RFB provisório: links das aulas antigas no assunto, sem gravar ou ativar edital',()=>{
  const r=app();
- r("var p=plan();p.name='Receita Federal · Analista-Tributário · provisório 2026';p.ref='RFB · programa provisório Analista-Tributário 2026';p.officialATRFB=false;var seg={id:'segu',name:'2. Direito Previdenciário. › 2.2. Seguridade Social.',group:'Direito Tributário e Previdenciário',subject:'Direito Tributário e Previdenciário'};var orig=JSON.stringify(state)");
- assert.match(r('Mentor.link(seg,null,true)'),/direito-previdenciario-para-receita-federal/);
- assert.match(r('Mentor.rowMaterial(seg)'),/direito-previdenciario-para-receita-federal/);
+ r("var p=plan();p.name='Receita Federal · Analista-Tributário · provisório 2026';p.ref='RFB · programa provisório Analista-Tributário 2026';p.officialATRFB=false;var seg={id:'segu',name:'2. Direito Previdenciário. › 2.2. Seguridade Social.',group:'Direito Tributário e Previdenciário',subject:'Direito Tributário e Previdenciário'};p.ids.push(seg.id);var orig=JSON.stringify(state)");
+ assert.match(r('Mentor.link(seg,null,true)'),/244727\/aulas\/2289996/);
+ assert.match(r('Mentor.link(seg,null,true)'),/244727\/aulas\/2290005/);
+ assert.match(r('Mentor.rowMaterial(seg)'),/244727\/aulas\/2289996/);
  assert.ok(r('orig===JSON.stringify(state)'));
- assert.doesNotMatch(r("Mentor.link({...seg,name:'3. Contribuições sociais'},null,true)"),/direito-previdenciario-para-receita-federal/);
+ assert.doesNotMatch(r("Mentor.link({...seg,name:'Código de Defesa do Contribuinte LC 225/2026'},null,true)"),/\/aulas\/|\/ldi\//);
  r("p.materials={'t:segu':{url:'https://example.org/aula'}}");
  assert.match(r('Mentor.rowMaterial(seg)'),/example\.org\/aula/);
- assert.doesNotMatch(r('Mentor.rowMaterial(seg)'),/estrategia\.com/);
+ assert.doesNotMatch(r('Mentor.rowMaterial(seg)'),/estrategia(?:concursos)?\.com/);
  r("delete p.materials;p.hideCourseSuggestions=true");
- assert.doesNotMatch(r('Mentor.rowMaterial(seg)'),/estrategia\.com/);
+ assert.doesNotMatch(r('Mentor.rowMaterial(seg)'),/estrategia(?:concursos)?\.com/);
  r("p.hideCourseSuggestions=false;p.name='Outro concurso';p.ref='Outro edital'");
- assert.doesNotMatch(r('Mentor.rowMaterial(seg)'),/estrategia\.com/);
+ assert.doesNotMatch(r('Mentor.rowMaterial(seg)'),/estrategia(?:concursos)?\.com/);
+});
+
+test('RFB provisório informa 21/03/2027 e não inicia descanso nem descarta atraso em 01/03',()=>{
+ const r=app();
+ r("var p=plan(),id=p.ids[0];p.name='Receita Federal · Analista-Tributário · provisório 2026';p.ref='RFB · programa provisório Analista-Tributário 2026';p.officialATRFB=false;p.priorityConfig={mode:'intensive',deadline:'2027-02-28',coverage:85,unknownShare:50};p.week={days:[{date:'2027-02-26',slots:[{id,min:30}]}]};");
+ assert.ok(r("var z=Mentor.cycle(p,localDay('2027-03-01'));z.phase==='pre'&&!z.exam&&z.announced==='2027-03-21'"));
+ assert.match(r('Mentor.phaseText(z)'),/21\/03\/2027/);
+ assert.doesNotMatch(r('Mentor.phaseText(z)'),/28\/02\/2027/);
+ assert.equal(r("Mentor.overdue(p,'2027-03-01').find(x=>x.id===id)?.min"),30);
+ assert.ok(r("makeWeek(localDay('2027-03-01'),[],null,{cfg:{minutes:Array(7).fill(90),block:30,auto:false}})[0].slots.length>0"));
+ assert.equal(r("p.priorityConfig.deadline"),'2027-02-28');
+ const real=app();
+ real("var p=Mentor.update26(state);p.priorityConfig.deadline='2027-02-28';");
+ assert.ok(real("Mentor.cycle(p,localDay('2027-03-01')).exam==='2027-03-21'&&Mentor.cycle(p,localDay('2027-03-01')).phase==='post'"));
+});
+test('Mapa usa as 766 entradas oficiais, não a numeração ou o curso provisórios',()=>{
+ const r=app();r("Mentor.update26(state);var a=syllabusTopics();");
+ assert.equal(r('a.length'),766);
+ assert.equal(r("a.filter(t=>Mentor.link(t).includes('/app/dashboard/cursos/')).length"),563);
+ assert.match(r("Mentor.link(a.find(t=>/Origem e evolu[cç][aã]o legislativa no Brasil/i.test(t.name)&&t.group==='Direito Tributário e Previdenciário'))"),/244727\/aulas\/2290005/);
+ assert.doesNotMatch(r("Mentor.link(a.find(t=>/Exigência de Salvaguardas/i.test(t.name)&&t.group==='Legislação Aduaneira'))"),/\/aulas\/|\/ldi\//);
 });
