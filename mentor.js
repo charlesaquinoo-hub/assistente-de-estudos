@@ -27,12 +27,13 @@ const Mentor=(()=>{
   if(c.announced)return 'Prova prevista no edital vigente para '+br(c.announced)+'. O objetivo ainda usa o programa provisório; ele não impõe descanso ou reinício pela data antiga.';
   if(c.reference)return 'Sem prova vigente agendada. O edital anterior ou provisório serve só de referência.';
   if(!c.exam)return 'Sem prova agendada. Continue com seu objetivo atual.';
+  if(c.phase==='pre')return 'A prova de '+br(c.exam)+' passou. Seu plano continua sem aquele prazo, com os mesmos assuntos e registros.';
   return 'Prova em '+br(c.exam)+' · '+(c.days?c.days+' dia'+(c.days===1?'':'s')+' de descanso':'sem dia extra de descanso')+' · pré-edital a partir de '+br(c.resume)+'. Dias livres e pausas continuam valendo.'
  }
  function cyclePanel(c){
   return '<section><p class="tag">CICLO DE ESTUDOS</p><h3>'+phaseLabel(c)+'</h3><p>'+phaseText(c)+'</p>'+
-   (c.exam?'<label>Descanso após a prova, em dias<input id="restDays" type="number" min="0" step="1" required value="'+c.days+'"></label><small id="resumeHint" aria-live="polite"></small><button type="button" id="saveRest">Salvar descanso neste objetivo</button>':'')+
-   (c.announced?'<small>Revise e ative o edital no objetivo atual para aplicar os novos pesos e a agenda oficial sem apagar seus estudos.</small>':c.exam?'<small>O plano anterior permanece como referência. Após a prova, os atrasos daquela preparação deixam de ser cobrados. O histórico e os vencimentos dos cartões são preservados.</small>':'')+'</section>'
+   (c.exam&&c.phase!=='pre'?'<label>Descanso após a prova, em dias<input id="restDays" type="number" min="0" step="1" required value="'+c.days+'"></label><small id="resumeHint" aria-live="polite"></small><button type="button" id="saveRest">Salvar descanso neste objetivo</button>':'')+
+   (c.announced?'<small>Revise e ative o edital no objetivo atual para aplicar os novos pesos e a agenda oficial sem apagar seus estudos.</small>':c.exam?'<small>Concluir o ciclo não apaga assuntos, pendências de estudo, histórico ou cartões. A data anterior não limita a próxima semana.</small>':'')+'</section>'
  }
 function correlate(previous,active){
  const norm=s=>normal(s).replace(/^lingua portuguesa$/,'portugues').replace(/^lingua inglesa$/,'ingles');
@@ -166,8 +167,8 @@ function groupedEvidence(items,now){
  }
  function overdue(p,today){
   const active=new Set(p.ids.filter(id=>!p.practiceOnly?.includes(id)));
-  const c=cycle(p,localDay(today)),reset=c.exam&&c.phase!=='post';
-  const pending=(reset&&p.week?.start<c.resume?[]:p.week?.backlog||[]).filter(x=>active.has(x.id)).map(x=>({...x}));
+  const c=cycle(p,localDay(today)),keep=x=>active.has(x.id)&&(c.phase==='post'||!x.discursive);
+  const pending=(p.week?.backlog||[]).filter(keep).map(x=>({...x}));
   const spent=new Map();
   for(const f of p.focusHistory||[]){
    if(f.mixed)continue;
@@ -175,9 +176,9 @@ function groupedEvidence(items,now){
    spent.set(key,(spent.get(key)||0)+f.ms);
   }
   for(const d of p.week?.days||[]){
-   if(d.date>=today||reset&&d.date<c.resume)continue;
+   if(d.date>=today)continue;
    for(const s of [...d.slots].sort((a,b)=>Number(b.done)-Number(a.done))){
-    if(!active.has(s.id)||s.mixed)continue;
+    if(!keep(s)||s.mixed)continue;
     const k=JSON.stringify([d.date,s.id]),ms=spent.get(k)||0;
     spent.set(k,Math.max(0,ms-60000*s.min));
     const min=Math.ceil(s.min-ms/60000);
@@ -275,6 +276,22 @@ function linkSummary(links){
  const exact=links.filter(t=>!t.detail),split=exact.filter(t=>t.block.length>1);
  return '<p>'+exact.length+' correspondências de texto, incluindo '+split.length+' blocos divididos. '+links.filter(t=>t.detail==='Observação nova').length+' com observação nova e '+links.filter(t=>t.detail==='Relação parcial').length+' relações parciais. O histórico original permanece acessível. A comparação não atribui domínio aos novos subitens.</p>';
 }
+// Apply completion only when a completed legacy block matches every item verbatim
+// through the existing validated hierarchy matcher. Never duplicate its study records.
+function completionCarry(p){
+ const extras=new Set(p.practiceOnly||[]),relevant=p.ids.filter(id=>p.edital?.bindings?.[id]);
+ const rows=relevant.map(id=>({...p.edital.bindings[id],id}));
+ const previous=rows.filter(t=>extras.has(t.id)&&p.stages?.[t.id]===2);
+ if(!previous.length)return [];
+ return correlate(previous,rows.filter(t=>!extras.has(t.id))).map(m=>({...m,
+  pending:m.block.filter(t=>(p.stages?.[t.id]||0)<2)
+ })).filter(m=>m.pending.length);
+}
+function reuseCompletion(p){
+ const ids=new Set(completionCarry(p).flatMap(m=>m.pending.map(t=>t.id)));
+ if(ids.size){p.stages={...p.stages};for(const id of ids)p.stages[id]=2}
+ return ids.size;
+}
 function update26(x,conf=base26){
  verify26(conf);
  const p=x.plans[x.active];
@@ -284,6 +301,7 @@ function update26(x,conf=base26){
  const imported=makePlan(draft,false);applyPreset(imported,draft.preset);
  const next=updateContestPlan(p,imported.plan,topics(),false);
  next.priorityConfig={...priorityConfig(p),mode:'intensive',deadline:conf.examDay};
+ reuseCompletion(next);
  next.post26=true;next.mentor={reserve:25,unit:0,...p.mentor};
  x.topics.push(...imported.created);x.plans[x.active]=next;return next;
 }
@@ -1056,8 +1074,10 @@ function automaticLesson(t,slot){
    return '<details><summary>'+br(m.date)+' · '+esc(m.name)+' · '+r.correct+'/'+r.total+'</summary>'+minimum+fmt(r.points)+' de '+fmt(r.max)+' pontos'+(m.penalty?' · '+r.wrong+' erros · '+r.blank+' em branco':'')+r.rows.map(l=>'<p>'+esc(l.subject)+' · '+l.correct+'/'+l.total+' · '+fmt(l.points)+' pts</p>').join('')+'</details>';
   }).join('');
   const done=items.filter(t=>p.stages?.[t.id]===2);
+  const recover=isRfb26(p)?completionCarry(p):[];
   const d=popup('Mentor · '+phaseLabel(phase),`
    ${cyclePanel(phase)}
+   ${recover.length?'<section><h3>Conclusões do plano anterior</h3><p>Os itens abaixo têm o mesmo conteúdo de blocos que você já marcou como concluídos. Reaproveitar muda só a situação dos itens. Não duplica horas, questões ou cartões.</p><ul>'+[...new Map(recover.flatMap(m=>m.pending.map(t=>[t.id,t.name]))).values()].map(n=>'<li>'+esc(n)+'</li>').join('')+'</ul><button class="primary" type="button" id="reuseCompletion">Aproveitar conclusões</button></section>':''}
    ${isRfb26(p)?(live?postInfo(p,now):''):today<'2027-03-21'&&isRevenueAnalyst(p)?'<section><p class="tag">EDITAL RFB 1/2026 · ANALISTA</p><h3>Prova prevista para 21/03/2027</h3><button type="button" id="post26" class="primary">Revisar e ativar pós-edital</button><p>Confira os vínculos antes de atualizar os pesos e a agenda neste objetivo. Os números abaixo ainda usam o objetivo anterior.</p></section>':''}
    <p>${esc(p.name)} · ${br(c.start)} até ${br(today)}</p>
    ${phase.announced?'<p><small>Base provisória: '+items.length+' entradas de planejamento. O Anexo I oficial tem 766 entradas numeradas; assuntos de prática complementar ficam fora dessa contagem.</small></p>':''}
@@ -1164,6 +1184,8 @@ function automaticLesson(t,slot){
     if(await save(d,target=>{target.restDays=days}))open()
    }
   }
+  const reuse=d.querySelector('#reuseCompletion');
+  if(recover.length&&reuse)reuse.onclick=async()=>{if(await save(d,target=>reuseCompletion(target)))open()};
   const toggle=d.querySelector('#toggleCourses');
   if(toggle)toggle.onclick=async()=>{if(await save(d,target=>{target.hideCourseSuggestions=!p.hideCourseSuggestions}))open()};
   const post=d.querySelector('#post26');
@@ -1178,6 +1200,6 @@ function automaticLesson(t,slot){
    catch{answer.textContent='Use Copiar no texto selecionado.'}
   }
  }
- return {rowMaterial,setMaterial,revenueConfig:()=>structuredClone(base26),isRfb26,mockReadiness,nitConfig:()=>structuredClone(nitPreset),isNit,nitPanel,correlate,coursePanel,courseUrl,courseAnchor,linkSummary,groupedEvidence,priorPanel,extract26,verify26,guideToday,sessionData,sessionFields,reviewList,cycle,phaseLabel,phaseText,records,update26,group26,evidence26,related26,entry,open,edit,link,valid,safe,projection,facts,overdue}
+ return {rowMaterial,setMaterial,completionCarry,reuseCompletion,revenueConfig:()=>structuredClone(base26),isRfb26,mockReadiness,nitConfig:()=>structuredClone(nitPreset),isNit,nitPanel,correlate,coursePanel,courseUrl,courseAnchor,linkSummary,groupedEvidence,priorPanel,extract26,verify26,guideToday,sessionData,sessionFields,reviewList,cycle,phaseLabel,phaseText,records,update26,group26,evidence26,related26,entry,open,edit,link,valid,safe,projection,facts,overdue}
 })();
 if(typeof module!=='undefined')module.exports=Mentor;

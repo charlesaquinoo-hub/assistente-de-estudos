@@ -271,3 +271,18 @@ test('data passada sem confirmação não cria um descanso fictício',()=>{
  const r=app();r("var p=plan();p.name='Concurso de teste';p.ref='Edital anterior';p.priorityConfig={deadline:'2026-12-17'};p.edital={examDay:'2026-12-17'};");
  assert.ok(r("var c=Mentor.cycle(p,localDay('2026-12-18'));c.phase==='pre'&&!c.exam&&!c.resume"));
 });
+test('pós-edital reaproveita somente conclusões com correspondência exata e não multiplica registros',()=>{
+ const r=app();
+ r("var p=Mentor.update26(state),g='Direito Tributário e Previdenciário',items=syllabusTopics(),block=items.filter(x=>x.group===g&&/^2\\.2(?:\\.[1-3])?\\. /.test(x.name));var old='teste-anterior';p.ids.push(old);p.practiceOnly.push(old);p.stages={[old]:2};p.edital.bindings[old]={group:g,subject:g,name:'2. Direito Previdenciário. › '+block.map(t=>t.name).join(' '),inc:null,source:'Dados fictícios'};p.focusHistory=[{id:old,ms:60000,ended:1}];var before=JSON.stringify([state.logs,state.cards,p.focusHistory,p.edital])");
+ assert.equal(r("block.length"),4);
+ assert.equal(r("Mentor.completionCarry(p).length"),1);
+ assert.equal(r("Mentor.reuseCompletion(p)"),4);
+ assert.equal(r("Mentor.reuseCompletion(p)"),0);
+ assert.ok(r("block.every(t=>p.stages[t.id]===2)&&before===JSON.stringify([state.logs,state.cards,p.focusHistory,p.edital])"));
+ assert.ok(r("p.edital.bindings[old].name+=' Conteúdo diferente';p.stages={[old]:2};Mentor.reuseCompletion(p)===0"));
+});
+test('retomada depois da prova usa o mesmo objetivo e mantém pendências de estudo',()=>{
+ const r=app();r("var p=Mentor.update26(state),id=studyItems()[0].id;p.capacity={minutes:Array(7).fill(90),block:30};p.week={start:'2027-03-15',days:[{date:'2027-03-19',slots:[{id,min:25},{id,min:30,discursive:true}]}]};var before=JSON.stringify(state)");
+ assert.ok(r("var c=Mentor.cycle(p,localDay('2027-03-23'));c.phase==='pre'&&Mentor.phaseText(c).includes('sem aquele prazo')&&makeWeek(localDay('2027-03-23'))[0].slots.length>0"));
+ assert.ok(r("Mentor.overdue(p,'2027-03-23').some(x=>x.id===id&&x.min===25)&&!Mentor.overdue(p,'2027-03-23').some(x=>x.discursive)&&JSON.stringify(state)===before"));
+});
