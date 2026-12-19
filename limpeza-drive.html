@@ -7928,7 +7928,7 @@ async function connectCleanup(token){
  try{
   const base=await cleanupLocalBase();
   const files=await driveFiles(token), tips=heads(files);
-  if(!base||tips.length!==1||tips[0].id!==base)throw Error('O histórico deste navegador não corresponde à versão mais recente da conta conectada. Nada foi alterado.');
+  if(!base||tips.length!==1||tips[0]!==base)throw Error('O histórico deste navegador não corresponde à versão mais recente da conta conectada. Nada foi alterado.');
   driveBase=base;
   driveMessage='Drive conectado. Nenhuma cópia foi removida.';
  }catch(e){driveToken='';driveBase='';driveMessage=e.message||'Não foi possível conferir a conta.'}
