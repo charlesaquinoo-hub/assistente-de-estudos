@@ -127,7 +127,7 @@
   }
   const sizes=candidates.map(f=>/^\d+$/.test(f.size??'')?Number(f.size):NaN);
   const bytes=sizes.every(Number.isSafeInteger)?sizes.reduce((a,b)=>a+b,0):null;
-  return {status:'ready',reason:'',keep:[...keep],candidates:candidates.map(f=>({id:f.id,createdTime:f.createdTime})),bytes:Number.isSafeInteger(bytes)?bytes:null};
+  return {status:'ready',reason:'',keep:[...keep],candidates:candidates.slice().reverse().map(f=>({id:f.id,createdTime:f.createdTime})),bytes:Number.isSafeInteger(bytes)?bytes:null};
  }
  // Only explicitly cumulative collections permit supersets. All other
  // old fields must still exist and match; unknown differences stay protected.
