@@ -315,3 +315,46 @@ test('ISS: mapa antigo abre a aula em Hoje e Assuntos, com fallback sem fingir l
  assert.match(r('Mentor.rowMaterial(other)'),/sem aula direta confirmada/);
  assert.ok(r("plan().hideCourseSuggestions=true;!Mentor.link(iss).includes('estrategia')"));
 });
+
+test('orçamento comum começa hoje, respeita folga e não desconta o mesmo bloco e sessão duas vezes',()=>{
+ const r=app();
+ assert.deepEqual(JSON.parse(r(`var p=plan(),today=localDay('2027-03-20'),stamp=dayKey(today),t=studyItems()[0],u=studyItems()[1];
+ p.focusHistory=[{id:t.id,date:stamp,ms:40*60000,ended:+today-60000},{id:u.id,date:stamp,ms:12*60000,ended:+today-60000}];
+ p.timer={id:t.id,date:stamp,ms:5*60000,since:0};
+ const old=[{date:stamp,slots:[{id:t.id,min:30,done:true},{id:t.id,min:20,done:false}]}];
+ var w=makeWeek(today,old,null,{cfg:{minutes:[150,150,150,150,150,150,150],auto:false,block:20}});
+ JSON.stringify({charged:Mentor.committedMinutes(p,stamp,old[0].slots,today),remaining:w[0].slots.slice(2).reduce((s,x)=>s+x.min,0),pause:Mentor.dayCapacity(today,[150,150,150,150,150,150,150],{start:stamp,end:stamp})})`)),{charged:62,remaining:88,pause:0})
+})
+
+test('véspera entra no Mentor mas o teto diário não promete uma passagem impossível por todas as matérias',()=>{
+ const r=app();
+ r(`var p=plan();Mentor.update26(state);p=plan();
+ const today=localDay('2027-03-20'),deadline='2027-03-21',items=studyItems();
+ var cfg={minutes:Array(7).fill(150),auto:false,block:30},ctx=planningContext(items,p,+today);
+ var preview=Mentor.selectedFor(items,p,today,cfg,null,ctx,{unit:30,reserve:0,deadline});
+ var w=makeWeek(today,[],null,{cfg});`);
+ assert.ok(r('preview.keep.length===1 && !preview.fits && preview.allow===null'));
+ assert.ok(r("new Set(w[0].slots.filter(x=>!x.mixed&&!x.discursive).map(x=>items.find(t=>t.id===x.id).subject)).size<=2 && w.slice(1).every(d=>d.slots.length===0)"));
+ assert.deepEqual(JSON.parse(r(`JSON.stringify([119,120,240].map(m=>[Mentor.theoryLimit(m,'pre'),Mentor.theoryLimit(m,'post')]))`)), [[1,1],[2,2],[2,3]]);
+})
+
+test('recorte aprovado usa os mesmos IDs após mudança de disponibilidade e não vale para outro prazo',()=>{
+ const r=app();
+ r(`Mentor.update26(state);
+ var p=plan(),today=localDay('2027-03-09'),cfg={minutes:Array(7).fill(150),auto:false,block:30},items=studyItems(),ctx=planningContext(items,p,+today);
+ var a=items[0].id,b=items[1].id;
+ p.mentor={unit:30,reserve:10,prioritize:true};`);
+ assert.ok(r('Mentor.savedSelection(items,p,today,cfg,null,ctx)===null'));
+ r(`p.mentor.cut={exam:ctx.cycle.exam,ids:[a,b]};
+ cfg.minutes.fill(40);`);
+ assert.ok(r('Mentor.savedSelection(items,p,today,cfg,null,ctx).allow.size===2'));
+ assert.ok(r('Mentor.savedSelection(items,p,today,cfg,null,ctx).allow.has(b)'));
+ r("p.mentor.cut.exam='2027-03-22'");
+ assert.ok(r('Mentor.savedSelection(items,p,today,cfg,null,ctx)===null'));
+})
+
+test('a projeção reserva obrigações conhecidas sem somá-las à mesma margem percentual',()=>{
+ const r=app();
+ assert.equal(r(`Mentor.projection(localDay('2027-03-20'),'2027-03-21',Array(7).fill(150),null,1,20,
+  new Map([['2027-03-20',30]]),new Map([['2027-03-20',40]]))[0].net`),80)
+})

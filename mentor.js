@@ -76,6 +76,12 @@ function groupedEvidence(items,now){
  if(!logs.size)return [];
  return correlate(topics().filter(t=>logs.has(t.id)),items.filter(t=>!earlier.has(t.id))).map(x=>({...x,...logs.get(x.prev.id)}));
 }
+ // Read only. A historical record belongs to its original study block even
+ // when the new syllabus splits that block into several independent topics.
+ function priorEvidenceTotals(items,now){
+  const unique=new Map(groupedEvidence(items,now).map(b=>[b.prev.id,b]));
+  return {blocks:unique.size,n:sum([...unique.values()].map(b=>b.n)),ok:sum([...unique.values()].map(b=>b.ok))};
+ }
  function priorPanel(items,now){
   const blocks=groupedEvidence(items,now);
   if(!blocks.length)return '';
@@ -140,6 +146,7 @@ function groupedEvidence(items,now){
   return '<details><summary>O que conferir na revisão · '+flagged.length+'</summary><p>Última sessão por assunto, incluindo revisões. Tente responder antes de consultar a anotação.</p>'+flagged.map(l=>'<details><summary>'+esc(ids.get(l.id).name)+' · '+l.ok+'/'+l.n+(l.uncertain?' · '+l.uncertain+' acerto(s) com dúvida':'')+'</summary><p>'+esc(Object.hasOwn(reasons,l.cause)?reasons[l.cause].join(' · '):'Justifique a alternativa correta e descarte as demais.')+'</p>'+(l.gap?'<p>'+esc(l.gap)+'</p>':'')+'</details>').join('')+'</details>';
  }
  function guideToday(t,slot,context,p){
+  if(slot?.review)return '<p>Tente lembrar sem consultar. Responda algumas questões curtas e abra a teoria só para corrigir o que faltou.</p>';
   if(slot?.discursive)return '<p>Faça uma resposta sem consulta. Revise estrutura, precisão e o que deixou de justificar.</p>';
   if(slot?.mixed)return '<p>Use o cronômetro por '+slot.min+' min. Misture assuntos de '+esc(t.group)+', sem consultar a teoria. Corrija os erros depois e lance o resultado apenas em Simulados.</p>';
   const a=context?.entries.get(t.id)?.performance;
@@ -161,6 +168,8 @@ function groupedEvidence(items,now){
   if(p.mentor!==undefined){
    const m=p.mentor;if(!obj(m)||!Number.isInteger(m.unit)||m.unit<0||m.unit>6000||!Number.isInteger(m.reserve)||m.reserve<0||m.reserve>90)return false;
    if(m.prioritize!==undefined&&typeof m.prioritize!=='boolean')return false;
+   if(m.cut!==undefined&&(!obj(m.cut)||!date(m.cut.exam)||!Array.isArray(m.cut.ids)||
+    m.cut.ids.length>100000||new Set(m.cut.ids).size!==m.cut.ids.length||!m.cut.ids.every(id=>typeof id==='string'&&id.length>0&&id.length<=512)))return false;
    if(m.parts!=null&&(!Array.isArray(m.parts)||m.parts.length!==3||!m.parts.every(x=>Number.isInteger(x)&&x>=0&&x<=2000)||!sum(m.parts)))return false;
    if(m.pause&&(!date(m.pause.start)||!date(m.pause.end)||m.pause.start>m.pause.end))return false;
   }
@@ -168,11 +177,11 @@ function groupedEvidence(items,now){
  }
  function overdue(p,today){
   const active=new Set(p.ids.filter(id=>!p.practiceOnly?.includes(id)));
-  const c=cycle(p,localDay(today)),keep=x=>active.has(x.id)&&(c.phase==='post'||!x.discursive);
+  const c=cycle(p,localDay(today)),keep=x=>active.has(x.id)&&!x.review&&(c.phase==='post'||!x.discursive);
   const pending=(p.week?.backlog||[]).filter(keep).map(x=>({...x}));
   const spent=new Map();
   for(const f of p.focusHistory||[]){
-   if(f.mixed)continue;
+   if(f.mixed||f.review)continue;
    const key=JSON.stringify([f.date||dayKey(new Date(f.ended)),f.id]);
    spent.set(key,(spent.get(key)||0)+f.ms);
   }
@@ -191,7 +200,7 @@ function groupedEvidence(items,now){
  function verifiedCycle(p,c){
   return c.phase==='post'&&(isRfb26(p)||p.edital?.schedule?.date===c.exam&&p.edital.schedule.url&&p.edital.schedule.reference);
  }
- function studySelection(items,p,today,budget,ctx){
+ function studySelection(items,p,today,budget,ctx,groupSeats=Infinity){
   const candidates=items.filter(t=>p.stages?.[t.id]!==2&&ctx.entries.get(t.id)?.macro>0);
   const buckets=new Map();
   for(const t of candidates){
@@ -225,35 +234,97 @@ function groupedEvidence(items,now){
    const choices=groups.filter(g=>g.pool.length).sort((a,b)=>value(b)-value(a)||rank(a,b));
    pick(choices[0]);
   }
-  const fits=budget>=buckets.size,keep=order.slice(0,Math.max(0,budget)),later=order.slice(Math.max(0,budget));
+  const fits=budget>=buckets.size&&groupSeats>=buckets.size,keep=order.slice(0,Math.max(0,budget)),later=order.slice(Math.max(0,budget));
   return {keep,later,review,risks,fits,minimum:buckets.size,allow:fits&&later.length?new Set(keep.map(t=>t.id)):null};
  }
- function selectedFor(items,p,today,cfg,pause,ctx,{unit,reserve,deadline}){
+ // Calendar primitives shared by the agenda and the horizon preview.
+ function dayCapacity(day,minutes,pause,cycle){
+  const key=dayKey(day);
+  if(pause&&key>=pause.start&&key<=pause.end)return 0;
+  if(cycle?.exam&&(cycle.phase==='post'?key>=cycle.exam:key<cycle.resume))return 0;
+  return minutes[day.getDay()]||0;
+ }
+ function theoryLimit(minutes,phase){return minutes>=240&&phase==='post'?3:minutes>=120?2:1}
+ function committedMinutes(p,key,slots,now){
+  const used=new Map(),locked=new Map(),ids=new Set(p.ids);
+  const add=(map,id,min)=>map.set(id,(map.get(id)||0)+min);
+  for(const s of slots)if(ids.has(s.id))add(locked,s.id,s.min);
+  for(const f of p.focusHistory||[]){
+   if(!ids.has(f.id)||!Number.isFinite(f.ended)||f.ended>+now||!Number.isFinite(f.ms)||f.ms<=0)continue;
+   if((f.date||dayKey(new Date(f.ended)))===key)add(used,f.id,f.ms/60000);
+  }
+  const t=p.timer;
+  if(t?.date===key&&ids.has(t.id)){
+   const ms=t.duration===undefined?(t.ms||0)+(t.since?Math.max(0,+now-t.since):0):
+    t.duration-(t.end?Math.max(0,t.end-+now):t.left);
+   if(ms>0)add(used,t.id,ms/60000);
+  }
+  // The same completed/active block and its timer are not two activities.
+  return Math.ceil(sum([...new Set([...locked.keys(),...used.keys()])].map(id=>Math.max(locked.get(id)||0,used.get(id)||0))));
+ }
+ function projectionCommit(p,now,previous){
+  const result=new Map(),today=dayKey(now),dates=new Set([today,...previous.map(d=>d.date)]);
+  for(const key of dates){
+   if(key<today)continue;
+   const cards=previous.find(d=>d.date===key)?.slots||[];
+   const active=p.timer?.date===key?cards.find(s=>!s.done&&s.id===p.timer.id):null;
+   result.set(key,committedMinutes(p,key,cards.filter(s=>s.done||s===active),now));
+  }
+  return result;
+ }
+ function projectionSpecials(days,p,includesReview){
+  const known=new Map();
+  for(const d of days){
+   const active=p.timer?.date===d.date?d.slots.find(s=>!s.done&&s.id===p.timer.id):null;
+   const min=sum(d.slots.filter(s=>!s.done&&s!==active&&(s.discursive||s.mixed||s.review&&!includesReview)).map(s=>s.min));
+   if(min>0)known.set(d.date,min);
+  }
+  return known;
+ }
+ function selectedFor(items,p,today,cfg,pause,ctx,{unit,reserve,deadline,previous=p.week?.days||[],known}){
+
   if(!(unit>0)||!deadline||deadline<=dayKey(today))return null;
-  const slots=projection(dayPlus(today,1),deadline,cfg.minutes,pause,1,reserve)[0].net;
-  return studySelection(items,p,today,Math.floor(slots/unit),ctx);
+  const used=projectionCommit(p,today,previous);
+  const specials=known??projectionSpecials(makeWeek(today,previous,null,{cfg,strategy:{deadline},pause:pause||false,selection:{}}),p,false);
+  const slots=projection(today,deadline,cfg.minutes,pause,1,reserve,used,specials)[0].net;
+  const subjects=new Map(items.map(t=>[t.id,t.subject]));
+  let groupSeats=0;
+  for(let day=today;dayKey(day)<deadline;day=dayPlus(day,1)){
+   const key=dayKey(day),min=dayCapacity(day,cfg.minutes,pause);
+   if(min<=(used.get(key)||0))continue;
+   const oldSlots=previous.find(d=>d.date===key)?.slots||[];
+   const started=p.timer?.date===key?oldSlots.find(s=>!s.done&&s.id===p.timer.id):null;
+   const occupied=new Set(oldSlots.filter(s=>(s.done||s===started)&&!s.discursive&&!s.mixed&&!s.review).map(s=>subjects.get(s.id)).filter(Boolean));
+   groupSeats+=Math.max(0,theoryLimit(min,'post')-occupied.size);
+  }
+  return studySelection(items,p,today,Math.floor(slots/unit),ctx,groupSeats);
  }
  function savedSelection(items,p,today,cfg,pause,ctx){
   const cycleNow=ctx.cycle,m=p.mentor;
   if(!m?.prioritize||!verifiedCycle(p,cycleNow))return null;
-  const unit=m.parts?sum(m.parts):m.unit||facts(p,items,today).unit;
-  return selectedFor(items,p,today,cfg,pause,ctx,{unit,reserve:m.parts?0:m.reserve,deadline:cycleNow.exam});
+  // Older approvals did not record the actual list. Require a new preview rather
+  // than silently computing a different list on each edit of schedule or progress.
+  if(m.cut?.exam!==cycleNow.exam)return null;
+  const current=new Set(items.map(t=>t.id));
+  return {allow:new Set(m.cut.ids.filter(id=>current.has(id)))};
  }
- function projection(start,deadline,minutes,pause,work,reserve){
-  const out=[0,30,60].map(extra=>({extra,capacity:0,finish:null}));
+ function projection(start,deadline,minutes,pause,work,reserve,used=new Map(),specials=new Map()){
+  const out=[0,30,60].map(extra=>({extra,capacity:0,net:0,finish:null}));
   const stop=deadline?localDay(deadline):dayPlus(start,3653);
   for(let i=0;i<3653;i++){
    const d=dayPlus(start,i),k=dayKey(d);
    if(k>=dayKey(stop))break;
-   if(pause&&k>=pause.start&&k<=pause.end)continue;
-   const min=minutes[d.getDay()];if(!min)continue;
+   const min=dayCapacity(d,minutes,pause);if(!min)continue;
    for(const r of out){
-    r.capacity+=Math.min(720,min+r.extra);
-    if(work&&r.capacity*(100-reserve)>=work*100&&!r.finish)r.finish=k;
+    const gross=Math.max(0,Math.min(720,min+r.extra)-(used.get(k)||0));
+    r.capacity+=gross;
+    // Percentage is an envelope, not a second charge for the same commitments.
+    r.net+=Math.max(0,Math.min(gross*(100-reserve),100*(gross-(specials.get(k)||0))));
+    if(work&&r.net>=work*100&&!r.finish)r.finish=k;
    }
    if(!deadline&&(!work||!minutes.some(Boolean)||out[0].finish))break;
   }
-  for(const r of out)r.net=Math.floor(r.capacity*(100-reserve)/100);
+  for(const r of out)r.net=Math.floor(r.net/100);
   return out
  }
 const subjects=[
@@ -418,6 +489,7 @@ function postInfo(p,now){
 }
 
 function mockReadiness(test){
+ if(test.own?.model==='personalizado')return null;
  const map=new Map();
  for(const r of test.rows){const k=identify(r.subject);if(k===undefined||map.has(k))return null;map.set(k,r)}
  if(map.size!==11||!test.weighted||test.penalty!==0||subjects.some(s=>map.get(s.k).total!==s.n||map.get(s.k).weight!==s.weight))return null;
@@ -1164,7 +1236,7 @@ function automaticLesson(t,slot){
    ${field('deadline','Data da prova · simulação','date',deadline,'max="9999-12-31"')}
    ${field('unit',isRfb26(p)?'Minutos por entrada':'Minutos restantes por assunto','number',pref.unit||data.unit||'','min="1" max="6000"')}
    ${field('reserve','Reserva para revisão e prática (%)','number',pref.reserve??(data.unit?0:20),'required min="0" max="90"')}
-   </div><small>Estimativa uniforme para os assuntos pendentes. A reserva reduz as horas da projeção para acomodar prática, discursiva e revisão. Não cria blocos extras. Se já incluiu prática na média, ajuste para evitar dupla contagem. A projeção começa ${off?'na retomada':'amanhã'}.</small>
+   </div><small>Estimativa uniforme para os assuntos pendentes. A projeção desconta o maior valor entre a reserva e os blocos de prática, discursiva ou revisão já planejados para o dia; não desconta os dois. Não cria blocos extras. Se já incluiu prática na média, ajuste para evitar dupla contagem. A projeção começa ${off?'na retomada':'hoje, descontando o que já foi usado ou comprometido'}.</small>
    <details><summary>Separar teoria, questões e revisão</summary><p>Preencha as três médias em minutos por assunto. Elas substituem a média única e já incluem a revisão dos cartões. Use zero quando não se aplicar.</p><div class="mg">${['Teoria','Questões','Revisão'].map((label,i)=>field('part'+i,label,'number',pref.parts?.[i]??'','min="0" max="2000"')).join('')}</div></details>
    <details><summary>Disponibilidade por dia</summary><div class="mg">${dayNames.map((n,i)=>field('day'+i,n,'number',cfg.minutes[i],'required min="0" max="720"')).join('')}</div></details>
    ${done.length?'<details><summary>Reestudar um assunto concluído</summary><label>Bloco extra de até 30 min, sem apagar o progresso<select name="again"><option value="">Nenhum</option>'+done.map(t=>'<option value="'+esc(t.id)+'">'+esc(t.subject+' · '+t.name)+'</option>').join('')+'</select></label></details>':''}
@@ -1189,17 +1261,20 @@ function automaticLesson(t,slot){
    if(parts&&(raw.includes('')||!sum(parts))){msg.textContent='Preencha as três atividades com um total positivo ou deixe todas vazias.';return}
    const minutes=dayNames.map((_,i)=>Number(v['day'+i])),proposed={...cfg,minutes};
    const unit=parts?sum(parts):Number(v.unit),reserve=parts?0:Number(v.reserve),work=data.pending*unit;
-   const start=off&&phase.resume>dayKey(dayPlus(now,1))?localDay(phase.resume):dayPlus(now,1);
-   const scenarios=projection(start,v.deadline,minutes,pause,work,reserve);
+   const start=off&&phase.resume>today?localDay(phase.resume):now;
    const blocks=overdue(p,today),old=p.week?.days||[];
    const queue=structuredClone(blocks);
    for(const day of old)if(day.date>=today)for(const s of day.slots)if((!phase.exam||live||day.date>=phase.resume)&&s.recovered&&!s.done&&!p.practiceOnly?.includes(s.id)&&!p.focusHistory?.some(f=>(f.date||dayKey(new Date(f.ended)))===day.date&&f.id===s.id))queue.push({...s});
    const repeat=done.find(t=>t.id===v.again);
    if(repeat&&!queue.some(row=>row.id===repeat.id))queue.push({id:repeat.id,min:30,discursive:false});
+   const baseline=makeWeek(now,old,null,{cfg:proposed,strategy:{deadline:v.deadline||phase.exam},pause:pause||false,queue:structuredClone(queue),rebuild:true,selection:{}});
+   const known=projectionSpecials(baseline,p,!!parts);
+   const scenarios=projection(start,v.deadline,minutes,pause,work,reserve,projectionCommit(p,now,old),known);
    const postContext=verifiedCycle(p,phase)?planningContext(items,p,+now):null;
-   const selection=postContext?selectedFor(items,p,now,proposed,pause,postContext,{unit,reserve,deadline:v.deadline}):null;
+   const selection=postContext?selectedFor(items,p,now,proposed,pause,postContext,{unit,reserve,deadline:v.deadline,previous:old,known}):null;
    const useCut=v.prioritize==='yes'&&selection?.fits&&v.deadline===deadline;
-   const days=makeWeek(now,old,null,{cfg:proposed,strategy:{deadline:v.deadline||phase.exam},pause:pause||false,queue,rebuild:true,selection:useCut?selection:{}});
+   const keepApproved=v.prioritize==='yes'&&!useCut&&pref.cut?.exam===phase.exam;
+   const days=makeWeek(now,old,null,{cfg:proposed,strategy:{deadline:v.deadline||phase.exam},pause:pause||false,queue,rebuild:true,selection:useCut?selection:keepApproved?{allow:new Set(pref.cut.ids)}:{}});
    const names=new Map(items.map(t=>[t.id,t.subject+' · '+t.name]));
    const seen=new Set(days.flatMap(day=>day.slots.map(s=>s.id)));
    const missing=items.filter(t=>p.stages?.[t.id]!==2&&!seen.has(t.id));
@@ -1216,7 +1291,7 @@ function automaticLesson(t,slot){
      const show=(label,list)=>'<details><summary>'+label+' · '+list.length+'</summary>'+list.map(t=>'<p>'+esc(names.get(t.id)||t.name)+'</p>').join('')+'</details>';
      cut+='<h3>Se o tempo acabar</h3>'+
       (selection.fits?(useCut?'<p>A prévia de sete dias usa este mesmo recorte.</p>':'<p>Marque “Usar o recorte até a prova” e simule para alinhar a semana antes de aplicar.</p>'):
-       '<p>O tempo não cobre nem um bloco por disciplina pendente. O recorte não será aplicado automaticamente; revise o tempo médio ou a disponibilidade.</p>')+
+       '<p>O tempo não cobre nem um bloco por disciplina pendente. O novo recorte não será aplicado automaticamente; revise o tempo médio ou a disponibilidade. Um recorte já aprovado só é retirado se você desmarcar essa opção.</p>')+
       '<small>Uma primeira passagem por disciplina antes de concentrar nas mais pesadas. Erros consistentes e risco nos mínimos sobem na fila. Incidência só muda a ordem quando a referência é comparável. Itens adiados continuam no objetivo.</small>'+
       show('Priorizar até a prova',selection.keep)+show('Revisar o que já concluiu',selection.review)+show('Fora do tempo estimado',selection.later);
     }
@@ -1233,7 +1308,7 @@ function automaticLesson(t,slot){
    const b=out.querySelector('button');
    if(b)b.onclick=()=>save(d,target=>{
     if(minutes.some((n,i)=>n!==cfg.minutes[i]))target.capacity={...proposed,auto:cfg.auto!==false};
-    target.mentor={unit:!parts&&v.unit&&unit!==data.unit?unit:0,reserve,pause,parts,...(useCut?{prioritize:true}:{})};
+    target.mentor={unit:!parts&&v.unit&&unit!==data.unit?unit:0,reserve,pause,parts,...(useCut?{prioritize:true,cut:{exam:phase.exam,ids:selection.keep.map(t=>t.id)}}:keepApproved?{prioritize:true,cut:pref.cut}:{})};
     target.week={start:today,sig:weekSignature(target,target.capacity?{auto:false,...target.capacity}:cfg,pause),days,backlog:queue};
    });
   }
@@ -1269,6 +1344,6 @@ function automaticLesson(t,slot){
    catch{answer.textContent='Use Copiar no texto selecionado.'}
   }
  }
- return {rowMaterial,setMaterial,nitLesson,studySelection,savedSelection,completionCarry,reuseCompletion,revenueConfig:()=>structuredClone(base26),isRfb26,mockReadiness,nitConfig:()=>structuredClone(nitPreset),isNit,nitPanel,correlate,coursePanel,courseUrl,courseAnchor,linkSummary,groupedEvidence,priorPanel,extract26,verify26,guideToday,sessionData,sessionFields,reviewList,cycle,phaseLabel,phaseText,records,update26,group26,evidence26,related26,entry,open,edit,link,valid,safe,projection,facts,overdue}
+ return {priorEvidenceTotals,rowMaterial,setMaterial,nitLesson,studySelection,selectedFor,savedSelection,completionCarry,reuseCompletion,revenueConfig:()=>structuredClone(base26),isRfb26,mockReadiness,nitConfig:()=>structuredClone(nitPreset),isNit,nitPanel,correlate,coursePanel,courseUrl,courseAnchor,linkSummary,groupedEvidence,priorPanel,extract26,verify26,guideToday,sessionData,sessionFields,reviewList,cycle,phaseLabel,phaseText,records,update26,group26,evidence26,related26,entry,open,edit,link,valid,safe,projection,dayCapacity,theoryLimit,committedMinutes,facts,overdue}
 })();
 if(typeof module!=='undefined')module.exports=Mentor;

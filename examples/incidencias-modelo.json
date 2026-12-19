@@ -1,0 +1,18 @@
+{
+  "format": "assistente-incidencias-v1",
+  "target": {
+    "name": "Exemplo de concurso — cargo fictício",
+    "source": "Exemplo de formato; não é o programa da Receita Federal"
+  },
+  "rows": [
+    {
+      "group": "Língua Portuguesa",
+      "topic": "1. Compreensão de textos.",
+      "value": 25,
+      "source": "Fonte fictícia para demonstração · caderno exemplo · p. 2",
+      "scope": "materia",
+      "sampleId": "exemplo-portugues",
+      "sampleGroup": "Língua Portuguesa"
+    }
+  ]
+}

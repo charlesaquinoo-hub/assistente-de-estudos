@@ -88,3 +88,16 @@ Ao exportar uma configuração depois de retirar disciplinas do programa, metas 
 ## Arquivo de Auditor-Fiscal citado na conversa
 
 O JSON provisório de 14 disciplinas e 880 tópicos e seu PDF original não estavam entre os arquivos recuperados. O exemplo deste repositório é fictício e não o substitui. A suíte usa configuração fictícia com 14 disciplinas/880 tópicos e 4.415 cartões sintéticos para verificar escala e preservação, sem afirmar fidelidade de um edital não disponível.
+
+## Preparar um lote opcional de incidências sem editar o histórico
+
+Para já ter um JSON do concurso e acrescentar uma lista de evidências conferidas, use `scripts/importar-incidencias.cjs`. O modelo `examples/incidencias-modelo.json` demonstra o formato independente `assistente-incidencias-v1`: informe o nome e a fonte do **objetivo exato**, e uma linha por evidência com disciplina, assunto inteiro numerado (quando houver), percentual, fonte e escopo. Registre banca, cargo, período e denominador na referência. Um percentual é uma evidência fornecida; este utilitário não lê apostilas nem verifica a frequência real da banca.
+
+```sh
+# Conferência: nenhum arquivo é alterado.
+node scripts/importar-incidencias.cjs examples/concurso-modelo.json examples/incidencias-modelo.json
+# Cria um arquivo novo, apenas depois da conferência. Nunca sobrescreve.
+node scripts/importar-incidencias.cjs examples/concurso-modelo.json examples/incidencias-modelo.json --output concurso-com-incidencias.json
+```
+
+O relatório identifica os itens adicionáveis, os casos não aplicados por linha e os assuntos ainda sem percentual. Não aproxima títulos, não propaga um percentual a tópicos filhos e não aplica referências duplicadas nem substitui registros já cadastrados. `0` é aceito apenas como observação documentada; vazio e `null` não preenchem o assunto. O programa, as regras da prova e os demais campos permanecem iguais. Esse fluxo gera configuração portátil: não sincroniza ou altera o objetivo pessoal e não é uma integração com o Telegram.

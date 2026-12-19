@@ -9,6 +9,74 @@
   const dt=new Date(value+'T12:00:00Z');
   return Number.isFinite(dt.getTime())&&dt.toISOString().slice(0,10)===value;
  }
+ function questionKey(value){
+  return String(value??'').normalize('NFD').replace(/\p{M}/gu,'').toLocaleLowerCase('pt-BR').replace(/\s+/g,' ').trim();
+ }
+ function completeItem(q){
+  return !!q&&['number','string'].includes(typeof q.id)&&typeof q.bucket==='string'&&typeof q.prompt==='string'&&q.prompt.trim().length>0&&Array.isArray(q.options)&&q.options.length>=2&&q.options.length<=5&&q.options.every(v=>typeof v==='string'&&v.trim())&&new Set(q.options.map(questionKey)).size===q.options.length;
+ }
+ function roster(quotas,candidates,{seen=[],shuffle=x=>x,multipleChoice=false}={}){
+  if(!Array.isArray(quotas)||!quotas.length||quotas.length>100||quotas.some(x=>!x||!name(x.subject,100)||!int(x.count,1,300)||!finite(x.weight,.01,100))||new Set(quotas.map(x=>questionKey(x.subject))).size!==quotas.length||quotas.reduce((n,q)=>n+q.count,0)>300)throw Error('Confira as matérias, pesos e quantidades. O total deve ficar entre 1 e 300.');
+  const keys=new Map(),sourceKeys=new Map(),itemIds=new Set(),seenIds=new Set(seen),buckets=new Map(quotas.map(r=>[r.subject,[]]));
+  // Exposição em qualquer objetivo descarta também outro identificador da mesma questão.
+  const seenKeys=new Set(candidates.filter(q=>completeItem(q)&&seenIds.has(q.id)).flatMap(q=>[questionKey(q.prompt),...((q.sourceId||'').trim()?[questionKey(q.sourceId)]:[])]));
+  for(const q of candidates){
+   if(!completeItem(q)||multipleChoice&&q.options.length!==5||!buckets.has(q.bucket)||seenIds.has(q.id))continue;
+   const k=questionKey(q.prompt),source=questionKey(q.sourceId);
+   if(seenKeys.has(k)||source&&seenKeys.has(source))continue;
+   const before=keys.get(k)||(source?sourceKeys.get(source):null);
+   if(before&&before.bucket!==q.bucket){before.ambiguous=true;continue}
+   if(before||itemIds.has(q.id))continue;
+   const item={...q};keys.set(k,item);if(source)sourceKeys.set(source,item);itemIds.add(q.id);buckets.get(q.bucket).push(item);
+  }
+  const rows=quotas.map(q=>{const pool=buckets.get(q.subject).filter(x=>!x.ambiguous);return {...q,available:pool.length,shortage:Math.max(0,q.count-pool.length),pool}});
+  const ready=rows.every(r=>!r.shortage);
+  return {ready,coverage:rows.map(({pool,...row})=>row),questions:ready?rows.flatMap(r=>shuffle([...r.pool]).slice(0,r.count)):[]};
+ }
+ function previewImport(file,topics,existing,{five=false,reserved=true}={}){
+  if(!file||file.format!=='assistente-questoes-v1'||!Array.isArray(file.questions)||!int(file.questions.length,1,2000))throw Error('Use o modelo assistente-questoes-v1 com 1 a 2.000 questões.');
+  const label=v=>typeof v==='string'?v.trim().normalize('NFC'):'';
+  const pair=(subject,topic)=>JSON.stringify([label(subject),label(topic)]);
+  const byTopic=new Map(),knownPrompts=new Set(),knownSources=new Set(),accepted=[],rejected=[];
+  for(const t of topics){
+   const k=pair(t.subject,t.name);
+   byTopic.set(k,byTopic.has(k)?null:t.id);
+  }
+  for(const q of existing){
+   for(const text of [q.q,...(q.forms||[]).map(f=>f.q)])if(text)knownPrompts.add(questionKey(text));
+   if(q.sourceId)knownSources.add(questionKey(q.sourceId));
+  }
+  for(const [i,q] of file.questions.entries()){
+   const fail=reason=>rejected.push({row:i+1,reason});
+   if(!q||typeof q!=='object'||!label(q.subject)||!label(q.topic)){fail('Informe matéria e assunto.');continue}
+   const k=pair(q.subject,q.topic),topic=byTopic.get(k);
+   if(!topic){fail(topic===null?'Matéria e assunto ambíguos neste objetivo.':'Matéria e assunto não encontrados neste objetivo.');continue}
+   const prompt=label(q.prompt),why=label(q.explanation),sourceId=label(q.sourceId);
+   if(!prompt||prompt.length>12000||why.length>12000||sourceId.length>180||(q.explanation!==undefined&&typeof q.explanation!=='string')||(q.sourceId!==undefined&&typeof q.sourceId!=='string')){fail('Confira enunciado, comentário e referência.');continue}
+   const options=Array.isArray(q.options)?q.options.map(label):[],letter=label(q.correct),answer='ABCDE'.indexOf(letter);
+   if(options.length<(five?5:2)||options.length>5||letter.length!==1||answer<0||answer>=options.length||options.some(x=>!x||x.length>6000)||new Set(options.map(questionKey)).size!==options.length){
+    fail(five?'São necessárias 5 alternativas distintas e um gabarito de A a E.':'Use 2 a 5 alternativas distintas e indique a letra do gabarito.');continue;
+   }
+   const pk=questionKey(prompt),sk=questionKey(sourceId);
+   if(knownPrompts.has(pk)||sk&&knownSources.has(sk)){fail('Questão repetida no acervo ou no arquivo.');continue}
+   knownPrompts.add(pk);if(sk)knownSources.add(sk);
+   accepted.push({q:prompt,topic,answers:[options[answer],...options.filter((_,j)=>j!==answer)],why:why||'Comentário não informado.',...(sourceId?{sourceId}:{}),...(reserved?{mockReserve:true}:{})});
+  }
+  return {accepted,rejected};
+ }
+ function evaluateMinimums(rows,rules){
+  if(!rules)return null;
+  const by=new Map(rows.map(r=>[r.subject,r]));
+  const module=(names,minimum,label)=>{
+   const assigned=names.map(n=>by.get(n));if(!assigned.length||assigned.some(x=>!x))return null;
+   const max=assigned.reduce((n,x)=>n+x.max,0), points=assigned.reduce((n,x)=>n+x.points,0),required=max*minimum/100;
+   return {label,points,max,required,pass:points+1e-9>=required};
+  };
+  const modules=(rules.modules||[]).filter(m=>Number.isFinite(m.minimum)&&Array.isArray(m.groups)).map((m,i)=>module(m.groups,m.minimum,m.name||('Módulo '+(i+1)))).filter(Boolean);
+  const total=Number.isFinite(rules.totalMinimum)?module([...by.keys()],rules.totalMinimum,'Total'):null;
+  const zero=rules.nonZero?rows.filter(r=>r.correct===0).map(r=>r.subject):[];
+  return {modules,total,zero};
+ }
  function validate(r){
   if(!r||!key(r.id)||!name(r.name,120)||!validDate(r.date)||typeof r.weighted!=='boolean'||!finite(r.penalty,0,10)||!Array.isArray(r.rows)||!r.rows.length||r.rows.length>100)throw Error('Confira o nome, a data e a regra de pontuação do simulado.');
   const subjects=new Set();
@@ -20,6 +88,8 @@
    if(r.penalty===0&&l.wrong!==0)throw Error('Informe erros somente quando houver desconto por erro.');
   }
   if(r.attachment!==undefined&&(!r.attachment||!key(r.attachment.id)||!name(r.attachment.name,260)))throw Error('O anexo não é válido.');
+  if(r.review!==undefined&&(typeof r.review!=='string'||r.review.length>600||r.review!==r.review.trim()))throw Error('Confira as questões para revisar.');
+  if(r.own!==undefined&&(!r.own||!['edital','personalizado'].includes(r.own.model)||!Array.isArray(r.own.ids)||r.own.ids.length!==r.rows.reduce((n,x)=>n+x.total,0)||r.own.ids.length>300||r.own.ids.some(i=>typeof i!=='string'&&!int(i,0,1000000)||typeof i==='string'&&!key(i))||new Set(r.own.ids).size!==r.own.ids.length||!Array.isArray(r.own.missed)||r.own.missed.length>r.own.ids.length||r.own.missed.some(n=>!int(n,1,r.own.ids.length))||new Set(r.own.missed).size!==r.own.missed.length))throw Error('Resultado do simulado próprio inválido.');
   return r;
  }
  function validCollection(value){
@@ -37,5 +107,5 @@
   });
   return {...totals,rawPct:100*totals.correct/totals.total,scorePct:100*totals.points/totals.max,rows};
  }
- return {validate,validCollection,score};
+ return {validate,validCollection,score,questionKey,roster,evaluateMinimums,previewImport};
 });

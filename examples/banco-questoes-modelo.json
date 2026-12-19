@@ -1,0 +1,14 @@
+{
+  "format": "assistente-questoes-v1",
+  "questions": [
+    {
+      "subject": "Matemática",
+      "topic": "Operações básicas",
+      "prompt": "Um caixa tem 12 pastas e recebe mais 7. Quantas pastas ele tem agora?",
+      "options": ["17", "18", "19", "20", "21"],
+      "correct": "C",
+      "explanation": "Somamos 12 e 7 para obter 19.",
+      "sourceId": "questao-autoral-operacoes-001"
+    }
+  ]
+}
