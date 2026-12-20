@@ -562,13 +562,17 @@ async function checkGlobalRoute(origin){
  await page.locator('select[name=again]').selectOption(recorded);
  await page.getByRole('button',{name:'Simular sem alterar',exact:true}).click();
  assert.match(await page.locator('#mResult').innerText(),/Estudo livre: faltas não acumulam horas/);
- await page.getByRole('button',{name:'Aplicar semana, horários, pausa e estimativas',exact:true}).click();await saved(page);
- await page.reload();await ready(page);
- assert.ok(await page.evaluate(id=>{
+ await page.getByRole('button',{name:'Aplicar semana, horários, pausa e estimativas',exact:true}).click();
+ // Mentor applies through a checkpoint + database replacement; awaiting only
+ // the ordinary save queue can reload before the checkpoint/commit completes.
+ try{await page.locator('dialog.mentorSheet').waitFor({state:'detached',timeout:10000})}
+ catch(e){throw Error('Mentor não aplicou a prévia: '+await page.locator('dialog.mentorSheet [role=alert]').innerText())}
+ await saved(page);await page.reload();await ready(page);
+ const freeSaved=await page.evaluate(id=>{
   const p=plan();weekly();
-  return p.week.backlog.length===1&&p.week.backlog[0].id===id&&p.week.backlog[0].requested===true
-   &&p.focusHistory.length===1&&p.stages[id]===2&&studyResumePoint(p,id)==='página 22';
- },recorded));
+  return {backlog:p.week.backlog.map(s=>[s.id,s.min,s.requested]),records:p.focusHistory.length,stage:p.stages[id],resume:studyResumePoint(p,id)};
+ },recorded);
+ assert.deepEqual(freeSaved,{backlog:[[recorded,30,true]],records:1,stage:2,resume:'página 22'});
  checks.push('Estudo livre: faltas, dívida antiga, virada de dia, reabertura e reestudo explicitamente solicitado, sem perder histórico');
  assert.equal(await page.evaluate(()=>JSON.stringify(state.cards)),cards);
  assert.ok(await page.evaluate(()=>{validate(state);return document.documentElement.scrollWidth<=innerWidth+2&&!driveToken}));
