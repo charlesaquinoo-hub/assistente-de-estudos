@@ -454,7 +454,7 @@ async function checkGlobalRoute(origin){
  await create('Estudos livres fictícios','Inglês\nHistória | Idade Média\nHistória | Renascimento\nDesenho\nMúsica');
  const capacity=await page.evaluate(()=>{
   const p=plan(),d=localDay('2026-12-21'),items=studyItems();
-  return [30,60,90,120,180,240,300,360,420,480].map(m=>{
+  return [30,60,65,75,85,90,120,180,240,300,360,420,480].map(m=>{
    const cfg={auto:true,minutes:Array(7).fill(m),block:30},day=makeWeek(d,[],null,{cfg})[0];
    return [m,day.slots.reduce((n,s)=>n+s.min,0),new Set(day.slots.map(s=>items.find(t=>t.id===s.id).subject)).size,
     day.slots.filter(Mentor.isHighSlot).length,Mentor.dayFit(m).subjects,Mentor.dayFit(m).theories];
@@ -512,6 +512,29 @@ async function checkGlobalRoute(origin){
  assert.equal(await page.locator('.focusHero [data-act=reviewReminderDone][data-id="'+previous+'"]').count(),1);
  await page.locator('.focusHero [data-act=reviewReminderDone][data-id="'+previous+'"]').click();await saved(page);
  assert.doesNotMatch(await page.locator('.focusHero').innerText(),/Antes de avançar/);
+ // Exercise the real saved timer and the horizon after heavy seats are used.
+ await create('Projeção fictícia','A\nB\nC\nD\nE\nF');
+ await page.evaluate(()=>{
+  const p=plan();p.capacity={auto:true,minutes:Array(7).fill(180),block:60};
+  p.priorityConfig={deadline:'2026-12-23'};delete p.week;persist();
+ });await saved(page);await navigate(page,'Hoje',true);
+ for(let i=0;i<2;i++){
+  await page.evaluate(()=>{
+   const d=weekly()[0],index=d.slots.findIndex(s=>!s.done&&s.activity==='theory'),slot=d.slots[index];
+   if(!slot||!startFocus(slot.id,false,{date:d.date,index}))throw Error('Teoria esperada');
+   plan().timer.ms=slot.min*60000;plan().timer.since=0;render();
+  });await saved(page);
+  await page.locator('[data-act=timerFinish]').click();await saved(page);
+ }
+ const projection=await page.evaluate(()=>{
+  const p=plan(),now=new Date(),days=weekly(),commit=Mentor.projectionCommit(p,now,days),known=Mentor.projectionSpecials(days,p,false);
+  const result=Mentor.projection(now,'2026-12-23',p.capacity.minutes,null,1,0,commit.minutes,known.minutes,commit.high,known.high)[0];
+  return [result.capacity,result.net,days[0].slots.filter(s=>!s.done&&Mentor.isHighSlot(s)).length,p.focusHistory.length];
+ });
+ assert.deepEqual(projection,[75,0,0,2]);
+ await navigate(page,'Semana',true);
+ assert.equal(await page.evaluate(()=>weekly()[0].slots.filter(s=>s.done&&s.activity==='theory').length),2);
+ checks.push('Planejamento após execução real de dois blocos: saldo líquido e projeção sem reabrir carga intensa');
  assert.equal(await page.evaluate(()=>JSON.stringify(state.cards)),cards);
  assert.ok(await page.evaluate(()=>{validate(state);return document.documentElement.scrollWidth<=innerWidth+2&&!driveToken}));
  assert.deepEqual(errors,[]);await context.close();

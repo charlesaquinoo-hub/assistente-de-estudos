@@ -333,7 +333,9 @@ test('véspera entra no Mentor mas o teto diário não promete uma passagem impo
  var cfg={minutes:Array(7).fill(150),auto:false,block:30},ctx=planningContext(items,p,+today);
  var preview=Mentor.selectedFor(items,p,today,cfg,null,ctx,{unit:30,reserve:0,deadline});
  var w=makeWeek(today,[],null,{cfg});`);
- assert.ok(r('preview.keep.length===1 && !preview.fits && preview.allow===null'));
+ // Simulado e discursiva ocupam os dois lugares de carga alta: não prometer teoria nova.
+ assert.ok(r('preview.keep.length===0 && !preview.fits && preview.allow===null'));
+ assert.ok(r('w[0].slots.filter(Mentor.isHighSlot).length===2 && w[0].slots.every(s=>s.activity!=="theory")'));
  assert.ok(r("new Set(w[0].slots.filter(x=>!x.mixed&&!x.discursive).map(x=>items.find(t=>t.id===x.id).subject)).size<=2 && w.slice(1).every(d=>d.slots.length===0)"));
  assert.deepEqual(JSON.parse(r(`JSON.stringify([119,120,240].map(m=>[Mentor.theoryLimit(m,'pre'),Mentor.theoryLimit(m,'post')]))`)), [[2,2],[2,2],[3,3]]);
 })

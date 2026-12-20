@@ -374,7 +374,7 @@ function groupedEvidence(items,now){
   const m=Math.max(0,Math.min(720,Math.floor(minutes)||0));
   const subjects=!m?0:m<90?1:m<180?2:m<300?3:4;
   const theories=!m?0:m<90?1:m<360?2:3;
-  const blocks=!m?0:m<=60?1:m<=120?2:m<210?3:m<300?4:m<360?5:m<=420?5:Math.ceil(m/80);
+  const blocks=!m?0:m<90?1:m<=120?2:m<210?3:m<300?4:m<360?5:m<=420?5:Math.ceil(m/80);
   const target=blocks?Math.min(90,Math.ceil(m/blocks)):0;
   const theoryMinutes=m<=120?m:Math.min(theories*target,Math.max(theories*40,Math.floor(m*(phase==='post'?(m>=300?.45:.60):.75)/5)*5));
   return {minutes:m,subjects,theories,blocks,target,theoryMinutes,
@@ -411,40 +411,61 @@ function groupedEvidence(items,now){
   // The same completed/active block and its timer are not two activities.
   return Math.ceil(sum([...new Set([...locked.keys(),...used.keys()])].map(id=>Math.max(locked.get(id)||0,used.get(id)||0))));
  }
+ // Same retained workload as the daily agenda: minutes alone cannot restore
+ // a heavy-study seat already used by a theory, complex practice or simulation.
+ function projectionHigh(slots){
+  return {count:slots.filter(isHighSlot).length,minutes:sum(slots.filter(s=>isHighSlot(s)||s.activity==='continuation').map(s=>s.min))};
+ }
  function projectionCommit(p,now,previous){
-  const result=new Map(),today=dayKey(now),dates=new Set([today,...previous.map(d=>d.date)]);
+  const minutes=new Map(),high=new Map(),today=dayKey(now),dates=new Set([today,...previous.map(d=>d.date)]);
   for(const key of dates){
    if(key<today)continue;
    const cards=previous.find(d=>d.date===key)?.slots||[];
-   const active=p.timer?.date===key?cards.find(s=>!s.done&&s.id===p.timer.id):null;
-   result.set(key,committedMinutes(p,key,cards.filter(s=>s.done||s===active),now));
+   const active=p.timer?.date===key?(focusSlotAt(p,p.timer)||(!p.timer.reviewReminder&&cards.find(s=>!s.done&&s.id===p.timer.id&&!!s.review===!!p.timer.review))):null;
+   const contacted=new Set((p.focusHistory||[]).filter(f=>!f.manualId&&f.ms>=60000&&f.ended<=+now&&(f.date||dayKey(new Date(f.ended)))===key).map(f=>f.id));
+   const seen=new Set(),locked=cards.filter(s=>{
+    if(!p.ids.includes(s.id))return false;
+    if(s.review)return s.done||s===active;
+    if(s.done||s===active){seen.add(s.id);return true}
+    if(seen.has(s.id)||!contacted.has(s.id))return false;
+    seen.add(s.id);return true;
+   });
+   minutes.set(key,committedMinutes(p,key,locked,now));
+   high.set(key,projectionHigh(locked));
   }
-  return result;
+  return {minutes,high};
  }
  function projectionSpecials(days,p,includesReview){
-  const known=new Map();
+  const minutes=new Map(),high=new Map();
   for(const d of days){
-   const active=p.timer?.date===d.date?d.slots.find(s=>!s.done&&s.id===p.timer.id):null;
-   const min=sum(d.slots.filter(s=>!s.done&&s!==active&&(s.discursive||s.mixed||s.review&&!includesReview)).map(s=>s.min));
-   if(min>0)known.set(d.date,min);
+   const active=p.timer?.date===d.date?(focusSlotAt(p,p.timer)||(!p.timer.reviewReminder&&d.slots.find(s=>!s.done&&s.id===p.timer.id&&!!s.review===!!p.timer.review))):null;
+   const pending=d.slots.filter(s=>!s.done&&s!==active&&(s.discursive||s.mixed||s.review&&!includesReview));
+   const min=sum(pending.map(s=>s.min));
+   if(min>0)minutes.set(d.date,min);
+   high.set(d.date,projectionHigh(pending));
   }
-  return known;
+  return {minutes,high};
+ }
+ function projectedFit(total,phase,key,committed,specials){
+  const fit=dayFit(total,phase),a=committed?.get(key),b=specials?.get(key);
+  const seats=Math.max(0,fit.theories-(a?.count||0)-(b?.count||0));
+  return {seats,minutes:seats?Math.max(0,Math.min(seats*fit.target,fit.theoryMinutes-(a?.minutes||0)-(b?.minutes||0))):0};
  }
  function selectedFor(items,p,today,cfg,pause,ctx,{unit,reserve,deadline,previous=p.week?.days||[],known}){
 
   if(!(unit>0)||!deadline||deadline<=dayKey(today))return null;
   const used=projectionCommit(p,today,previous);
   const specials=known??projectionSpecials(makeWeek(today,previous,null,{cfg,strategy:{deadline},pause:pause||false,selection:{}}),p,false);
-  const slots=projection(today,deadline,cfg.minutes,pause,1,reserve,used,specials)[0].net;
+  const slots=projection(today,deadline,cfg.minutes,pause,1,reserve,used.minutes,specials.minutes,used.high,specials.high)[0].net;
   const subjects=new Map(items.map(t=>[t.id,t.subject]));
   let groupSeats=0;
   for(let day=today;dayKey(day)<deadline;day=dayPlus(day,1)){
    const key=dayKey(day),min=dayCapacity(day,cfg.minutes,pause);
-   if(min<=(used.get(key)||0))continue;
+   if(min<=(used.minutes.get(key)||0))continue;
    const oldSlots=previous.find(d=>d.date===key)?.slots||[];
    const started=p.timer?.date===key?oldSlots.find(s=>!s.done&&s.id===p.timer.id):null;
    const occupied=new Set(oldSlots.filter(s=>(s.done||s===started)&&!s.discursive&&!s.mixed&&!s.review).map(s=>subjects.get(s.id)).filter(Boolean));
-   groupSeats+=Math.min(Math.max(0,dayFit(min,'post').theories-occupied.size),dayFit(Math.max(0,min-(used.get(key)||0)-(specials.get(key)||0)),'post').theories);
+   groupSeats+=Math.min(Math.max(0,Math.min(dayFit(min,'post').theories-occupied.size,projectedFit(min,'post',key,used.high,specials.high).seats)),dayFit(Math.max(0,min-(used.minutes.get(key)||0)-(specials.minutes.get(key)||0)),'post').theories);
   }
   return studySelection(items,p,today,Math.floor(slots/unit),ctx,groupSeats);
  }
@@ -457,7 +478,7 @@ function groupedEvidence(items,now){
   const current=new Set(items.map(t=>t.id));
   return {allow:new Set(m.cut.ids.filter(id=>current.has(id)))};
  }
- function projection(start,deadline,minutes,pause,work,reserve,used=new Map(),specials=new Map()){
+ function projection(start,deadline,minutes,pause,work,reserve,used=new Map(),specials=new Map(),committedHigh=new Map(),specialHigh=new Map()){
   const out=[0,30,60].map(extra=>({extra,capacity:0,net:0,finish:null}));
   const stop=deadline?localDay(deadline):dayPlus(start,3653);
   for(let i=0;i<3653;i++){
@@ -465,11 +486,12 @@ function groupedEvidence(items,now){
    if(k>=dayKey(stop))break;
    const min=dayCapacity(d,minutes,pause);if(!min)continue;
    for(const r of out){
-    const gross=Math.max(0,Math.min(720,min+r.extra)-(used.get(k)||0));
+    const total=Math.min(720,min+r.extra),gross=Math.max(0,total-(used.get(k)||0));
     r.capacity+=gross;
     // Percentage is an envelope, not a second charge for the same commitments.
     const envelope=Math.max(0,Math.min(gross*(100-reserve)/100,gross-(specials.get(k)||0)));
-    r.net+=Math.min(envelope,dayFit(gross,deadline?'post':'pre').theoryMinutes)*100;
+    const phase=deadline?'post':'pre',room=projectedFit(total,phase,k,committedHigh,specialHigh).minutes;
+    r.net+=Math.min(envelope,dayFit(gross,phase).theoryMinutes,room)*100;
     if(work&&r.net>=work*100&&!r.finish)r.finish=k;
    }
    if(!deadline&&(!work||!minutes.some(Boolean)||out[0].finish))break;
@@ -1517,7 +1539,8 @@ function automaticLesson(t,slot){
    if(repeat&&!queue.some(row=>row.id===repeat.id))queue.push({id:repeat.id,min:30,discursive:false});
    const baseline=makeWeek(now,old,null,{cfg:proposed,strategy:{deadline:v.deadline||phase.exam},pause:pause||false,queue:structuredClone(queue),rebuild:true,selection:{}});
    const known=projectionSpecials(baseline,p,!!parts);
-   const scenarios=projection(start,v.deadline,minutes,pause,work,reserve,projectionCommit(p,now,old),known);
+   const committed=projectionCommit(p,now,old);
+   const scenarios=projection(start,v.deadline,minutes,pause,work,reserve,committed.minutes,known.minutes,committed.high,known.high);
    const postContext=verifiedCycle(p,phase)?planningContext(items,p,+now):null;
    const selection=postContext?selectedFor(items,p,now,proposed,pause,postContext,{unit,reserve,deadline:v.deadline,previous:old,known}):null;
    const useCut=v.prioritize==='yes'&&selection?.fits&&v.deadline===deadline;
@@ -1592,6 +1615,6 @@ function automaticLesson(t,slot){
    catch{answer.textContent='Use Copiar no texto selecionado.'}
   }
  }
- return {dayFit,isTheorySlot,isHighSlot,activityLabel,slotActivity,manualPlan,plannedSubjects,priorities,rotation,groupRank,compareGroups,reviewBudget,planLogs,officialNovelty,earlyTopic,nextBlockAdvice,nextBlockPanel,decisionMatrix,priorEvidenceTotals,rowMaterial,setMaterial,nitLesson,studySelection,selectedFor,savedSelection,completionCarry,reuseCompletion,revenueConfig:()=>structuredClone(base26),isRfb26,mockReadiness,nitConfig:()=>structuredClone(nitPreset),isNit,nitPanel,correlate,coursePanel,courseUrl,courseAnchor,linkSummary,groupedEvidence,priorPanel,extract26,verify26,guideToday,sessionData,sessionFields,reviewList,cycle,phaseLabel,phaseText,records,update26,group26,evidence26,related26,entry,open,edit,link,valid,safe,projection,dayCapacity,theoryLimit,committedMinutes,facts,overdue}
+ return {projectionCommit,projectionSpecials,dayFit,isTheorySlot,isHighSlot,activityLabel,slotActivity,manualPlan,plannedSubjects,priorities,rotation,groupRank,compareGroups,reviewBudget,planLogs,officialNovelty,earlyTopic,nextBlockAdvice,nextBlockPanel,decisionMatrix,priorEvidenceTotals,rowMaterial,setMaterial,nitLesson,studySelection,selectedFor,savedSelection,completionCarry,reuseCompletion,revenueConfig:()=>structuredClone(base26),isRfb26,mockReadiness,nitConfig:()=>structuredClone(nitPreset),isNit,nitPanel,correlate,coursePanel,courseUrl,courseAnchor,linkSummary,groupedEvidence,priorPanel,extract26,verify26,guideToday,sessionData,sessionFields,reviewList,cycle,phaseLabel,phaseText,records,update26,group26,evidence26,related26,entry,open,edit,link,valid,safe,projection,dayCapacity,theoryLimit,committedMinutes,facts,overdue}
 })();
 if(typeof module!=='undefined')module.exports=Mentor;

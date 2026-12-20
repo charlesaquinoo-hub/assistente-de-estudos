@@ -45,3 +45,10 @@ São possibilidades e limites prudentes, não cotas. Revisões curtas de assunto
 - sintaxe e referência local: scripts/verificar-fonte.cjs; exemplo JSON válido.
 - cenário Chromium novo incluído em scripts/browser-smoke.cjs: perfil descartável no servidor 127.0.0.1, bloqueio de todas as origens externas. Validação de navegador pendente até resultado de execução, não presumida pelo sucesso unitário.
 - Nada foi publicado na main ou executado contra Drive real. Dados utilizados são fictícios.
+
+## Piloto funcional — segundo ciclo de validação
+- Simulação de 35 dias com agenda variável (0, 30, 60, 120, 180 e 360 min), seis matérias livres, ausências e registro manual. Todas foram visitadas, sem ultrapassar a disponibilidade diária nem inventar questões ou conclusões.
+- Em 3h pós-edital, após 105 min nos dois blocos intensos, o saldo líquido é 75 min, mas há zero novas vagas intensas. A projeção anteriormente retornava 75 min de teoria nova; agora desconta também os lugares e minutos de carga intensa já ocupados, inclusive por atividades especiais previstas. Véspera com simulado e discursiva não promete teoria nova quando os dois lugares intensos já estão ocupados.
+- Em 65–85 min, o encaixe automático mantém um bloco de teoria de qualidade em vez de dividir o período em dois blocos insuficientes. Nenhum novo nível ou classificação de estudante.
+- Identificado risco ainda não corrigido: faltas repetidas acumulam reposições sem prazo, embora o rodízio continue funcionando. Em 90 dias com rotina irregular de 30 min, 780 min de reposições não alocadas. A regra anterior de retenção da dívida foi preservada enquanto se decide o tratamento do estudo livre.
+- 356/356 testes locais aprovados; validação do navegador desta revisão depende da execução de CI na candidata.

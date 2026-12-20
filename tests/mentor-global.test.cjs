@@ -198,3 +198,47 @@ test('unificado — pós-edital genérico também respeita a carga, sem herdar r
     &&ss.every(s=>s.min>=fit.minimum[s.activity])`),`${m} min`);
  }
 });
+
+test('piloto — Hoje e projeção não recriam vagas de teoria após dois blocos concluídos',()=>{
+ const r=setup('A\nB\nC\nD\nE\nF');
+ assert.ok(r(`var RealDate=Date,clock=+d;
+ Date=class extends RealDate{constructor(...a){super(...(a.length?a:[clock]))}static now(){return clock}};
+ persist=async()=>{};p.focusHistory=[];p.capacity={minutes:Array(7).fill(180),block:60,auto:true};
+ p.priorityConfig={deadline:'2026-12-22'};
+ var row=weekly()[0],before=row.slots.filter(Mentor.isHighSlot).length;
+ for(var i=0;i<row.slots.length;i++){var s=row.slots[i];if(s.activity==='theory'){
+  startFocus(s.id,false,{date:row.date,index:i});p.timer.since=0;p.timer.ms=s.min*60000;timerAction('timerFinish')
+ }}
+ var updated=weekly(),c=Mentor.projectionCommit(p,new Date(),updated),k=Mentor.projectionSpecials(updated,p,false);
+ var proj=Mentor.projection(new Date(),'2026-12-22',p.capacity.minutes,null,1,0,c.minutes,k.minutes,c.high,k.high)[0];
+ before===2&&p.focusHistory.length===2&&proj.capacity===75&&proj.net===0
+ &&updated[0].slots.filter(s=>!s.done&&Mentor.isHighSlot(s)).length===0
+ &&updated[0].slots.reduce((n,s)=>n+s.min,0)===180`));
+});
+test('piloto — 35 dias de disponibilidade variável e sessões manuais sem métricas fabricadas',()=>{
+ const r=setup('A\nB\nC\nD\nE\nF');
+ assert.ok(r(`var RealDate=Date,clock=+d;
+ Date=class extends RealDate{constructor(...a){super(...(a.length?a:[clock]))}static now(){return clock}};
+ persist=async()=>{};p.focusHistory=[];p.capacity={minutes:[0,180,60,120,0,30,360],block:60,auto:true};
+ var total=0,visits=new Set();
+ for(let j=0;j<35;j++){
+  var today=dayKey(new Date()),row=weekly()[0],cap=p.capacity.minutes[new Date().getDay()];
+  if(row.slots.reduce((n,s)=>n+s.min,0)>cap)throw Error('Estouro '+today);
+  if(![2,5,8,9,10,11].includes(j))for(const s of row.slots)if(!s.review){
+   p.focusHistory.push(manualStudyRecord(p,{id:s.id,date:today,minutes:s.min},new Date()));
+   total+=s.min;visits.add(s.id)
+  }
+  clock+=86400000
+ }
+ visits.size===6&&p.focusHistory.reduce((n,f)=>n+f.ms,0)===total*60000
+ &&!Object.values(p.stages||{}).some(v=>v===2)&&!state.logs.length&&validate(state)`));
+});
+
+test('piloto — 65–85 minutos permitem teoria de qualidade em vez de dois blocos insuficientes',()=>{
+ const r=setup('A\nB\nC');
+ for(const minutes of [65,70,75,80,85]){
+  assert.ok(r(`cfg.minutes.fill(${minutes});var row=week()[0].slots;
+   row.length===1&&row[0].activity==='theory'&&row[0].min===${minutes}
+   &&Mentor.projection(d,'2026-12-22',cfg.minutes,null,1,0)[0].net===${minutes}`),String(minutes));
+ }
+});
