@@ -10,7 +10,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:330px;overflow:auto;f
 .readingColors button i,.readingSwatch{display:inline-block;flex:none;width:17px;height:17px;border-radius:5px;border:1px solid #667085;background:var(--mark)}
 .readingColors button:disabled{opacity:.48}
 #readingSelection{font-size:.9rem;line-height:1.4;white-space:pre-wrap;overflow-wrap:anywhere;height:4.2em;min-height:4.2em;max-height:4.2em;overflow:auto;margin:0;box-sizing:border-box;scrollbar-gutter:stable}
-#studyPdfPage .studyMarkLayer{position:absolute;inset:0;z-index:1;pointer-events:none;overflow:hidden}
+.studyPdfPage .studyMarkLayer{position:absolute;inset:0;z-index:1;pointer-events:none;overflow:hidden}
 .studyMarkLayer i{position:absolute;background:var(--mark);opacity:.36;mix-blend-mode:multiply;pointer-events:none}
 html[data-reading-style="marker"] .readingQuote{border-left:0;padding-left:0}
 html[data-reading-style="marker"] .readingQuote span{background-color:color-mix(in srgb,var(--mark) 48%,transparent);box-decoration-break:clone;-webkit-box-decoration-break:clone}
@@ -61,7 +61,7 @@ html[data-reading-style="marker"] .readingQuote span{background-color:color-mix(
 .deck .ankiRichPaper table{border-collapse:collapse;width:100%;font-size:.9em}.deck .ankiRichPaper th,.deck .ankiRichPaper td{border:1px solid #aab8c4;padding:6px;vertical-align:top}.deck .ankiRichPaper img.ankiImage{max-width:100%;max-height:none;height:auto;margin:8px auto}
 .deck .ankiDetail{margin:8px 0 0;padding:0;border:1px solid #6d8a9e;border-radius:9px;background:transparent}.deck .ankiDetail>summary{cursor:pointer;font-size:.94rem;font-weight:600;padding:10px 12px;min-height:40px}.deck .ankiDetail>.ankiRichPaper{margin:0 7px 7px}.deck .ankiQuestion{padding:8px}.deck .ankiQuestion>small{display:block;margin:0 0 5px}.deck .ankiQuestion .ankiDetail{margin-top:6px}.deck .ankiPrompt{display:block;margin-bottom:7px}.deck .ankiNumber,.deck .ankiOptions{margin:6px 0}
 
-#studyPdfScroll{overflow:auto;max-height:78vh;background:#79818a;padding:10px;border-radius:8px;overscroll-behavior:contain}#studyPdfPage{position:relative;margin:0 auto;background:white;color:black;isolation:isolate}#studyPdfPage canvas{display:block;position:absolute;inset:0;max-width:none}#studyPdfPage .textLayer{position:absolute;inset:0;overflow:hidden;line-height:1;text-align:initial;opacity:1;transform-origin:0 0;text-size-adjust:none;forced-color-adjust:none;z-index:2;--text-scale-factor:calc(var(--total-scale-factor)*var(--min-font-size));--min-font-size-inv:calc(1 / var(--min-font-size))}#studyPdfPage .textLayer :is(span,br){color:transparent;position:absolute;white-space:pre;cursor:text;transform-origin:0 0;user-select:text}#studyPdfPage .textLayer span:not(.markedContent){font-size:calc(var(--text-scale-factor)*var(--font-height));transform:rotate(var(--rotate,0deg)) scaleX(var(--scale-x,1)) scale(var(--min-font-size-inv));}#studyPdfPage .textLayer .markedContent{display:contents}#studyPdfPage .textLayer ::selection{background:rgba(0,112,255,.35);color:transparent}.hiddenCanvasElement{position:absolute;top:0;left:0;width:0;height:0;visibility:hidden}.choice.c3{background:#624c25;border-color:#aa8a4c}.choice.c4{background:#713d52;border-color:#b5758c}[data-theme=light] .choice.c3{background:#f3e6c9}[data-theme=light] .choice.c4{background:#f4dfe7}
+#studyPdfScroll{overflow:auto;max-height:78vh;background:#79818a;padding:10px;border-radius:8px;overscroll-behavior:contain}.studyPdfPage{position:relative;margin:0 auto;background:white;color:black;isolation:isolate}.studyPdfPage canvas{display:block;position:absolute;inset:0;max-width:none}.studyPdfPage .textLayer{position:absolute;inset:0;overflow:hidden;line-height:1;text-align:initial;opacity:1;transform-origin:0 0;text-size-adjust:none;forced-color-adjust:none;z-index:2;--text-scale-factor:calc(var(--total-scale-factor)*var(--min-font-size));--min-font-size-inv:calc(1 / var(--min-font-size))}.studyPdfPage .textLayer :is(span,br){color:transparent;position:absolute;white-space:pre;cursor:text;transform-origin:0 0;user-select:text}.studyPdfPage .textLayer span:not(.markedContent){font-size:calc(var(--text-scale-factor)*var(--font-height));transform:rotate(var(--rotate,0deg)) scaleX(var(--scale-x,1)) scale(var(--min-font-size-inv));}.studyPdfPage .textLayer .markedContent{display:contents}.studyPdfPage .textLayer ::selection{background:rgba(0,112,255,.35);color:transparent}.hiddenCanvasElement{position:absolute;top:0;left:0;width:0;height:0;visibility:hidden}.choice.c3{background:#624c25;border-color:#aa8a4c}.choice.c4{background:#713d52;border-color:#b5758c}[data-theme=light] .choice.c3{background:#f3e6c9}[data-theme=light] .choice.c4{background:#f4dfe7}
 #tutorDialog{width:min(94vw,760px)}#tutorDialog textarea{resize:vertical}#tutorPreview{min-height:210px;font:13px/1.5 ui-monospace,monospace}#tutorResponse{white-space:pre-wrap;overflow-wrap:anywhere;max-height:45vh;overflow:auto}#tutorDialog .actions button{white-space:normal}#tutorDialog [hidden]{display:none!important}
 
 /* Visual accents for navigation, dashboard, and the daily study block. */
@@ -348,8 +348,21 @@ dialog.studyMoreDialog{width:min(430px,calc(100vw - 24px));max-height:calc(100vh
  main>nav .studyMobileNav button{min-height:44px;padding-block:3px}
  body{padding-bottom:calc(62px + env(safe-area-inset-bottom))}
  #studyPdfScroll{max-height:none;max-width:100%;overflow-x:auto;overscroll-behavior-x:contain;overscroll-behavior-y:auto}
+ html,body{max-width:100%;overflow-x:clip}
+ main>nav .studyMobileNav{width:100%;max-width:100vw;box-sizing:border-box}
+ #screen:has(>.settingsPlan) :where(.box,.row,.actions,details,div){min-width:0;max-width:100%;overflow-wrap:anywhere}
+ #screen:has(>.settingsPlan) :where(pre,code){white-space:pre-wrap;overflow-wrap:anywhere}
+ #studyPdfScroll.isContinuous{max-height:64dvh;overflow:auto;overscroll-behavior:contain;overflow-anchor:none;scrollbar-width:auto}
+ #studyPdfScroll.isContinuous .studyPdfPage{min-height:40px;margin-bottom:10px}
  #screen .readingPageSlider{display:none}
 }
+ .readingTopicPick .readingSuggestions{display:grid;gap:4px;max-height:13em;overflow:auto;overscroll-behavior:contain}
+ .readingTopicPick .readingSuggestions:empty{display:none}
+ .readingTopicPick .readingSuggestions button{text-align:left;white-space:normal}
+ .readingTopicPick.isSearching select{display:none}
+ #readingProgress[hidden]{display:none}
+ #readingProgress{display:flex;align-items:center;gap:.5rem}
+ #readingProgress input{flex:1;min-width:0}
 </style><link rel="stylesheet" href="missions.css?v=20261202"></head><body><header><div class="wrap topline"><strong><i aria-hidden="true">▥</i> Assistente de Estudos</strong><span id="objective"></span><label class="themeSwitch"><input type="checkbox" role="switch" id="themeSwitch">Modo claro</label></div></header><main class="wrap"><nav aria-label="Seções"></nav><section id="sessionReceipt" class="box" role="status" hidden></section><div id="screen"></div><p id="status" role="status"></p></main><dialog><form id="form"><h2 id="dialogTitle"></h2><div id="fields"></div><div class="actions"><button type="button" id="cancel">Cancelar</button><button class="primary">Salvar</button></div></form></dialog><script src="exam-programmatic-parser.js?v=estabilizacao-20261201"></script><script src="missions.js?v=20261202"></script><script src="mentor.js?v=20261219-cronometro1"></script><script src="study-review.js?v=20261219"></script><script src="simulados.js?v=20261219-quiz2"></script><script src="simulados-anexos.js?v=20261205"></script><script src="rotacao-drive.js?v=20261205"></script><script>const seed=[{"id": "p6r1", "name": "Planejamento estratégico, tático e operacional · BSC", "subject": "Administração Geral", "group": "Administração geral e pública", "inc": 39.64, "source": "Ranking AFRFB · p. 6 · 116 questões"}, {"id": "p6r2", "name": "Direção e liderança", "subject": "Administração Geral", "group": "Administração geral e pública", "inc": 9.49, "source": "Ranking AFRFB · p. 6 · 116 questões"}, {"id": "p6r3", "name": "Gestão de processos", "subject": "Administração Geral", "group": "Administração geral e pública", "inc": 9.48, "source": "Ranking AFRFB · p. 6 · 116 questões"}, {"id": "p7r1", "name": "Governança pública e accountability", "subject": "Administração Pública", "group": "Administração geral e pública", "inc": 24.59, "source": "Ranking AFRFB · p. 7 · 183 questões"}, {"id": "p7r2", "name": "Reformas administrativas", "subject": "Administração Pública", "group": "Administração geral e pública", "inc": 14.21, "source": "Ranking AFRFB · p. 7 · 183 questões"}, {"id": "p7r3", "name": "Ciclo de políticas públicas", "subject": "Administração Pública", "group": "Administração geral e pública", "inc": 13.11, "source": "Ranking AFRFB · p. 7 · 183 questões"}, {"id": "p10r1", "name": "Imobilizado e depreciação", "subject": "Contabilidade Geral", "group": "Contabilidade geral", "inc": 10.24, "source": "Ranking AFRFB · p. 10 · 254 questões"}, {"id": "p10r2", "name": "Demonstração dos fluxos de caixa", "subject": "Contabilidade Geral", "group": "Contabilidade geral", "inc": 7.48, "source": "Ranking AFRFB · p. 10 · 254 questões"}, {"id": "p10r4", "name": "Estoques", "subject": "Contabilidade Geral", "group": "Contabilidade geral", "inc": 6.69, "source": "Ranking AFRFB · p. 10 · 254 questões"}, {"id": "p10r6", "name": "Balanço patrimonial", "subject": "Contabilidade Geral", "group": "Contabilidade geral", "inc": 6.3, "source": "Ranking AFRFB · p. 10 · 254 questões"}, {"id": "p11r1", "name": "Licitações públicas", "subject": "Direito Administrativo", "group": "Direito administrativo", "inc": 19.53, "source": "Ranking AFRFB · p. 11 · 297 questões"}, {"id": "p11r3", "name": "Controle da Administração", "subject": "Direito Administrativo", "group": "Direito administrativo", "inc": 7.74, "source": "Ranking AFRFB · p. 11 · 297 questões"}, {"id": "p11r4", "name": "Atos administrativos", "subject": "Direito Administrativo", "group": "Direito administrativo", "inc": 7.07, "source": "Ranking AFRFB · p. 11 · 297 questões"}, {"id": "p12r1", "name": "Inteligência artificial e aprendizado de máquina", "subject": "Fluência em Dados", "group": "Fluência em dados", "inc": 23.86, "source": "Ranking AFRFB · p. 12 · 373 questões"}, {"id": "p12r2", "name": "Ciência de dados e Big Data", "subject": "Fluência em Dados", "group": "Fluência em dados", "inc": 11.8, "source": "Ranking AFRFB · p. 12 · 373 questões"}, {"id": "p12r7", "name": "Modelo relacional", "subject": "Fluência em Dados", "group": "Fluência em dados", "inc": 6.17, "source": "Ranking AFRFB · p. 12 · 373 questões"}, {"id": "p13r1", "name": "Organização político-administrativa do Estado", "subject": "Direito Constitucional", "group": "Direito constitucional", "inc": 11.17, "source": "Ranking AFRFB · p. 13 · 376 questões"}, {"id": "p13r2", "name": "Direitos e deveres individuais e coletivos", "subject": "Direito Constitucional", "group": "Direito constitucional", "inc": 10.64, "source": "Ranking AFRFB · p. 13 · 376 questões"}, {"id": "p13r7", "name": "Processo legislativo", "subject": "Direito Constitucional", "group": "Direito constitucional", "inc": 7.45, "source": "Ranking AFRFB · p. 13 · 376 questões"}, {"id": "p15r1", "name": "Probabilidade", "subject": "Estatística", "group": "Raciocínio lógico e estatística", "inc": 18.55, "source": "Ranking AFRFB · p. 15 · 194 questões"}, {"id": "p15r2", "name": "Análise combinatória", "subject": "Estatística", "group": "Raciocínio lógico e estatística", "inc": 10.31, "source": "Ranking AFRFB · p. 15 · 194 questões"}, {"id": "p15r6", "name": "Medidas de dispersão", "subject": "Estatística", "group": "Raciocínio lógico e estatística", "inc": 9.28, "source": "Ranking AFRFB · p. 15 · 194 questões"}, {"id": "p16r1", "name": "Interpretação de textos e cognatos", "subject": "Língua Inglesa", "group": "Inglês", "inc": 80.97, "source": "Ranking AFRFB · p. 16 · 268 questões"}, {"id": "p16r2", "name": "Verbos, conjunções e tempos verbais", "subject": "Língua Inglesa", "group": "Inglês", "inc": 10.45, "source": "Ranking AFRFB · p. 16 · 268 questões"}, {"id": "p16r3", "name": "Adjetivos e advérbios", "subject": "Língua Inglesa", "group": "Inglês", "inc": 4.48, "source": "Ranking AFRFB · p. 16 · 268 questões"}, {"id": "p17r1", "name": "Gêneros e interpretação de textos", "subject": "Língua Portuguesa", "group": "Português", "inc": 45.06, "source": "Ranking AFRFB · p. 17 · 142 questões"}, {"id": "p17r2", "name": "Coesão textual", "subject": "Língua Portuguesa", "group": "Português", "inc": 13.38, "source": "Ranking AFRFB · p. 17 · 142 questões"}, {"id": "p17r3", "name": "Semântica", "subject": "Língua Portuguesa", "group": "Português", "inc": 7.74, "source": "Ranking AFRFB · p. 17 · 142 questões"}, {"id": "p17r7", "name": "Pontuação", "subject": "Língua Portuguesa", "group": "Português", "inc": 3.53, "source": "Ranking AFRFB · p. 17 · 142 questões"}, {"id": "p18r1", "name": "Conjuntos numéricos", "subject": "Raciocínio Lógico-Matemático", "group": "Raciocínio lógico e estatística", "inc": 11.76, "source": "Ranking AFRFB · p. 18 · 204 questões"}, {"id": "p18r4", "name": "Porcentagem", "subject": "Raciocínio Lógico-Matemático", "group": "Raciocínio lógico e estatística", "inc": 7.84, "source": "Ranking AFRFB · p. 18 · 204 questões"}, {"id": "p18r5", "name": "Lógica de argumentação", "subject": "Raciocínio Lógico-Matemático", "group": "Raciocínio lógico e estatística", "inc": 6.86, "source": "Ranking AFRFB · p. 18 · 204 questões"}, {"id": "p19r1", "name": "Conceito e classificação dos tributos", "subject": "Direito Tributário", "group": "Direito tributário e previdenciário", "inc": 8.87, "source": "Ranking AFRFB · p. 19 · 248 questões"}, {"id": "p19r4", "name": "Limitações ao poder de tributar", "subject": "Direito Tributário", "group": "Direito tributário e previdenciário", "inc": 6.86, "source": "Ranking AFRFB · p. 19 · 248 questões"}, {"id": "p19r11", "name": "Constituição e lançamento do crédito", "subject": "Direito Tributário", "group": "Direito tributário e previdenciário", "inc": 4.84, "source": "Ranking AFRFB · p. 19 · 248 questões"}, {"id": "p19r13", "name": "Extinção do crédito tributário", "subject": "Direito Tributário", "group": "Direito tributário e previdenciário", "inc": 4.43, "source": "Ranking AFRFB · p. 19 · 248 questões"}, {"id": "p19r17", "name": "Suspensão da exigibilidade", "subject": "Direito Tributário", "group": "Direito tributário e previdenciário", "inc": 2.42, "source": "Ranking AFRFB · p. 19 · 248 questões"}, {"id": "p19r21", "name": "Exclusão do crédito tributário", "subject": "Direito Tributário", "group": "Direito tributário e previdenciário", "inc": 0.81, "source": "Ranking AFRFB · p. 19 · 248 questões"}, {"id": "p20r1", "name": "Seguridade social", "subject": "Direito Previdenciário", "group": "Direito tributário e previdenciário", "inc": 33.09, "source": "Ranking AFRFB · p. 20 · 139 questões"}, {"id": "p20r2", "name": "RGPS e segurados", "subject": "Direito Previdenciário", "group": "Direito tributário e previdenciário", "inc": 30.21, "source": "Ranking AFRFB · p. 20 · 139 questões"}, {"id": "p20r3", "name": "Salário de contribuição", "subject": "Direito Previdenciário", "group": "Direito tributário e previdenciário", "inc": 10.07, "source": "Ranking AFRFB · p. 20 · 139 questões"}, {"id": "p22r1", "name": "Tributação sobre o comércio exterior", "subject": "Legislação Aduaneira", "group": "Legislação aduaneira", "inc": 20.83, "source": "Ranking AFRFB · p. 22 · 48 questões"}, {"id": "p22r2", "name": "Regimes aduaneiros especiais", "subject": "Legislação Aduaneira", "group": "Legislação aduaneira", "inc": 18.75, "source": "Ranking AFRFB · p. 22 · 48 questões"}, {"id": "p22r4", "name": "Controle aduaneiro", "subject": "Legislação Aduaneira", "group": "Legislação aduaneira", "inc": 14.58, "source": "Ranking AFRFB · p. 22 · 48 questões"}, {"id": "p23r1", "name": "IPI · princípios e regras constitucionais", "subject": "Legislação Tributária", "group": "Legislação tributária", "inc": null, "source": "Ranking AFRFB · p. 23 · sem estatística"}, {"id": "p23r2", "name": "IPI · contribuintes", "subject": "Legislação Tributária", "group": "Legislação tributária", "inc": null, "source": "Ranking AFRFB · p. 23 · sem estatística"}, {"id": "p23r3", "name": "IPI · fato gerador e base de cálculo", "subject": "Legislação Tributária", "group": "Legislação tributária", "inc": null, "source": "Ranking AFRFB · p. 23 · sem estatística"}];
 const historical={"Administração geral e pública": 10, "Contabilidade geral": 10, "Direito administrativo": 12, "Fluência em dados": 15, "Direito constitucional": 14, "Raciocínio lógico e estatística": 10, "Inglês": 10, "Português": 15, "Direito tributário e previdenciário": 16, "Legislação aduaneira": 14, "Legislação tributária": 14};
 const programaATRFB = [
@@ -3946,10 +3959,10 @@ function updateReadingToolbar(){
  }
  document.querySelectorAll('[data-reading-mark]').forEach(b=>b.disabled=!available||storageBlocked||studyReplacementBusy);
 }
-function paintReadingMarks(host){
+function paintReadingMarks(host,index=reader.index){
  host.querySelector('.studyMarkLayer')?.remove();
  const overlay=document.createElement('div');overlay.className='studyMarkLayer';overlay.setAttribute('aria-hidden','true');
- for(const n of noteList())if(n.topic===reader.topic&&n.hash===reader.hash&&n.page===reader.index+1&&validReadingMark(n.mark)){
+ for(const n of noteList())if(n.topic===reader.topic&&n.hash===reader.hash&&n.page===index+1&&validReadingMark(n.mark)){
   const layer=host.querySelector('.textLayer'),range=layer&&readingRangeForAnchor(layer,n.mark.anchor,n.quote);
   const current=range?readingSelectionRects(range,layer):[];
   for(const [x,y,w,h] of current.length?current:n.mark.rects){const el=document.createElement('i');el.style.cssText='left:'+x*100+'%;top:'+y*100+'%;width:'+w*100+'%;height:'+h*100+'%;--mark:'+readingColor(n.mark.color).hex;overlay.append(el)}
@@ -3958,7 +3971,7 @@ function paintReadingMarks(host){
 }
 function saveReadingMark(color){
  keepSelection();const selected=reader.selection;
- if(storageBlocked||studyReplacementBusy||reader.owner!==plan()||!selected||selected.hash!==reader.hash||selected.page!==reader.index+1||selected.topic!==reader.topic||!plan().ids.includes(selected.topic))return;
+ if(storageBlocked||studyReplacementBusy||reader.owner!==plan()||!selected||selected.hash!==reader.hash||selected.page!==reader.index+1||selected.topic!==reader.topic||!readingHas(plan(),selected.topic))return;
  const mark={version:1,color,rects:selected.rects,anchor:selected.anchor};if(!validReadingMark(mark)||!validReadingAnchor(mark.anchor))return;
  const existing=noteList().find(n=>n.topic===selected.topic&&n.hash===selected.hash&&n.page===selected.page&&n.quote===selected.quote&&validReadingMark(n.mark)&&sameReadingMark(n.mark,mark));
  if(existing){if(existing.mark.color===color){reader.message='Este trecho já está no Resumo Vivo.';window.getSelection()?.removeAllRanges();clearReadingSelection();render();return}existing.mark=mark}
@@ -3967,6 +3980,65 @@ function saveReadingMark(color){
  const owner=reader.owner,hash=reader.hash;
  persist().then(()=>{if(reader.owner===owner&&reader.hash===hash){reader.message='Grifo salvo neste aparelho.';const el=$('#readingMessage');if(el)el.textContent=reader.message}}).catch(()=>{if(reader.owner===owner&&reader.hash===hash){reader.message='Não foi possível confirmar a gravação. Exporte os estudos em proteção.';const el=$('#readingMessage');if(el)el.textContent=reader.message}});
 
+}
+let continuous=null;
+function disposeContinuous(){
+ if(!continuous)return;const c=continuous;continuous=null;for(const job of c.jobs.values()){job.task?.cancel();job.layer?.cancel()}
+}
+function continuousCurrent(index,clear=true){
+ if(reader.index!==index){reader.index=index;if(clear)clearReadingSelection();rememberReadingPage()}
+ const page=$('#readingPage'),slider=$('#readingContinuousSlider'),output=$('#readingContinuousNumber'),extracted=$('#readingText'),empty=$('#studyPdfNoText');
+ if(page&&document.activeElement!==page)page.value=index+1;
+ if(slider&&document.activeElement!==slider)slider.value=index+1;if(output)output.textContent=(index+1)+' / '+reader.pages.length;
+ const value=reader.pages[index]?.text;if(extracted)extracted.value=value??'';if(empty)empty.hidden=value==null||!!value.trim();
+ updateReadingToolbar();
+}
+function updateContinuous(c){
+ if(c!==continuous||!c.scroll.isConnected)return;
+ const hosts=c.hosts,base=hosts[0].offsetTop,edge=c.scroll.scrollTop+Math.min(110,c.scroll.clientHeight*.22);
+ let low=0,high=hosts.length-1;while(low<high){const m=Math.floor((low+high+1)/2);if(hosts[m].offsetTop-base<=edge)low=m;else high=m-1}
+ const first=c.scroll.scrollTop>0&&c.scroll.scrollHeight-c.scroll.clientHeight-c.scroll.scrollTop<=2?hosts.length-1:low;let last=first;
+ while(last+1<hosts.length&&hosts[last+1].offsetTop-base<c.scroll.scrollTop+c.scroll.clientHeight)last++;
+ const selection=window.getSelection(),hasSelection=selection&&!selection.isCollapsed&&c.scroll.contains(selection.anchorNode);
+ if(!hasSelection)continuousCurrent(first);
+ const size=Math.min(8,last-first+4),start=Math.max(0,first-1),end=Math.min(hosts.length-1,start+size);
+ for(const [i,j] of c.jobs)if((i<start||i>end)&&!(hasSelection&&hosts[i].contains(selection.anchorNode))){c.jobs.delete(i);j.task?.cancel();j.layer?.cancel();hosts[i].replaceChildren()}
+ for(let i=first;i<=end;i++)if(!c.jobs.has(i))void mountContinuous(c,i);
+ if(start<first&&!c.jobs.has(start))void mountContinuous(c,start);
+}
+async function mountContinuous(c,index){
+ const host=c.hosts[index],job={};c.jobs.set(index,job);
+ const valid=()=>c===continuous&&c.scroll.isConnected&&c.jobs.get(index)===job;
+ try{
+  const page=await c.doc.getPage(index+1);if(!valid())return;
+  const content=await page.getTextContent();if(!valid())return;
+  const natural=page.getViewport({scale:1}),scale=Math.max(.2,(c.scroll.clientWidth-32)/natural.width)*reader.zoom,v=page.getViewport({scale});
+  const ratio=Math.min(devicePixelRatio||1,2,Math.sqrt(3000000/(v.width*v.height)),8192/v.width,8192/v.height);
+  const cv=document.createElement('canvas'),layer=document.createElement('div'),oldTop=c.scroll.scrollTop,above=host.offsetTop-c.hosts[0].offsetTop+host.offsetHeight<=oldTop;
+  const oldHeight=host.offsetHeight;
+  cv.width=Math.ceil(v.width*ratio);cv.height=Math.ceil(v.height*ratio);cv.style.width=v.width+'px';cv.style.height=v.height+'px';layer.className='textLayer';
+  host.style.width=v.width+'px';host.style.height=v.height+'px';host.style.setProperty('--scale-factor',scale);host.style.setProperty('--total-scale-factor',scale*page.userUnit);host.style.setProperty('--scale-round-x','1px');host.style.setProperty('--scale-round-y','1px');
+  if(above)c.scroll.scrollTop=oldTop+host.offsetHeight-oldHeight;
+  host.replaceChildren(cv,layer);
+  job.task=page.render({canvas:cv,canvasContext:cv.getContext('2d'),viewport:v,transform:ratio===1?null:[ratio,0,0,ratio,0,0]});await job.task.promise;
+  if(!valid())return;job.task=null;job.layer=new reader.pdf.TextLayer({textContentSource:content,container:layer,viewport:v});await job.layer.render();
+  if(!valid())return;job.layer=null;reader.pages[index].text=studyPageText(content);paintReadingMarks(host,index);
+  if(index===reader.index)continuousCurrent(index,false);
+ }catch(e){if(valid())host.textContent='Não foi possível mostrar a página '+(index+1)+'. Use o texto extraído.'}
+}
+async function renderContinuous(scroll,doc,status){
+ cancelStudyPdfRender();const ticket=pdfRenderSequence,at=reader.index;studyPdfWidth=scroll.clientWidth;
+ scroll.classList.add('isContinuous');scroll.style.position='relative';
+ const progress=$('#readingProgress');if(progress)progress.hidden=false;
+ try{
+  const sample=await doc.getPage(at+1);if(ticket!==pdfRenderSequence||!scroll.isConnected||doc!==reader.doc)return;
+  const n=sample.getViewport({scale:1}),estimated=n.height*Math.max(.2,(scroll.clientWidth-32)/n.width)*reader.zoom;
+  const hosts=reader.pages.map((p,i)=>{const el=document.createElement('div');el.className='studyPdfPage';el.dataset.pdfIndex=i;el.setAttribute('aria-label','Página '+(i+1));el.style.cssText='height:'+estimated+'px;width:'+n.width*estimated/n.height+'px';return el});
+  scroll.replaceChildren(...hosts);const c=continuous={scroll,doc,hosts,jobs:new Map()};
+  let scheduled=false;scroll.onscroll=()=>{if(scheduled)return;scheduled=true;requestAnimationFrame(()=>{scheduled=false;updateContinuous(c)})};
+  scroll.scrollTop=hosts[at].offsetTop-hosts[0].offsetTop;scroll.scrollLeft=reader.scroll?.left||0;
+  status.textContent='';updateContinuous(c);
+ }catch(e){if(ticket===pdfRenderSequence&&status)status.textContent='Não foi possível iniciar a rolagem do PDF.'}
 }
 const readingStyleKey='assistente-estudos.readingStyle';
 try{if(localStorage.getItem(readingStyleKey)==='marker')document.documentElement.dataset.readingStyle='marker'}catch{}
@@ -3978,20 +4050,51 @@ function readingNoteView(n){
  const color=validReadingMark(n.mark)?readingColor(n.mark.color):null;
  return '<article class="row"><small class="readingMarkLabel">'+(color?'<i class="readingSwatch" style="--mark:'+color.hex+'"></i>'+color.name+' · ':'')+esc(noteRef(n))+'</small>'+(color?'<blockquote class="readingQuote" style="--mark:'+color.hex+'"><span>'+esc(n.quote)+'</span></blockquote>'+(n.body!==n.quote?'<p class="readingNote"><b>Minha anotação</b><br>'+esc(n.body)+'</p>':''):'<p class="readingNote">'+esc(n.body)+'</p><details><summary>Trecho original</summary><p class="readingNote">'+esc(n.quote)+'</p></details>')+'<div class="actions">'+btn('Editar anotação','editNote',n.id)+btn('Excluir trecho','deleteNote',n.id)+btn('Criar flashcard','noteCard',n.id)+(reader.hash===n.hash?btn('Ir à página','sourcePage',n.id):'')+'</div></article>';
 }
-function noteList(){return (state.notes||[]).filter(n=>plan().ids.includes(n.topic))}
+function readingTopics(p=plan()){
+ const materials=p.readingMaterials||{};return [...topics(),...state.topics.filter(t=>materials[t.id]===true&&!p.ids.includes(t.id))];
+}
+function readingHas(p,id){return p.ids.includes(id)||p.readingMaterials?.[id]===true}
+function noteList(){return (state.notes||[]).filter(n=>readingHas(plan(),n.topic))}
+function readingPicker(selected,main=false){
+ const id=main?' id="readingTopic"':' name="noteTopic" required';
+ return '<div class="readingTopicPick"><label>Buscar matéria ou assunto<input type="search" data-reading-search autocomplete="off" placeholder="Ex.: Aduaneira"></label><div class="readingSuggestions" aria-label="Sugestões"></div><label>'+(main?'Assunto do PDF':'Assunto do trecho')+'<select'+id+'><option value="">Escolha o assunto</option>'+readingTopicOptions(selected,readingTopics())+'</select></label></div>';
+}
+function readingExternal(){
+ if(storageBlocked||studyReplacementBusy)return;
+ const owner=plan();modal('Cadastrar material avulso','<p>Fica só no Resumo Vivo, fora do planejamento e da contagem do edital.</p>'+input('title','Nome do material','text','maxlength="140"'),f=>{
+  const name=String(f.get('title')||'').trim();if(!name||name.length>140||plan()!==owner)return false;
+  const old=readingTopics().find(t=>owner.readingMaterials?.[t.id]&&normal(t.name)===normal(name));
+  if(old){reader.topic=old.id;return true}
+  const id=crypto.randomUUID();state.topics.push({id,name,subject:'Materiais avulsos',group:'Materiais avulsos',source:'Resumo Vivo',inc:null});(owner.readingMaterials??={})[id]=true;reader.topic=id;return true;
+ });
+}
+document.addEventListener('input',e=>{
+ const search=e.target.closest('[data-reading-search]');if(!search)return;
+ const box=search.closest('.readingTopicPick'),results=box.querySelector('.readingSuggestions'),q=normal(search.value);
+ box.classList.toggle('isSearching',!!q);results.replaceChildren();if(!q)return;
+ const matches=readingTopics().filter(t=>{const name=normal(t.subject+' '+t.name);return q.split(' ').every(part=>name.includes(part))}).slice(0,15);
+ for(const t of matches){const b=document.createElement('button');b.type='button';b.dataset.readingSuggestion=t.id;b.textContent=t.subject+' · '+t.name;results.append(b)}
+ if(!matches.length)results.textContent='Nenhum assunto encontrado.';
+});
+document.addEventListener('click',e=>{
+ const b=e.target.closest('[data-reading-suggestion]');if(!b)return;
+ const box=b.closest('.readingTopicPick'),select=box.querySelector('select');
+ if(!readingHas(plan(),b.dataset.readingSuggestion))return;
+ select.value=b.dataset.readingSuggestion;box.querySelector('input').value='';box.querySelector('.readingSuggestions').replaceChildren();box.classList.remove('isSearching');
+ select.dispatchEvent(new Event('change',{bubbles:true}));
+});
 function noteRef(n){return n.file+' · p. '+n.page}
 function readingTopicOptions(selected,ts=topics()){
  return ts.map(t=>'<option value="'+esc(t.id)+'" '+(t.id===selected?'selected':'')+'>'+esc(t.subject+' · '+t.name)+'</option>').join('');
 }
 function readingView(){
  const oldScroll=$('#studyPdfScroll');if(oldScroll&&oldScroll.dataset.readerKey===reader.hash+':'+reader.index+':'+reader.zoom)reader.scroll={key:oldScroll.dataset.readerKey,top:oldScroll.scrollTop,left:oldScroll.scrollLeft};
- const ts=topics();if(reader.owner!==plan()){reader.owner=plan();reader.topic='';clearReadingSelection()}
+ const ts=readingTopics();if(reader.owner!==plan()){reader.owner=plan();reader.topic='';clearReadingSelection()}
  if(!ts.some(t=>t.id===reader.topic)){reader.topic='';clearReadingSelection()}
  const p=reader.pages[reader.index],notes=noteList();
- const options=readingTopicOptions(reader.topic,ts);
  const list=reader.topic?notes.filter(n=>n.topic===reader.topic):notes;
- return '<h1>Leitura e resumo</h1><section class="box"><label>Assunto do PDF<select id="readingTopic"><option value="">Escolha o assunto</option>'+options+'</select></label><small>O assunto escolhido define onde seus novos trechos serão salvos.</small><label>Abrir PDF de estudo<input type="file" accept=".pdf,application/pdf" id="readingFile" '+(reader.loading||reader.pinBusy?'disabled':'')+'></label><small id="readingMessage" role="status">'+esc(reader.message)+'</small>'+(p?'<label><input type="checkbox" id="readingPin" '+(reader.pinned?'checked ':'')+(reader.loading||reader.pinBusy?'disabled':'')+'> Manter este PDF aberto neste aparelho</label><small>Desmarcado, o PDF fecha ao sair. Limpar tela também remove a cópia guardada.</small>':'')+((p||reader.showSaved)?'<button type="button" data-act="closeReading" '+(reader.loading||reader.pinBusy?'disabled':'')+'>Limpar tela</button>':notes.length?btn('Ver resumo salvo','showReadingNotes'):'')+'</section>'+
- (p?'<section class="box"><h2>'+esc(p.file)+'</h2><label>Página de '+reader.pages.length+'<input id="readingPage" type="number" min="1" max="'+reader.pages.length+'" value="'+(reader.index+1)+'"></label><div class="actions">'+btn('Anterior','readPrev')+btn('Próxima','readNext')+'</div><div class="actions"><button type="button" id="pdfZoomOut">−</button><span>'+Math.round(reader.zoom*100)+'%</span><button type="button" id="pdfZoomIn">+</button></div><div class="readingToolbar"><strong>Grifar e resumir</strong><p id="readingSelection" role="status">Selecione um trecho no PDF para habilitar as cores.</p><div class="readingColors">'+Object.entries(readingColors).map(([key,c])=>'<button type="button" data-reading-mark="'+key+'" disabled><i aria-hidden="true" style="--mark:'+c.hex+'"></i>'+c.name+'</button>').join('')+'</div><div class="actions"><button type="button" id="readingClearSelection" disabled>Cancelar seleção</button></div><small>Escolha uma cor para guardar o trecho automaticamente. Edite a anotação no Resumo Vivo.</small></div><div id="studyPdfScroll" data-reader-key="'+reader.hash+':'+reader.index+':'+reader.zoom+'"><div id="studyPdfPage" aria-label="Página original do PDF"></div></div>'+(reader.pages.length>1?'<label class="readingPageSlider">Deslizar entre páginas · <output id="readingSlideNumber">'+(reader.index+1)+' / '+reader.pages.length+'</output><input type="range" id="readingPageSlider" min="1" max="'+reader.pages.length+'" value="'+(reader.index+1)+'" style="width:100%"></label>':'')+'<p id="studyPdfStatus" role="status"></p><details><summary>Texto extraído (alternativa)</summary><textarea id="readingText" readonly rows="13">'+esc(p.text??'')+'</textarea></details>'+'<p id="studyPdfNoText" '+(p.text!==null&&!p.text.trim()?'':'hidden')+'>Página sem texto selecionável. Um PDF com OCR permite selecionar o trecho.</p>'+'<div class="actions">'+btn('Adicionar ao resumo','readNote')+btn('Criar flashcard do trecho','readCard')+tutorButton('reading','Ajuda com o trecho')+'</div></section>':'')+
+ return '<h1>Leitura e resumo</h1><section class="box">'+readingPicker(reader.topic,true)+btn('Cadastrar material avulso','readingExternal')+'<small>O assunto escolhido define onde seus novos trechos serão salvos.</small><label>Abrir PDF de estudo<input type="file" accept=".pdf,application/pdf" id="readingFile" '+(reader.loading||reader.pinBusy?'disabled':'')+'></label><small id="readingMessage" role="status">'+esc(reader.message)+'</small>'+(p?'<label><input type="checkbox" id="readingPin" '+(reader.pinned?'checked ':'')+(reader.loading||reader.pinBusy?'disabled':'')+'> Manter este PDF aberto neste aparelho</label><small>Desmarcado, o PDF fecha ao sair. Limpar tela também remove a cópia guardada.</small>':'')+((p||reader.showSaved)?'<button type="button" data-act="closeReading" '+(reader.loading||reader.pinBusy?'disabled':'')+'>Limpar tela</button>':notes.length?btn('Ver resumo salvo','showReadingNotes'):'')+'</section>'+
+ (p?'<section class="box"><h2>'+esc(p.file)+'</h2><label>Página de '+reader.pages.length+'<input id="readingPage" type="number" min="1" max="'+reader.pages.length+'" value="'+(reader.index+1)+'"></label><div class="actions">'+btn('Anterior','readPrev')+btn('Próxima','readNext')+'</div><div class="actions"><button type="button" id="pdfZoomOut">−</button><span>'+Math.round(reader.zoom*100)+'%</span><button type="button" id="pdfZoomIn">+</button></div><div class="readingToolbar"><strong>Grifar e resumir</strong><p id="readingSelection" role="status">Selecione um trecho no PDF para habilitar as cores.</p><div class="readingColors">'+Object.entries(readingColors).map(([key,c])=>'<button type="button" data-reading-mark="'+key+'" disabled><i aria-hidden="true" style="--mark:'+c.hex+'"></i>'+c.name+'</button>').join('')+'</div><div class="actions"><button type="button" id="readingClearSelection" disabled>Cancelar seleção</button></div><small>Escolha uma cor para guardar o trecho automaticamente. Edite a anotação no Resumo Vivo.</small></div><div id="studyPdfScroll" data-reader-key="'+reader.hash+':'+reader.index+':'+reader.zoom+'"><div id="studyPdfPage" class="studyPdfPage" aria-label="Página original do PDF"></div></div><label id="readingProgress" hidden>Página <output id="readingContinuousNumber">'+(reader.index+1)+' / '+reader.pages.length+'</output><input type="range" id="readingContinuousSlider" aria-label="Barra de rolagem do PDF" min="1" max="'+reader.pages.length+'" value="'+(reader.index+1)+'"></label>'+(reader.pages.length>1?'<label class="readingPageSlider">Deslizar entre páginas · <output id="readingSlideNumber">'+(reader.index+1)+' / '+reader.pages.length+'</output><input type="range" id="readingPageSlider" min="1" max="'+reader.pages.length+'" value="'+(reader.index+1)+'" style="width:100%"></label>':'')+'<p id="studyPdfStatus" role="status"></p><details><summary>Texto extraído (alternativa)</summary><textarea id="readingText" readonly rows="13">'+esc(p.text??'')+'</textarea></details>'+'<p id="studyPdfNoText" '+(p.text!==null&&!p.text.trim()?'':'hidden')+'>Página sem texto selecionável. Um PDF com OCR permite selecionar o trecho.</p>'+'<div class="actions">'+btn('Adicionar ao resumo','readNote')+btn('Criar flashcard do trecho','readCard')+tutorButton('reading','Ajuda com o trecho')+'</div></section>':'')+
  ((p||reader.showSaved)?'<section class="box"><h2>Resumo vivo</h2>'+readingStyleControl()+'<small>'+list.length+(reader.topic?' trecho(s) neste assunto':' trecho(s) neste objetivo')+'</small>'+list.map(readingNoteView).join('')+'</section>'+bookletControls():'')
 }
 async function openReading(file,restoring=false){
@@ -4018,10 +4121,11 @@ async function openReading(file,restoring=false){
   if(previous)void previous.destroy().catch(()=>{});
  }catch(e){if(loadingTask)void loadingTask.destroy().catch(()=>{});if(version===readingVersion)reader.message='Falha ao abrir o PDF. '+e.message}finally{if(version===readingVersion){reader.loading=false;if(tab==='PDF e resumo')render()}}
 }
-function readPage(i){if(!Number.isInteger(i)||i<0||i>=reader.pages.length)return;reader.index=i;reader.scroll=null;clearReadingSelection();rememberReadingPage();render()}
+function readPage(i){if(!Number.isInteger(i)||i<0||i>=reader.pages.length)return;if(continuous?.scroll.isConnected){window.getSelection()?.removeAllRanges();clearReadingSelection();continuousCurrent(i,false);continuous.scroll.scrollTop=continuous.hosts[i].offsetTop-continuous.hosts[0].offsetTop;updateContinuous(continuous);return}reader.index=i;reader.scroll=null;clearReadingSelection();rememberReadingPage();render()}
 function keepSelection(){
- const box=$('#readingText'),layer=$('#studyPdfPage .textLayer'),sel=window.getSelection();
+ const box=$('#readingText'),sel=window.getSelection(),layer=sel?.anchorNode?.parentElement?.closest('.studyPdfPage .textLayer');
  if(layer&&sel&&!sel.isCollapsed&&sel.rangeCount&&layer.contains(sel.anchorNode)&&layer.contains(sel.focusNode)){
+  const page=layer.closest('[data-pdf-index]');if(page)continuousCurrent(Number(page.dataset.pdfIndex),false);
   const range=sel.getRangeAt(0);
   reader.snippet=sel.toString().trim();const rects=readingSelectionRects(range,layer),anchor=readingAnchor(range,layer);
   reader.selection=reader.snippet&&rects.length&&validReadingAnchor(anchor)?{hash:reader.hash,page:reader.index+1,topic:reader.topic,quote:reader.snippet,rects,anchor}:null;updateReadingToolbar();return;
@@ -4031,7 +4135,7 @@ function keepSelection(){
 }
 let pdfRenderSequence=0,studyPageTask=null,studyTextLayer=null,studyPdfWidth=0,studyResizeTimer=null;
 function cancelStudyPdfRender(){
- pdfRenderSequence++;
+ disposeContinuous();pdfRenderSequence++;
  try{studyPageTask?.cancel()}catch{}try{studyTextLayer?.cancel()}catch{}
  studyPageTask=null;studyTextLayer=null;
 }
@@ -4042,6 +4146,7 @@ function studyPageText(content){
 }
 async function renderStudyPdf(){
  const host=$('#studyPdfPage'),scroll=$('#studyPdfScroll'),status=$('#studyPdfStatus'),doc=reader.doc;
+ if(scroll&&doc&&matchMedia('(max-width:620px)').matches)return renderContinuous(scroll,doc,status);
  if(!host||!doc){cancelStudyPdfRender();return}
  cancelStudyPdfRender();const ticket=pdfRenderSequence,index=reader.index,zoom=reader.zoom;
  studyPdfWidth=scroll.clientWidth;host.replaceChildren();
@@ -4063,22 +4168,24 @@ async function renderStudyPdf(){
 window.addEventListener('resize',()=>{
  clearTimeout(studyResizeTimer);studyResizeTimer=setTimeout(()=>{
   const scroll=$('#studyPdfScroll');if(tab!=='PDF e resumo'||!scroll||Math.abs(scroll.clientWidth-studyPdfWidth)<2)return;
+  if(!!continuous!==matchMedia('(max-width:620px)').matches){render();return}
   reader.scroll={key:scroll.dataset.readerKey,top:scroll.scrollTop,left:scroll.scrollLeft};window.getSelection()?.removeAllRanges();clearReadingSelection();void renderStudyPdf();
  },150);
 });
 document.addEventListener('click',e=>{if(e.target.id==='pdfZoomIn'||e.target.id==='pdfZoomOut'){reader.zoom=Math.max(.5,Math.min(3,reader.zoom+(e.target.id==='pdfZoomIn'?.25:-.25)));reader.scroll=null;clearReadingSelection();render()}});
 
 function selectedNote(){
- keepSelection();if(!reader.pages[reader.index]||reader.owner!==plan()||!plan().ids.includes(reader.topic)||!reader.snippet){alert('Escolha o assunto e selecione um trecho na página.');return null}
+ keepSelection();if(!reader.pages[reader.index]||reader.owner!==plan()||!readingHas(plan(),reader.topic)||!reader.snippet){alert('Escolha o assunto e selecione um trecho na página.');return null}
  return {topic:reader.topic,file:reader.pages[reader.index].file,page:reader.index+1,hash:reader.hash,quote:reader.snippet}
 }
 function editReadingNote(n,existing){
- const hasMark=existing&&validReadingMark(n.mark),owner=plan(),ts=topics();
- modal(existing?'Editar anotação':'Adicionar ao resumo','<small>'+esc(noteRef(n))+'</small><label>Assunto do trecho<select name="noteTopic" required>'+readingTopicOptions(n.topic,ts)+'</select></label>'+(hasMark?'<label>Cor do grifo<select name="markColor">'+Object.entries(readingColors).map(([key,c])=>'<option value="'+key+'" '+(key===n.mark.color?'selected':'')+'>'+c.name+'</option>').join('')+'</select></label><blockquote class="readingQuote">'+esc(n.quote)+'</blockquote>':'')+'<label>Resumo ou comentário<textarea name="body" required>'+esc(existing?n.body:n.quote)+'</textarea></label>',f=>{
- const body=String(f.get('body')||'').trim(),topic=String(f.get('noteTopic')||'');if(!body||plan()!==owner||!owner.ids.includes(topic))return false;
+ const hasMark=existing&&validReadingMark(n.mark),owner=plan();
+ modal(existing?'Editar anotação':'Adicionar ao resumo','<small>'+esc(noteRef(n))+'</small>'+readingPicker(n.topic)+ ''+(hasMark?'<label>Cor do grifo<select name="markColor">'+Object.entries(readingColors).map(([key,c])=>'<option value="'+key+'" '+(key===n.mark.color?'selected':'')+'>'+c.name+'</option>').join('')+'</select></label><blockquote class="readingQuote">'+esc(n.quote)+'</blockquote>':'')+'<label>Resumo ou comentário<textarea name="body" required>'+esc(existing?n.body:n.quote)+'</textarea></label>',f=>{
+ const body=String(f.get('body')||'').trim(),topic=String(f.get('noteTopic')||'');if(!body||plan()!==owner||!readingHas(owner,topic))return false;
  if(existing){n.body=body;n.topic=topic;if(hasMark&&readingColor(f.get('markColor')))n.mark={...n.mark,color:f.get('markColor')}}else(state.notes??=[]).push({...n,topic,id:crypto.randomUUID(),body});reader.topic=topic;return true})
 }
 function readingCard(n){
+ if(!plan().ids.includes(n.topic)){alert('Para criar um flashcard, vincule o trecho a um assunto do objetivo.');return}
  if(!needTopic())return;
  modal('Flashcard do PDF','<small>'+esc(noteRef(n))+'</small>'+input('q','Pergunta')+'<label>Resposta curta<textarea name="a" required>'+esc(n.body||n.quote)+'</textarea></label><label>Explicação (opcional)<textarea name="why"></textarea></label>',f=>{
  const q=String(f.get('q')).trim(),a=String(f.get('a')).trim();if(!q||!a)return false;
@@ -4099,7 +4206,7 @@ function readerAction(action,id){
  if(action==='readNext')return readPage(reader.index+1);
  if(action==='editNote'&&existing)return editReadingNote(existing,true);
  if(action==='noteCard'&&existing)return readingCard(existing);
- if(action==='sourcePage'&&existing&&existing.hash===reader.hash){reader.topic=existing.topic;return readPage(existing.page-1)}
+ if(action==='sourcePage'&&existing&&existing.hash===reader.hash){reader.topic=existing.topic;if(continuous?.scroll.isConnected)for(const [i,j] of continuous.jobs)if(!j.task&&!j.layer&&continuous.hosts[i].querySelector('.textLayer'))paintReadingMarks(continuous.hosts[i],i);return readPage(existing.page-1)}
  const note=selectedNote();if(note){if(action==='readNote')editReadingNote(note,false);if(action==='readCard')readingCard(note)}
 }
 // A seleção nativa pode saltar entre spans absolutos quando o mouse passa
@@ -4143,7 +4250,7 @@ function readingMouseCaret(layer,x,y,nearStart=false){
 document.addEventListener('pointerdown',e=>{
  readingMouseDrag=null;
  if(tab!=='PDF e resumo'||e.pointerType!=='mouse'||e.button!==0||e.shiftKey||e.ctrlKey||e.metaKey||e.altKey||e.detail>1)return;
- const layer=e.target.closest('#studyPdfPage .textLayer');
+ const layer=e.target.closest('.studyPdfPage .textLayer');
  if(!layer)return;
  const anchor=readingMouseCaret(layer,e.clientX,e.clientY,true);
  if(anchor)readingMouseDrag={layer,anchor,id:e.pointerId,x:e.clientX,y:e.clientY};
@@ -4168,7 +4275,7 @@ document.addEventListener('selectionchange',()=>{if(tab==='PDF e resumo')keepSel
 document.addEventListener('pointerdown',e=>{if(tab==='PDF e resumo'&&e.target.closest('[data-act=readNote],[data-act=readCard],[data-reading-mark]'))keepSelection()});
 document.addEventListener('pointerdown',e=>{
  if(tab!=='PDF e resumo')return;
- if(e.target.closest('#studyPdfPage'))clearReadingSelection();
+ if(e.target.closest('.studyPdfPage'))clearReadingSelection();
  else if(e.pointerType==='mouse'&&e.target.closest('[data-reading-mark]'))e.preventDefault();
 });
 document.addEventListener('click',e=>{
@@ -4196,11 +4303,12 @@ document.addEventListener('change',e=>{if(e.target.id==='readingFile')openReadin
  if(e.target.id==='readingPage'){const i=Number(e.target.value)-1;if(i<0||i>=reader.pages.length||!Number.isInteger(i))e.target.value=reader.index+1;else readPage(i)}});
 
 document.addEventListener('input',e=>{
+ if(e.target.id==='readingContinuousSlider'&&continuous)readPage(Number(e.target.value)-1);
  if(e.target.id==='readingPageSlider')$('#readingSlideNumber').textContent=e.target.value+' / '+reader.pages.length;
 });
 const bookletFilter={subject:'',file:''};
 function bookletEntries(){
- const byId=new Map(topics().map(t=>[t.id,t]));
+ const byId=new Map(readingTopics().map(t=>[t.id,t]));
  return noteList().map(note=>({note,topic:byId.get(note.topic)})).filter(e=>e.topic);
 }
 function filteredBooklet(entries){
@@ -4210,7 +4318,7 @@ function filteredBooklet(entries){
 function bookletControls(){
  const entries=bookletEntries();
  if(!entries.length)return '';
- const subjects=[...new Set(topics().map(t=>t.subject))].sort((a,b)=>a.localeCompare(b,'pt'));
+ const subjects=[...new Set(readingTopics().map(t=>t.subject))].sort((a,b)=>a.localeCompare(b,'pt'));
  if(!subjects.includes(bookletFilter.subject))bookletFilter.subject='';
  const files=new Map(entries.filter(e=>!bookletFilter.subject||e.topic.subject===bookletFilter.subject).map(e=>[e.note.hash,e.note.file]));
  if(!files.has(bookletFilter.file))bookletFilter.file='';
@@ -6488,6 +6596,7 @@ function validate(x){
  for(const p of x.plans){if(p.quizHistory!==undefined&&(!Array.isArray(p.quizHistory)||!p.quizHistory.every(r=>r&&Array.isArray(r.ids)&&Array.isArray(r.missed)&&r.ids.every(i=>(Number.isInteger(i)&&challenges[i]||questionIds.has(i)))&&r.missed.every(i=>r.ids.includes(i))&&[0,1].includes(r.form)&&r.total===r.ids.length&&r.ok===r.total-r.missed.length)))throw Error()}
  if(x.notes!==undefined&&(!Array.isArray(x.notes)||!x.notes.every(n=>n&&ids.has(n.topic)&&[n.id,n.file,n.hash,n.quote,n.body].every(str)&&Number.isInteger(n.page)&&n.page>0)))throw Error();
  for(const p of x.plans){
+ if(p.readingMaterials!==undefined&&(!p.readingMaterials||Array.isArray(p.readingMaterials)||typeof p.readingMaterials!=='object'||Object.entries(p.readingMaterials).some(([id,on])=>!ids.has(id)||on!==true)))throw Error('Materiais de leitura inválidos.');
  if(p.journeyClosed!==undefined&&!journeyValidClosures(p.journeyClosed))throw Error();
  if(p.resumePoints!==undefined&&(!p.resumePoints||typeof p.resumePoints!=='object'||Array.isArray(p.resumePoints)||!Object.entries(p.resumePoints).every(([key,r])=>key.startsWith('t:')&&p.ids.includes(key.slice(2))&&r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).length===2&&text(r.text)&&r.text===r.text.trim()&&r.text.length<=240&&Number.isSafeInteger(r.at)&&r.at>=0)))throw Error('Ponto de retomada inválido.');
  if((p.hiddenLessons!==undefined||p.hideCourseSuggestions!==undefined||p.materials!==undefined||p.mentor!==undefined||p.week?.backlog!==undefined)&&!Mentor.valid(p))throw Error("Dados do Mentor inválidos.");
@@ -6937,6 +7046,7 @@ document.onclick=e=>{const b=e.target.closest('[data-act]');if(!b)return;const i
  case 'editFlash':flashEditor(shownCard);return;
  case 'weakQuiz':playQuiz('',false,true);return;
  case 'weakPairs':startPairs(id,true);return;
+ case 'readingExternal':readingExternal();return;
  case 'closeReading':case 'showReadingNotes':case 'readPrev':case 'readNext':case 'readNote':case 'readCard':case 'editNote':case 'noteCard':case 'printBook':case 'deleteNote':case 'sourcePage':readerAction(b.dataset.act,id);return;
  case 'countdown':case 'countdownReview':case 'focus':case 'focusReview':{
   const [topic,date,index]=id.startsWith('[')?JSON.parse(id):[id],act=b.dataset.act,review=act.endsWith('Review');
