@@ -95,10 +95,14 @@ function memoryDrive(){
   if(id==='files')return Response.json({files:[...files.values()].filter(f=>q.get('q').includes("'"+f.name+"'"))});
   if(!files.has(id))throw Error('Arquivo ausente '+id);
   if(method==='DELETE'){
+   assert.equal(u.pathname,'/drive/v2/files/'+id);
    assert.equal(headers['If-Match'],'"'+id+'"');
    files.delete(id);payloads.delete(id);return new Response(null,{status:204});
   }
-  return q.has('alt')?new Response(payloads.get(id)):Response.json(files.get(id),{headers:{etag:'"'+id+'"'}});
+  if(q.has('alt'))return new Response(payloads.get(id));
+  assert.equal(u.pathname,'/drive/v2/files/'+id);
+  const f=files.get(id),properties=Object.entries(f.appProperties||{}).map(([key,value])=>({key,value,visibility:'PRIVATE'}));
+  return Response.json({id,title:f.name,headRevisionId:f.headRevisionId,fileSize:f.size,labels:{trashed:!!f.trashed},properties,etag:'"'+id+'"'});
  }
  return {request,files,count:()=>[...files.values()].filter(f=>f.name==='estudos-revisao-v1').length};
 }
@@ -197,8 +201,10 @@ for(const mode of ['ausente','fraco','412'])test('exclusão protegida com ETag '
   }
   const response=await send(url,opts);
   if(url.includes('/f1?fields=')){
-   if(mode==='ausente')response.headers.delete('etag');
-   if(mode==='fraco')response.headers.set('etag','W/"f1"');
+   const file=await response.json();
+   if(mode==='ausente')delete file.etag;
+   if(mode==='fraco')file.etag='W/"f1"';
+   return Response.json(file,{headers:{etag:'"ignorar"'}});
   }
   return response;
  };
@@ -247,10 +253,10 @@ test('ETag oculto no índice existente não multiplica índices e permite retoma
  drive.request=async(url,opts)=>{
   if(opts.method==='DELETE')deletes++;
   const response=await send(url,opts);
-  if(hidden&&url.includes('/'+original[0]+'?fields='))response.headers.delete('etag');
+  if(hidden&&url.includes('/'+original[0]+'?fields=')){const file=await response.json();delete file.etag;return Response.json(file)}
   return response;
  };
- // A newly connected device uses the restricted response headers.
+ // A newly connected device receives metadata without an ETag.
  const other=device(drive,studySeed);
  await sync(other);
  for(let i=10;i<=29;i++){

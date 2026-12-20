@@ -5484,6 +5484,7 @@ document.addEventListener('change',e=>{
 'use strict';
 const driveScope='https://www.googleapis.com/auth/drive.appdata';
 const driveAPI='https://www.googleapis.com/drive/v3/files';
+const driveRetentionAPI='https://www.googleapis.com/drive/v2/files';
 const driveName='estudos-revisao-v1';
 const drivePauseKey='estudos-drive-sync-paused-v1';
 let driveToken='',driveBusy=false,driveClock,driveMessage='',driveSDK,driveEdit=0;
@@ -5846,14 +5847,14 @@ async function rotateNewDriveCopies(head,edit,processor,connection){
   async confirmRemoval(expected,index){
    const {file,etag}=await driveRetentionFile(expected.id,connection);
    if(!clean()||!expected.headRevisionId||file.id!==expected.id||file.name!==(index?driveRotationIndexName:driveName)||file.trashed||file.headRevisionId!==expected.headRevisionId||!equalStudy(parents(file),parents(expected))||file.id===head)throw Error('Versão alterada.');
-   if(!/^"[^"]+"$/.test(etag))throw Error('O Drive não confirmou a versão para exclusão segura. Cópias preservadas.');
+   if(typeof etag!=='string'||!/^"[^"\s]+"$/.test(etag))throw Error('O Drive não confirmou a versão para exclusão segura. Cópias preservadas.');
    return {file,etag};
   },
   async remove(expected,index){
    const {file,etag}=await port.confirmRemoval(expected,index);
    if(!clean())throw Error('Estudos alterados.');
    const headers={'If-Match':etag};
-   await driveRequest(driveAPI+'/'+encodeURIComponent(file.id),{method:'DELETE',headers},connection);
+   await driveRequest(driveRetentionAPI+'/'+encodeURIComponent(file.id),{method:'DELETE',headers},connection);
    driveCache.delete(file.id);
   }
  };
@@ -5919,9 +5920,12 @@ async function readDrivePayload(id,processor,connection=driveToken,fresh=false){
  return {result,size:data.size};
 }
 async function driveRetentionFile(id,connection){
- const uri=driveAPI+'/'+encodeURIComponent(id)+'?fields=id,name,appProperties,headRevisionId,size,trashed';
+ // O ETag e os metadados precisam vir da mesma leitura. Apenas a v2 protege o DELETE testado.
+ const uri=driveRetentionAPI+'/'+encodeURIComponent(id)+'?fields=id,title,properties,headRevisionId,fileSize,labels(trashed),etag';
  const response=await driveRequest(uri,{cache:'no-store'},connection);
- return {file:await response.json(),etag:response.headers.get('etag')||''};
+ const {id:fileId,title,properties=[],headRevisionId,fileSize,labels,etag}=await response.json();
+ const appProperties=Object.fromEntries(properties.filter(p=>p.visibility==='PRIVATE').map(p=>[p.key,p.value]));
+ return {file:{id:fileId,name:title,appProperties,headRevisionId,size:fileSize,trashed:labels?.trashed!==false},etag};
 }
 async function readRevision(id,processor,connection=driveToken){
  assertDriveConnection(connection);
