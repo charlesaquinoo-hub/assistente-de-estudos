@@ -7,6 +7,14 @@
  const physicalParent=f=>[f.appProperties?.p,f.appProperties?.q].filter(Boolean);
  const day=x=>civil.format(x);
  const json=JSON.stringify;
+ const scans=new Map(),maxOwners=4,maxUnprofitable=1024,scanBudget=12,batchSize=6;
+ function rotationScan(owner,anchor,version){
+  const key=json([anchor,version]),existing=scans.get(owner);
+  const current=existing?.key===key?existing:{key,rejected:new Map(),after:''};
+  scans.delete(owner);scans.set(owner,current);
+  if(scans.size>maxOwners)scans.delete(scans.keys().next().value);
+  return current;
+ }
  function reconstruct(live,indexes,owner){
   const previous=new Map();
   for(const j of indexes){
@@ -63,7 +71,7 @@
   const cutoff=marked.reduce((a,f)=>Math.min(a,Date.parse(f.createdTime)),Infinity);
   if(live.some(f=>f.appProperties?.packed&&Date.parse(f.createdTime)>=cutoff))return null;
   const candidates=[...graph].sort((a,b)=>Date.parse(a.createdTime)-Date.parse(b.createdTime)).filter(f=>original.has(f.id)&&f.appProperties?.rotacao===protocol&&!sealed.has(f.id)&&!f.appProperties?.packed);
-  return {anchor:anchor.id,candidates:candidates.slice(0,6),sealed};
+  return {anchor:anchor.id,candidates,sealed};
  }
  function strandedHeads(files,removed,head){
   const removedIds=new Set(removed.map(x=>x.id)),survivors=files.filter(f=>!removedIds.has(f.id));
@@ -94,8 +102,15 @@
   if(!p?.candidates.length)return {rotated:0};
   const anchor=await port.readFull(p.anchor),entries=new Map(old.previous),eligible=[];
   if(!idOk(anchor.version))return {rotated:0};
-  for(const f of p.candidates){
+  const scan=rotationScan(owner,p.anchor,anchor.version);
+  const start=p.candidates.findIndex(f=>f.id===scan.after)+1;
+  const ordered=p.candidates.slice(start).concat(p.candidates.slice(0,start));
+  let inspected=0;
+  for(const f of ordered){
+   if(eligible.length>=batchSize||inspected>=scanBudget)break;
    if(!port.clean())return {rotated:0};
+   if(!entries.has(f.id)&&idOk(f.headRevisionId)&&scan.rejected.get(f.id)===f.headRevisionId)continue;
+   inspected++;
    const body=await port.readFull(f.id);
    if(!idOk(body.version))return {rotated:0};
    let e=entries.get(f.id);
@@ -104,7 +119,16 @@
    }else{
     const value=await port.pack(p.anchor,anchor.result,body.result);
     if(json(await port.unpack(value,anchor.result))!==json(body.result))throw Error('A recuperação não reproduziu a cópia');
-    if(await port.size(value)>=.8*body.size)continue;
+    if(await port.size(value)>=.8*body.size){
+     // Remember only a verified size rejection. A changed revision or base
+     // must be tested again. A failed confirmation never advances an eligible file.
+     if(body.version===f.headRevisionId){
+      scan.rejected.delete(f.id);scan.rejected.set(f.id,body.version);
+      if(scan.rejected.size>maxUnprofitable)scan.rejected.delete(scan.rejected.keys().next().value);
+      scan.after=f.id;
+     }
+     continue;
+    }
     e={id:f.id,anchor:p.anchor,version:body.version,createdTime:f.createdTime,parents:parent(f),value};
     entries.set(f.id,e);
    }

@@ -78,3 +78,47 @@ test('ponte só toca revisão nova e conserva pais reais e cabeça física únic
  assert.equal(logical.appProperties.ponte,'1');
  assert.notEqual(change.id,'legado');
 });
+function sameDayFixture(total,namespace){
+ const f=fixtures(),time=new Date(now-20000).toISOString();
+ f.files.splice(1);
+ for(let i=0;i<total;i++){
+  const id=namespace+i;
+  f.files.push({id,createdTime:time,appProperties:{p:f.files.at(-1).id,rotacao:'r1'},headRevisionId:'born'});
+  f.body.set(id,plan({cursor:i}));
+ }
+ f.port.readFull=async id=>({version:f.files.find(x=>x.id===id).headRevisionId,result:f.body.get(id),size:100});
+ return f;
+}
+test('seis versões com pouco ganho não prendem as seguintes na fila',async()=>{
+ const f=sameDayFixture(10,'stall'),seen=[];
+ f.port.size=async value=>{const i=value.target.cursor;seen.push(i);return i<6?85:20};
+ const r=await rotate({owner:'stall_test',head:'stall9',now,port:f.port});
+ assert.equal(r.rotated,3);
+ assert.deepEqual(seen,[0,1,2,3,4,5,6,7,8]);
+ assert.deepEqual(f.deleted,['stall6','stall7','stall8']);
+ assert.equal(f.files[0].id,'legado');
+ const recovered=reconstruct(f.files,f.indexes,'stall_test').previous;
+ for(const id of f.deleted)assert.deepEqual(await f.port.unpack(recovered.get(id).value),f.body.get(id));
+});
+test('limita leitura por rodada e não volta ao início da fila nas próximas',async()=>{
+ const f=sameDayFixture(18,'limit'),seen=[];
+ f.port.size=async value=>{const i=value.target.cursor;seen.push(i);return i<14?85:20};
+ const args={owner:'limit_test',head:'limit17',now,port:f.port};
+ assert.equal((await rotate(args)).rotated,0);
+ assert.deepEqual(seen,Array.from({length:12},(_,i)=>i));
+ assert.equal((await rotate(args)).rotated,3);
+ assert.deepEqual(seen,Array.from({length:17},(_,i)=>i));
+ assert.deepEqual(f.deleted,['limit14','limit15','limit16']);
+});
+test('cópia ou base alterada é reavaliada; base e cópias antigas não são excluídas',async()=>{
+ const f=sameDayFixture(4,'change'),seen=[];
+ f.port.size=async value=>{seen.push(value.target.cursor);return 85};
+ const args={owner:'version_test',head:'change3',now,port:f.port};
+ await rotate(args);await rotate(args);
+ assert.deepEqual(seen,[0,1,2]);
+ f.files[2].headRevisionId='v2';await rotate(args);
+ assert.deepEqual(seen,[0,1,2,1]);
+ f.files[0].headRevisionId='v2';await rotate(args);
+ assert.deepEqual(seen,[0,1,2,1,0,1,2]);
+ assert.deepEqual(f.deleted,[]);
+});
