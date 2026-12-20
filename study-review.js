@@ -100,5 +100,19 @@
   }
   return {minutes:used,slots};
  }
- return {createQueue,reserveForDay};
+ // An optional prompt is not a calendar slot and never sets a timer duration.
+ function dailyRoute({items=[],studies=[],attempts=[],queue=[],today,topic,skipped=[]}={}){
+  const itemsById=new Map(items.map(t=>[t.id,t])), skip=new Set(skipped);
+  const todayOrdinal=ordinal(today);
+  if(todayOrdinal===null)return {first:[],prior:null};
+  const reviewed=new Set(attempts.filter(a=>a.date===today&&(a.source==='marked'||a.source==='cards'||a.quantity>0)).map(a=>a.id));
+  const last=topic&&studies.filter(s=>ordinal(s.date)!==null&&s.date<=today&&itemsById.get(s.id)?.subject===topic.subject)
+   .sort((a,b)=>b.date.localeCompare(a.date)||(b.at||0)-(a.at||0))[0];
+  const prior=last&&last.id!==topic.id&&!reviewed.has(last.id)?itemsById.get(last.id):null;
+  const first=queue.filter(r=>r.lastReview===null&&r.due<=today&&r.id!==prior?.id&&!reviewed.has(r.id)&&!skip.has(r.id))
+   .map(r=>({topic:itemsById.get(r.id),late:r.due<today})).filter(r=>r.topic)
+   .sort((a,b)=>Number(a.late)-Number(b.late)||a.topic.subject.localeCompare(b.topic.subject));
+  return {first,prior:prior??null};
+ }
+ return {createQueue,reserveForDay,dailyRoute};
 });

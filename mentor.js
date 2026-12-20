@@ -1431,7 +1431,7 @@ function automaticLesson(t,slot){
     cut+'<h3>Prévia dos próximos sete dias</h3><p>'+pending+' min de atrasos registrados · '+extra+' min de reposição fora desta semana.</p>'+
     days.map(day=>'<details><summary>'+br(day.date)+' · '+sum(day.slots.map(s=>s.min))+' min</summary>'+day.slots.map(s=>'<p>'+esc(names.get(s.id)||'Atividade')+' · '+s.min+' min'+(s.done?' · feito':s.recovered?' · reposição':s.mixed?' · simulado misto':s.discursive?' · discursiva':'')+'</p>').join('')+'</details>').join('')+
     (missing.length?'<details><summary>'+missing.length+' assuntos pendentes sem bloco nesta semana</summary>'+missing.map(t=>'<p>'+esc(names.get(t.id))+'</p>').join('')+'</details>':'')+
-    '<p>A agenda respeita os horários e os dias de descanso. Blocos feitos e já iniciados ficam preservados. As reposições usam o espaço dos blocos flexíveis. O excedente fica pendente para o próximo replanejamento.</p>'+
+    '<p>A agenda respeita os horários e os dias de descanso. Blocos feitos e já iniciados ficam preservados. As reposições ficam no fim e só entram depois de preservar o primeiro bloco prioritário. O excedente fica pendente para o próximo replanejamento.</p>'+
     (frozen?(deadline!==v.deadline?'A data é só para simulação. A prévia usa a data simulada. Para aplicar, use a mesma data configurada no objetivo.':'Conclua o cronômetro antes de aplicar.'):'<button type="button" class="primary">Aplicar semana, horários, pausa e estimativas</button>');
    const b=out.querySelector('button');
    if(b)b.onclick=()=>save(d,target=>{

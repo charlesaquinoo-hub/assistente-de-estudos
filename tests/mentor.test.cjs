@@ -64,7 +64,7 @@ test('falha de escrita mantém a agenda anterior',async()=>{
  const r=app();r("scheduleSave=async()=>{throw Error('sem espaço')};createStudyCheckpoint=async()=>{};weekly();var snap=JSON.stringify(state);Mentor.open()");await r('document.onclick()');assert.ok(r('snap===JSON.stringify(state)'));assert.match(r('document.textContent'),/sem espaço/)
 })
 test('tempo zerado na pausa e nenhuma reposição perdida na fila',()=>{
- const r=app();assert.ok(r("var queue=[{id:studyItems()[0].id,min:65}];var days=makeWeek(localDay('2026-12-21'),[],null,{cfg:{minutes:[0,30,30,0,0,0,0],block:30},queue,pause:{start:'2026-12-21',end:'2026-12-21'}});days[0].slots.length===0&&queue[0].min===35&&days[1].slots[0].recovered"))
+ const r=app();assert.ok(r("var queue=[{id:studyItems()[0].id,min:65}];var days=makeWeek(localDay('2026-12-21'),[],null,{cfg:{minutes:[0,30,30,0,0,0,0],block:30},queue,pause:{start:'2026-12-21',end:'2026-12-21'}});days[0].slots.length===0&&queue[0].min===65&&days[1].slots.length===1&&!days[1].slots[0].recovered"))
 })
 test('RFB 2026 · atualização preserva o histórico completo, outros objetivos e 10 mil cartões',()=>{
  const r=app();r(`var p=plan(),id=syllabusTopics()[0].id;
@@ -108,7 +108,7 @@ test('RFB 2026 · prazo curto exibe os dois conjuntos sem apagar assuntos',()=>{
 })
 test('RFB 2026 · reposições limitadas a um quarto dos minutos flexíveis',()=>{
  const r=app();r("var p=Mentor.update26(state);var queue=[{id:studyItems()[0].id,min:180}],w=makeWeek(localDay('2027-03-01'),[],null,{cfg:{minutes:Array(7).fill(120),block:30},queue})");
- assert.ok(r('w.every(d=>d.slots.filter(s=>s.recovered).reduce((n,s)=>n+s.min,0)<=30)&&queue.length===0'))
+ assert.ok(r('w.every(d=>!d.slots[0]?.recovered&&d.slots.filter(s=>s.recovered).reduce((n,s)=>n+s.min,0)<=30)&&queue.length===0'))
 })
 test('ciclo padrão · domingo prova, segunda descanso e terça pré-edital',()=>{
  const r=app();r("var p=Mentor.update26(state);p.capacity={minutes:Array(7).fill(90),block:30,auto:true}");

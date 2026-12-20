@@ -15,16 +15,36 @@ function app(file='index.html'){
  return run;
 }
 
-test('Planejador reserva uma revisão no próximo dia disponível sem furar o orçamento',()=>{
+test('revisão de ontem aparece mesmo no dia livre sem reservar minutos do plano',()=>{
  const r=app();
- const result=r(`var d=localDay('2026-12-21'),p=plan(),id=studyItems()[0].id;
+ const x=JSON.parse(r(`var d=localDay('2026-12-21'),p=plan(),items=studyItems(),id=items[0].id;
+ p.capacity={minutes:[0,0,60,60,60,60,60],block:30};
  p.focusHistory=[{id,ms:30*60000,date:'2026-12-20',ended:+localDay('2026-12-20')}];
- var before=JSON.stringify(state),w=makeWeek(d,[],null,{cfg:{minutes:[0,0,60,60,60,60,60],block:30}});
- JSON.stringify({first:w[0].slots.length,second:w[1].slots.filter(s=>s.review),total:w[1].slots.reduce((n,s)=>n+s.min,0),
- checks:w.slice(2).flatMap(d=>d.slots).filter(s=>s.review).length,unchanged:before===JSON.stringify(state),id})`);
- const x=JSON.parse(result);
- assert.equal(x.first,0);assert.equal(x.second.length,1);assert.equal(x.second[0].id,x.id);
- assert.equal(x.total,60);assert.equal(x.checks,0);assert.equal(x.unchanged,true);
+ var before=JSON.stringify(state),w=makeWeek(d,[],null,{cfg:p.capacity});
+ var initial=dailyReviewRoute(p,items,[],'2026-12-21',null);
+ var unchanged=before===JSON.stringify(state);deferReview(p,id,'2026-12-21');
+ JSON.stringify({first:w[0].slots.length,second:w[1].slots.some(s=>s.review),total:w[1].slots.reduce((n,s)=>n+s.min,0),
+ initial:initial.first[0]?.topic.id,skipped:dailyReviewRoute(p,items,[],'2026-12-21',null).first.length,
+ resumed:dailyReviewRoute(p,items,[],'2026-12-22',null).first[0]?.topic.id,unchanged,id})`));
+ assert.equal(x.first,0);assert.equal(x.second,false);assert.equal(x.total,60);
+ assert.equal(x.initial,x.id);assert.equal(x.skipped,0);assert.equal(x.resumed,x.id);assert.equal(x.unchanged,true);
+});
+
+test('a revisão anterior entra no próprio bloco e não duplica o lembrete de ontem',()=>{
+ const r=app();
+ assert.ok(r(`var p=plan(),items=studyItems(),a=items[0],b=items.find(t=>t.subject===a.subject&&t.id!==a.id);
+ p.focusHistory=[{id:a.id,ms:60000,date:'2026-12-20',ended:+localDay('2026-12-20')}];
+ var x=dailyReviewRoute(p,items,[],'2026-12-21',b);
+ recordStudyReview(p,a.id,'2026-12-21',true);
+ x.prior.id===a.id&&x.first.length===0&&!dailyReviewRoute(p,items,[],'2026-12-21',b).prior`));
+});
+
+test('cronômetro da revisão opcional registra apenas o tempo real e nunca conclui teoria',async()=>{
+ const r=app();
+ assert.ok(r(`persist=async()=>{};var p=plan(),id=studyItems()[0].id,reviewDate=dayKey(new Date());
+ startFocus(id,true,null,0,true);p.timer.since=0;p.timer.ms=123000;timerAction('timerFinish');
+ p.focusHistory.length===1&&p.focusHistory[0].ms===123000&&p.focusHistory[0].review
+   &&p.studyReviewDays[id][reviewDate]===true&&!p.stages?.[id]&&!p.timer`));
 });
 
 test('cartões feitos e revisões manuais sincronizadas impedem nova revisão no mesmo dia',()=>{
