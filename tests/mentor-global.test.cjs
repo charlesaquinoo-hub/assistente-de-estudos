@@ -204,7 +204,7 @@ test('piloto — Hoje e projeção não recriam vagas de teoria após dois bloco
  assert.ok(r(`var RealDate=Date,clock=+d;
  Date=class extends RealDate{constructor(...a){super(...(a.length?a:[clock]))}static now(){return clock}};
  persist=async()=>{};p.focusHistory=[];p.capacity={minutes:Array(7).fill(180),block:60,auto:true};
- p.priorityConfig={deadline:'2026-12-22'};
+ p.priorityConfig={...priorityConfig(p),deadline:'2026-12-22'};
  var row=weekly()[0],before=row.slots.filter(Mentor.isHighSlot).length;
  for(var i=0;i<row.slots.length;i++){var s=row.slots[i];if(s.activity==='theory'){
   startFocus(s.id,false,{date:row.date,index:i});p.timer.since=0;p.timer.ms=s.min*60000;timerAction('timerFinish')
@@ -213,7 +213,7 @@ test('piloto — Hoje e projeção não recriam vagas de teoria após dois bloco
  var proj=Mentor.projection(new Date(),'2026-12-22',p.capacity.minutes,null,1,0,c.minutes,k.minutes,c.high,k.high)[0];
  before===2&&p.focusHistory.length===2&&proj.capacity===75&&proj.net===0
  &&updated[0].slots.filter(s=>!s.done&&Mentor.isHighSlot(s)).length===0
- &&updated[0].slots.reduce((n,s)=>n+s.min,0)===180`));
+ &&updated[0].slots.reduce((n,s)=>n+s.min,0)===180&&validate(state)`));
 });
 test('piloto — 35 dias de disponibilidade variável e sessões manuais sem métricas fabricadas',()=>{
  const r=setup('A\nB\nC\nD\nE\nF');

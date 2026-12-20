@@ -516,7 +516,7 @@ async function checkGlobalRoute(origin){
  await create('Projeção fictícia','A\nB\nC\nD\nE\nF');
  await page.evaluate(()=>{
   const p=plan();p.capacity={auto:true,minutes:Array(7).fill(180),block:60};
-  p.priorityConfig={deadline:'2026-12-23'};delete p.week;persist();
+  p.priorityConfig={...priorityConfig(p),deadline:'2026-12-23'};delete p.week;persist();
  });await saved(page);await navigate(page,'Hoje',true);
  for(let i=0;i<2;i++){
   await page.evaluate(()=>{
