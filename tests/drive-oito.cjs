@@ -72,3 +72,117 @@ test('retorno offline após 75 remoções com 10 mil cartões, outra conta e bas
  assert.equal(merged.cards.length,10000);assert.deepEqual(merged.logs.map(x=>x.id),['celular','pc']);
  proof.digest='inválido';await assert.rejects(read(owner));
 });
+
+test('cache offline inclui o mesmo módulo de rotação que a página',()=>{
+ const sw=require('node:fs').readFileSync(require('node:path').join(__dirname,'../sw.js'),'utf8');
+ assert.ok(sw.includes("'"+html.match(/src="(rotacao-drive\.js[^"]+)"/)[1]+"'"));
+});
+
+// Drive in memory only. Exercise multipart uploads, gzip, revision reads and removal.
+function memoryDrive(){
+ const files=new Map(),payloads=new Map();let seq=0;
+ async function request(url,{method,body,headers}={}){
+  const u=new URL(url),id=u.pathname.split('/').pop(),q=u.searchParams;
+  if(id==='about')return Response.json({user:{permissionId:'teste'}});
+  if(method==='POST'){
+   const bytes=Buffer.from(await body.arrayBuffer()),boundary=headers['Content-Type'].split('boundary=')[1];
+   const meta=JSON.parse(bytes.toString('utf8',0,bytes.indexOf('\r\n--')).split('\r\n\r\n')[1]);
+   const data=new Blob([bytes.subarray(bytes.indexOf(Buffer.from([31,139])),bytes.lastIndexOf('\r\n--'+boundary))]);
+   const key='f'+(++seq);
+   files.set(key,{...meta,id:key,createdTime:new Date(1700000000000+seq*1000).toISOString(),headRevisionId:'r'+seq,size:String(data.size)});
+   payloads.set(key,data);return Response.json({id:key});
+  }
+  if(id==='files')return Response.json({files:[...files.values()].filter(f=>q.get('q').includes("'"+f.name+"'"))});
+  if(!files.has(id))throw Error('Arquivo ausente '+id);
+  if(method==='DELETE'){
+   assert.equal(headers['If-Match'],'"'+id+'"');
+   files.delete(id);payloads.delete(id);return new Response(null,{status:204});
+  }
+  return q.has('alt')?new Response(payloads.get(id)):Response.json(files.get(id),{headers:{etag:'"'+id+'"'}});
+ }
+ return {request,files,count:()=>[...files.values()].filter(f=>f.name==='estudos-revisao-v1').length};
+}
+function device(drive,seed,quota={}){
+ const records=new Map();
+ const studyDB={transaction(){
+  const tx={objectStore:()=>({get(key){
+   const r={result:structuredClone(records.get(key))};
+   queueMicrotask(()=>{r.onsuccess();tx.oncomplete?.()});return r;
+  },put:(v,k)=>{if(!quota.full||k==='history')records.set(k,structuredClone(v))}})};return tx;
+ }};
+ return new Function('fetch','RotacaoDrive','studyDB','seed',
+  part('const driveAPI=','function openDriveWorker(')+
+  part('const driveOfflineBaseKey=', 'function chooseDriveRecovery(')+
+  part('async function driveSync()', 'function queueDrive(')+
+  part('function studyCheckpointRead(', 'async function listStudyCheckpoints(')+
+  part('function validate(x){','function persist()')+
+  html.match(/async function checkpointDigest[^\n]+/)[0]+
+  `
+  const self={},window={Worker:true,CompressionStream},navigator={onLine:true},document={querySelector:()=>null};
+  const initial=()=>structuredClone(seed),installOfficialProgram=x=>x,preserveReviewDays=x=>x;
+  const studyQueue=Promise.resolve(),driveRecoveryBlocked=()=>false,followCan=()=>false;
+  const updateDriveRecovery=()=>{},refreshDriveView=()=>{},driveConflictMessage=()=>'',driveStatus=m=>driveMessage=m;
+  let state=initial(),driveBase='',storageBlocked=false,studyReplacementBusy=false,pendingWrites=0,followReady='';
+  driveToken='teste';
+  async function scheduleSave(s,id){driveBase=id;studyDB.transaction().objectStore().put({base:id,state:structuredClone(s)},'history')}
+  function openDriveWorker(){
+   driveWorkerMain();
+   return {close(){},run(operation,...args){return new Promise((ok,fail)=>{
+    self.postMessage=({error,value})=>error?fail(Error(error)):ok(structuredClone(value));
+    self.onmessage({data:{operation,args:structuredClone(args)}});
+   })}};
+  }
+  return {get data(){return state},get base(){return driveBase},async sync(){
+   await driveSync();return driveHistoryMeasure?.error||driveMessage;
+  }};
+  `)(drive.request,R,studyDB,seed);
+}
+const studySeed={topics:[{id:'t',name:'Tema',group:'G',subject:'S',source:'F',inc:null}],
+ plans:[{name:'A',ref:'A',ids:['t'],weights:{}}],active:0,logs:[],cards:[]};
+const session=time=>({id:'t',time,n:10,ok:7,fresh:true});
+test('driveSync de dois aparelhos, 83 versões, reconexão e repetição sem duplicação',async()=>{
+ const drive=memoryDrive(),pc=device(drive,studySeed),phone=device(drive,studySeed);
+ const sync=async d=>assert.match(await d.sync(),/^Sincronizado/);
+ await sync(pc);await sync(phone);
+ const old=phone.base;phone.data.logs.push(session(99));
+ for(let i=1;i<=82;i++){pc.data.logs.push(session(i));await sync(pc)}
+ assert.equal(drive.files.has(old),false);assert.equal(drive.count(),8);
+ await sync(phone);await sync(pc);
+ const head=pc.base;
+ await sync(phone);await sync(pc);
+ assert.equal(phone.base,head);assert.equal(pc.base,head);
+ assert.deepEqual(pc.data,phone.data);assert.equal(pc.data.logs.length,83);
+ assert.deepEqual(pc.data.logs.map(l=>l.time).sort((a,b)=>a-b),[...Array.from({length:82},(_,i)=>i+1),99]);
+ assert.equal(drive.count(),8);assert.equal(drive.files.size,9);
+});
+test('falha ao guardar a base offline suspende a limpeza e permite retomada',async()=>{
+ const drive=memoryDrive(),quota={},pc=device(drive,studySeed,quota);
+ for(let i=1;i<=8;i++){pc.data.logs.push(session(i));assert.match(await pc.sync(),/^Sincronizado/)}
+ quota.full=true;pc.data.logs.push(session(9));
+ assert.match(await pc.sync(),/base offline/i);
+ assert.equal(drive.count(),9);
+ quota.full=false;assert.match(await pc.sync(),/^Sincronizado/);
+ assert.equal(drive.count(),8);assert.equal(pc.data.logs.length,9);
+});
+test('migração de 78 antigas e 5 recentes mantém as oito últimas e todos os estudos',async()=>{
+ const drive=memoryDrive(),quota={full:true},pc=device(drive,studySeed,quota);
+ for(let i=1;i<=83;i++){
+  pc.data.logs.push(session(i));assert.match(await pc.sync(),/base offline/i);
+  if(i<=78)delete drive.files.get(pc.base).appProperties.rotacao;
+ }
+ assert.equal(drive.count(),83);
+ quota.full=false;assert.match(await pc.sync(),/^Sincronizado/);
+ assert.equal(drive.count(),8);
+ assert.deepEqual([...drive.files.keys()].slice(0,8),Array.from({length:8},(_,i)=>'f'+(76+i)));
+ const other=device(drive,studySeed);assert.match(await other.sync(),/^Sincronizado/);
+ assert.deepEqual(other.data.logs,pc.data.logs);assert.equal(other.data.logs.length,83);
+});
+test('base offline só é usada se todos os ramos vierem da mesma origem',async()=>{
+ const worker={run:async(op,v)=>op==='encode'?new Blob([JSON.stringify(v)]):JSON.parse(await v.text())};
+ const proof=await makeOfflineDriveBase('v1',owner,studySeed,worker);
+ const map=new Map([file(1),file(2),{id:'b',appProperties:{p:'v1'}},{id:'outro'}].map(f=>[f.id,f]));
+ const read=tips=>readOfflineDriveBase(proof,'v1',owner,tips,map,worker);
+ assert.deepEqual(await read(['v2','b']),studySeed);
+ assert.equal(await read(['v2','outro']),null);
+ assert.equal(await read([]),null);
+});
