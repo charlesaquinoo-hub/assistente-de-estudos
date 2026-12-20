@@ -535,6 +535,41 @@ async function checkGlobalRoute(origin){
  await navigate(page,'Semana',true);
  assert.equal(await page.evaluate(()=>weekly()[0].slots.filter(s=>s.done&&s.activity==='theory').length),2);
  checks.push('Planejamento após execução real de dois blocos: saldo líquido e projeção sem reabrir carga intensa');
+ // A free objective discards only unstarted legacy plan debt, not study/reviews.
+ await create('Rodízio sem prazo fictício','A\nB\nC\nD');
+ await page.clock.setFixedTime(new Date('2026-12-23T15:00:00Z'));
+ const recorded=await page.evaluate(()=>{
+  const p=plan(),items=studyItems(),id=items[0].id;
+  p.capacity={auto:true,minutes:Array(7).fill(30),block:30};
+  p.focusHistory=[{id,ms:1800000,date:'2026-12-22',ended:+localDay('2026-12-22')}];
+  p.stages={[id]:2};saveStudyResumePoint(p,id,'página 22');
+  p.week={start:'2026-12-22',sig:'legacy',days:[
+   {date:'2026-12-22',slots:[{id:items[1].id,min:30,done:false}]},
+   {date:'2026-12-23',slots:[{id:items[2].id,min:30,done:false,recovered:true}]}
+  ],backlog:Array.from({length:26},(_,i)=>({id:items[i%items.length].id,min:30}))};
+  persist();return id;
+ });await saved(page);await page.reload();await ready(page);await navigate(page,'Hoje',true);
+ assert.ok(await page.evaluate(id=>{
+  const p=plan(),w=weekly(),key=dayKey(new Date());
+  return p.week.backlog.length===0&&w.every(d=>!d.slots.some(s=>s.recovered))&&w[0].slots[0].id!==id
+   &&p.focusHistory.length===1&&studyResumePoint(p,id)==='página 22'&&!!dailyReviewRoute(p,studyItems(),w,key,null).first.find(r=>r.topic.id===id);
+ },recorded));
+ await page.clock.setFixedTime(new Date('2026-12-26T15:00:00Z'));
+ await page.evaluate(()=>{weekly();persist()});await saved(page);await navigate(page,'Semana',true);
+ assert.equal(await page.evaluate(()=>plan().week.backlog.length),0);
+ await page.evaluate(()=>Mentor.open());
+ await page.getByText('Reestudar um assunto concluído',{exact:true}).click();
+ await page.locator('select[name=again]').selectOption(recorded);
+ await page.getByRole('button',{name:'Simular sem alterar',exact:true}).click();
+ assert.match(await page.locator('#mResult').innerText(),/Estudo livre: faltas não acumulam horas/);
+ await page.getByRole('button',{name:'Aplicar semana, horários, pausa e estimativas',exact:true}).click();await saved(page);
+ await page.reload();await ready(page);
+ assert.ok(await page.evaluate(id=>{
+  const p=plan();weekly();
+  return p.week.backlog.length===1&&p.week.backlog[0].id===id&&p.week.backlog[0].requested===true
+   &&p.focusHistory.length===1&&p.stages[id]===2&&studyResumePoint(p,id)==='página 22';
+ },recorded));
+ checks.push('Estudo livre: faltas, dívida antiga, virada de dia, reabertura e reestudo explicitamente solicitado, sem perder histórico');
  assert.equal(await page.evaluate(()=>JSON.stringify(state.cards)),cards);
  assert.ok(await page.evaluate(()=>{validate(state);return document.documentElement.scrollWidth<=innerWidth+2&&!driveToken}));
  assert.deepEqual(errors,[]);await context.close();

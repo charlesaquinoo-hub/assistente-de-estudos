@@ -299,10 +299,13 @@ function groupedEvidence(items,now){
   }
   const b=p.week?.backlog;return b===undefined||Array.isArray(b)&&b.every(x=>obj(x)&&p.ids.includes(x.id)&&Number.isInteger(x.min)&&x.min>0&&x.min<=720)
  }
+ // Study-free schedules are suggestions, not an obligation carried to the next
+ // day. An explicitly requested re-study is different and keeps its own queue.
+ function retainsRecovery(c,slot){return !c.manual||slot.requested===true}
  function overdue(p,today){
   const active=new Set(p.ids.filter(id=>!p.practiceOnly?.includes(id)));
   const c=cycle(p,localDay(today)),keep=x=>active.has(x.id)&&!x.review&&(c.phase==='post'||!x.discursive);
-  const pending=(p.week?.backlog||[]).filter(keep).map(x=>({...x}));
+  const pending=(p.week?.backlog||[]).filter(x=>keep(x)&&retainsRecovery(c,x)).map(x=>({...x}));
   const spent=new Map();
   for(const f of p.focusHistory||[]){
    if(f.mixed||f.review)continue;
@@ -316,7 +319,7 @@ function groupedEvidence(items,now){
     const k=JSON.stringify([d.date,s.id]),ms=spent.get(k)||0;
     spent.set(k,Math.max(0,ms-60000*s.min));
     const min=Math.ceil(s.min-ms/60000);
-    if(!s.done&&min>0)pending.push({id:s.id,min,discursive:!!s.discursive})
+    if(!s.done&&min>0&&retainsRecovery(c,s))pending.push({id:s.id,min,discursive:!!s.discursive,...(s.requested===true?{requested:true}:{})})
    }
   }
   return pending;
@@ -1534,9 +1537,9 @@ function automaticLesson(t,slot){
    const start=off&&phase.resume>today?localDay(phase.resume):now;
    const blocks=overdue(p,today),old=p.week?.days||[];
    const queue=structuredClone(blocks);
-   for(const day of old)if(day.date>=today)for(const s of day.slots)if((!phase.exam||live||day.date>=phase.resume)&&s.recovered&&!s.done&&!p.practiceOnly?.includes(s.id)&&!p.focusHistory?.some(f=>(f.date||dayKey(new Date(f.ended)))===day.date&&f.id===s.id))queue.push({...s});
+   for(const day of old)if(day.date>=today)for(const s of day.slots)if((!phase.exam||live||day.date>=phase.resume)&&s.recovered&&retainsRecovery(phase,s)&&!s.done&&!p.practiceOnly?.includes(s.id)&&!p.focusHistory?.some(f=>(f.date||dayKey(new Date(f.ended)))===day.date&&f.id===s.id))queue.push({...s});
    const repeat=done.find(t=>t.id===v.again);
-   if(repeat&&!queue.some(row=>row.id===repeat.id))queue.push({id:repeat.id,min:30,discursive:false});
+   if(repeat&&!queue.some(row=>row.id===repeat.id))queue.push({id:repeat.id,min:30,discursive:false,requested:true});
    const baseline=makeWeek(now,old,null,{cfg:proposed,strategy:{deadline:v.deadline||phase.exam},pause:pause||false,queue:structuredClone(queue),rebuild:true,selection:{}});
    const known=projectionSpecials(baseline,p,!!parts);
    const committed=projectionCommit(p,now,old);
@@ -1571,10 +1574,10 @@ function automaticLesson(t,slot){
    out.innerHTML=range+coverage+(parts?'<p>Teoria '+time(parts[0]*data.pending)+' · questões '+time(parts[1]*data.pending)+' · revisão '+time(parts[2]*data.pending)+'. Sem reserva adicional.</p>':'')+'<p>'+(work?'Esforço estimado de '+time(work):data.pending?'Esforço desconhecido. Informe os minutos por assunto.':'Teoria concluída segundo as marcações. Mantenha a prática.')+'</p>'+
     '<div class="mg">'+scenarios.map(r=>'<div>'+(r.extra?'+'+r.extra+' min por dia ativo':'Ritmo planejado')+'<b>'+(work?(r.finish?br(r.finish):v.deadline?'Faltam '+time(Math.max(0,work-r.net)):'Além de 10 anos'):'Sem projeção')+'</b>'+(v.deadline?time(r.net)+' úteis até a véspera':'Sem prazo definido')+'</div>').join('')+'</div>'+
     '<small>Limite de 12h por dia. Estes cenários não alteram sua disponibilidade nem representam chance de aprovação.</small>'+
-    cut+'<h3>Prévia dos próximos sete dias</h3><p>'+pending+' min de atrasos registrados · '+extra+' min de reposição fora desta semana.</p>'+
-    days.map(day=>'<details><summary>'+br(day.date)+' · '+sum(day.slots.map(s=>s.min))+' min</summary>'+day.slots.map(s=>'<p>'+esc(names.get(s.id)||'Atividade')+' · '+s.min+' min'+(s.done?' · feito':s.recovered?' · reposição':s.mixed?' · simulado misto':s.discursive?' · discursiva':'')+'</p>').join('')+'</details>').join('')+
+    cut+'<h3>Prévia dos próximos sete dias</h3><p>'+(phase.manual?'Estudo livre: faltas não acumulam horas. '+extra+' min de reestudo solicitado fora desta semana.':pending+' min de atrasos registrados · '+extra+' min de reposição fora desta semana.')+'</p>'+
+    days.map(day=>'<details><summary>'+br(day.date)+' · '+sum(day.slots.map(s=>s.min))+' min</summary>'+day.slots.map(s=>'<p>'+esc(names.get(s.id)||'Atividade')+' · '+s.min+' min'+(s.done?' · feito':s.requested?' · reestudo solicitado':s.recovered?' · reposição':s.mixed?' · simulado misto':s.discursive?' · discursiva':'')+'</p>').join('')+'</details>').join('')+
     (missing.length?'<details><summary>'+missing.length+' assuntos pendentes sem bloco nesta semana</summary>'+missing.map(t=>'<p>'+esc(names.get(t.id))+'</p>').join('')+'</details>':'')+
-    '<p>A agenda respeita os horários e os dias de descanso. Blocos feitos e já iniciados ficam preservados. As reposições ficam no fim e só entram depois de preservar o primeiro bloco prioritário. O excedente fica pendente para o próximo replanejamento.</p>'+
+    '<p>A agenda respeita os horários e os dias de descanso. Blocos feitos e já iniciados ficam preservados. '+(phase.manual?'O rodízio é recalculado pelo estudo registrado; só reestudos solicitados ficam pendentes.':'As reposições ficam no fim e só entram depois de preservar o primeiro bloco prioritário. O excedente fica pendente para o próximo replanejamento.')+'</p>'+
     (frozen?(deadline!==v.deadline?'A data é só para simulação. A prévia usa a data simulada. Para aplicar, use a mesma data configurada no objetivo.':'Conclua o cronômetro antes de aplicar.'):'<button type="button" class="primary">Aplicar semana, horários, pausa e estimativas</button>');
    const b=out.querySelector('button');
    if(b)b.onclick=()=>save(d,target=>{
@@ -1615,6 +1618,6 @@ function automaticLesson(t,slot){
    catch{answer.textContent='Use Copiar no texto selecionado.'}
   }
  }
- return {projectionCommit,projectionSpecials,dayFit,isTheorySlot,isHighSlot,activityLabel,slotActivity,manualPlan,plannedSubjects,priorities,rotation,groupRank,compareGroups,reviewBudget,planLogs,officialNovelty,earlyTopic,nextBlockAdvice,nextBlockPanel,decisionMatrix,priorEvidenceTotals,rowMaterial,setMaterial,nitLesson,studySelection,selectedFor,savedSelection,completionCarry,reuseCompletion,revenueConfig:()=>structuredClone(base26),isRfb26,mockReadiness,nitConfig:()=>structuredClone(nitPreset),isNit,nitPanel,correlate,coursePanel,courseUrl,courseAnchor,linkSummary,groupedEvidence,priorPanel,extract26,verify26,guideToday,sessionData,sessionFields,reviewList,cycle,phaseLabel,phaseText,records,update26,group26,evidence26,related26,entry,open,edit,link,valid,safe,projection,dayCapacity,theoryLimit,committedMinutes,facts,overdue}
+ return {projectionCommit,projectionSpecials,dayFit,isTheorySlot,isHighSlot,activityLabel,slotActivity,manualPlan,plannedSubjects,priorities,rotation,groupRank,compareGroups,reviewBudget,planLogs,officialNovelty,earlyTopic,nextBlockAdvice,nextBlockPanel,decisionMatrix,priorEvidenceTotals,rowMaterial,setMaterial,nitLesson,studySelection,selectedFor,savedSelection,completionCarry,reuseCompletion,revenueConfig:()=>structuredClone(base26),isRfb26,mockReadiness,nitConfig:()=>structuredClone(nitPreset),isNit,nitPanel,correlate,coursePanel,courseUrl,courseAnchor,linkSummary,groupedEvidence,priorPanel,extract26,verify26,guideToday,sessionData,sessionFields,reviewList,cycle,phaseLabel,phaseText,records,update26,group26,evidence26,related26,entry,open,edit,link,valid,safe,projection,dayCapacity,theoryLimit,committedMinutes,facts,overdue,retainsRecovery}
 })();
 if(typeof module!=='undefined')module.exports=Mentor;

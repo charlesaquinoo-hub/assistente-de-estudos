@@ -242,3 +242,81 @@ test('piloto — 65–85 minutos permitem teoria de qualidade em vez de dois blo
    &&Mentor.projection(d,'2026-12-22',cfg.minutes,null,1,0)[0].net===${minutes}`),String(minutes));
  }
 });
+
+test('estudo livre — 90 dias irregulares não acumulam dívida nem abandonam matéria',()=>{
+ const r=setup('A\nB\nC\nD\nE\nF');
+ const result=JSON.parse(r(`var RealDate=Date,clock=+d;
+ Date=class extends RealDate{constructor(...a){super(...(a.length?a:[clock]))}static now(){return clock}};
+ persist=async()=>{};p.focusHistory=[];p.capacity={minutes:[0,30,30,30,30,30,0],block:30,auto:true};
+ // Simulate a legacy cached agenda already carrying 13 hours of unstarted work.
+ p.week={start:'2026-12-20',sig:'legacy',days:[{date:'2026-12-20',slots:[{id:items[0].id,min:30,done:false}]},{date:'2026-12-21',slots:[{id:items[1].id,min:30,done:false,recovered:true}]}],
+  backlog:Array.from({length:26},(_,i)=>({id:items[i%items.length].id,min:30}))};
+ var total=0,maxDebt=0,visits=Object.fromEntries(items.map(t=>[t.id,0]));
+ for(let j=0;j<90;j++){
+  var today=dayKey(new Date()),row=weekly()[0],cap=p.capacity.minutes[new Date().getDay()];
+  if(row.slots.reduce((n,s)=>n+s.min,0)!==cap||row.slots.some(s=>s.recovered))throw Error('Agenda '+today);
+  maxDebt=Math.max(maxDebt,p.week.backlog.reduce((n,s)=>n+s.min,0));
+  if(j%5!==0&&j%5!==1)for(const s of row.slots)if(!s.review){
+   p.focusHistory.push(manualStudyRecord(p,{id:s.id,date:today,minutes:s.min},new Date()));
+   visits[s.id]++;total+=s.min;
+  }
+  clock+=86400000;
+ }
+ validate(state);
+ JSON.stringify({maxDebt,visits:Object.values(visits),total,recorded:p.focusHistory.reduce((n,f)=>n+f.ms/60000,0),logs:state.logs.length,stages:Object.values(p.stages||{}).filter(v=>v===2).length})`));
+ assert.equal(result.maxDebt,0);
+ assert.equal(result.recorded,result.total);
+ assert.equal(result.logs,0);assert.equal(result.stages,0);
+ assert.ok(Math.min(...result.visits)>0&&Math.max(...result.visits)-Math.min(...result.visits)<=1,JSON.stringify(result));
+ console.log('RODÍZIO LIVRE 90d',JSON.stringify(result));
+});
+
+test('estudo livre — falta não apaga estudo parcial, ponto de retomada nem lembrete explícito',()=>{
+ const r=setup('História | A1\nHistória | A2\nB\nC');
+ assert.ok(r(`var RealDate=Date,clock=+d;
+ Date=class extends RealDate{constructor(...a){super(...(a.length?a:[clock]))}static now(){return clock}};
+ persist=async()=>{};p.focusHistory=[];p.capacity={minutes:Array(7).fill(60),block:60,auto:true};
+ var day=weekly()[0],s=day.slots[0],id=s.id;
+ startFocus(id,false,{date:day.date,index:0});p.timer.since=0;p.timer.ms=1800000;timerAction('timerFinish');
+ var history=JSON.stringify(p.focusHistory);
+ var after=weekly()[0];if(!after.slots.some(t=>t===s&&!t.done))throw Error('Bloco parcial sumiu');
+ saveStudyResumePoint(p,id,'página 22');
+ var resume=JSON.stringify(p.resumePoints);
+ clock+=86400000;weekly();
+ var route=dailyReviewRoute(p,studyItems(),p.week.days,dayKey(new Date()),null);
+ p.week.backlog.length===0&&p.week.days.every(d=>!d.slots.some(t=>t.recovered))
+ &&JSON.stringify(p.focusHistory)===history&&JSON.stringify(p.resumePoints)===resume
+ &&!p.stages?.[id]&&route.first.some(x=>x.topic.id===id)&&validate(state)`));
+});
+
+test('estudo livre — pedido explícito de reestudo sobrevive à virada e volta à fila sem recriar dívidas comuns',()=>{
+ const r=setup('A\nB\nC\nD');
+ assert.ok(r(`var RealDate=Date,clock=+d;
+ Date=class extends RealDate{constructor(...a){super(...(a.length?a:[clock]))}static now(){return clock}};
+ persist=async()=>{};p.focusHistory=[];p.capacity={minutes:Array(7).fill(180),block:60,auto:true};
+ var id=items[0].id;p.stages={[id]:2};
+ p.week={start:'2026-12-20',sig:'legacy',days:[{date:'2026-12-20',slots:[{id:items[1].id,min:30,done:false}]},{date:'2026-12-21',slots:[{id:items[2].id,min:30,done:false,recovered:true}]}],
+ backlog:[{id,min:30,requested:true},{id:items[1].id,min:30}]};
+ var requested=()=>p.week.backlog.filter(s=>s.requested).reduce((n,s)=>n+s.min,0)+p.week.days.flatMap(d=>d.slots).filter(s=>s.requested&&!s.done).reduce((n,s)=>n+s.min,0);
+ weekly();var first=requested();clock+=86400000;weekly();
+ var second=requested(),onlyExplicit=p.week.backlog.every(x=>x.requested)&&p.week.days.every(d=>d.slots.every(s=>!s.recovered||s.requested));
+ var found=p.week.days.find(d=>d.date===dayKey(new Date())&&d.slots.some(s=>s.requested));
+ if(found){var index=found.slots.findIndex(s=>s.requested),s=found.slots[index];
+  startFocus(id,false,{date:found.date,index});p.timer.since=0;p.timer.ms=s.min*60000;timerAction('timerFinish');
+  clock+=86400000;weekly();
+ }
+ first===30&&second===30&&onlyExplicit&&!!found&&requested()===0&&p.stages[id]===2&&validate(state)`));
+});
+
+test('objetivo com prazo conserva reposição de falta, sem recriar horas de ausência anterior do estudo livre',()=>{
+ const r=setup('A\nB\nC');
+ assert.ok(r(`var RealDate=Date,clock=+d;
+ Date=class extends RealDate{constructor(...a){super(...(a.length?a:[clock]))}static now(){return clock}};
+ persist=async()=>{};p.focusHistory=[];p.capacity={minutes:Array(7).fill(30),block:30,auto:true};
+ weekly();clock+=86400000;weekly();clock+=86400000;weekly();
+ var free=p.week.backlog.length===0;
+ p.priorityConfig={...priorityConfig(p),deadline:'2027-10-01'};weekly();
+ clock+=86400000;weekly();
+ free&&!Mentor.cycle(p).manual&&p.week.backlog.reduce((n,s)=>n+s.min,0)===30
+ &&p.focusHistory.length===0&&validate(state)`));
+});
