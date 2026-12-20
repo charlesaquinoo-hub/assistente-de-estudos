@@ -5766,7 +5766,7 @@ function driveHistoryLabel(){
  if(driveHistoryMeasure.error)return driveHistoryMeasure.error;
  const {count,packed,bytes,quota,daily,rotating,legacy,indexes}=driveHistoryMeasure;
  const mib=n=>new Intl.NumberFormat('pt-BR',{maximumFractionDigits:2}).format(Number(n)/1048576)+' MiB';
- return count+' versões do Assistente · '+packed+' compactadas'+(bytes!==null?' · '+mib(bytes)+' de conteúdo atual':' · tamanho não informado')+(quota!==null?' · '+mib(quota)+' de cota atribuída pelo Drive':'')+ '. Medição sem alterar arquivos.'+(Number.isInteger(rotating)?' Rotação das cópias novas: '+rotating+' cópias; '+legacy+' anteriores preservadas; '+indexes+' índice(s) de recuperação.':'')+(daily?.status==='ready'?' Prévia da retenção: '+daily.days.length+' de 6 dias anteriores com versões salvas, mais a versão atual.':daily?.status==='uncertain'?' Prévia dos seis dias indisponível: o histórico precisa ser conferido.':'');
+ return count+' versões do Assistente · '+packed+' compactadas'+(bytes!==null?' · '+mib(bytes)+' de conteúdo atual':' · tamanho não informado')+(quota!==null?' · '+mib(quota)+' de cota atribuída pelo Drive':'')+ '. Limite de 8 versões (atual e 7 anteriores).'+(count>8?' Limpeza pendente. As cópias são preservadas até a conferência.':'')+' '+(indexes||0)+' índice(s) de sincronização.';
 }
 async function measureDriveHistory(){
  if(!driveToken||driveBusy||driveLoginPending||driveMeasuring)return;
@@ -5775,7 +5775,7 @@ async function measureDriveHistory(){
  update();
  try{
   const list=await driveFiles(token);
-  assertDriveConnection(token);driveHistoryMeasure={token,...driveHistorySummary(list),daily:driveDailyRecoveryPreview(list)};
+  assertDriveConnection(token);driveHistoryMeasure={token,...driveHistorySummary(list)};
  }catch(e){if(token===driveToken)driveHistoryMeasure={token,error:'Não foi possível medir. Os arquivos não foram alterados.'};}
  finally{driveMeasuring=false;update()}
 }
@@ -5810,7 +5810,7 @@ async function driveRequest(url,opts={},connection=driveToken){
 }
 const driveRotationIndexName='estudos-indice-rotacao-r1';
 const driveRotationMode='active';
-let driveRotationView=null,driveRotationLast=0;
+let driveRotationView=null;
 const driveRotationIndexCache=new Map();
 async function listPhysicalDriveFiles(connection,name=driveName){
  assertDriveConnection(connection);
@@ -5852,89 +5852,108 @@ async function driveWriteRotationIndex(record,processor,connection){
  if(typeof result.id!=='string'||!/^[a-zA-Z0-9_-]+$/.test(result.id))throw Error('O Drive não confirmou o índice.');
  return result.id;
 }
+const driveLineageKind='estudos-linhagem-v2';
+function driveLineageView(live,indexes,owner){
+ const records=indexes.map(x=>x.record),legacy=records.filter(r=>r.kind!==driveLineageKind);
+ const view=RotacaoDrive.reconstruct(live,legacy,owner);
+ const map=new Map(view.files.map(f=>[f.id,f]));
+ if(new Set(live.map(f=>f.id)).size!==live.length)throw Error('Listagem duplicada no Drive.');
+ for(const r of records.filter(r=>r.kind===driveLineageKind)){
+  if(r.owner!==owner||!Array.isArray(r.links))throw Error('Conta ou índice de sincronização inválido.');
+  for(const [id,time,edges] of r.links){
+   if(!Array.isArray(edges)||edges.length>2||![id,...edges].every(x=>typeof x==='string'&&/^[a-zA-Z0-9_-]{1,160}$/.test(x))||!Number.isFinite(Date.parse(time)))throw Error('Referência inválida no histórico.');
+   const f=map.get(id);
+   if(f){
+    if(Date.parse(time)!==Date.parse(f.createdTime)||JSON.stringify(edges)!==JSON.stringify(parents(f)))throw Error('Origens divergentes no Drive.');
+   }else map.set(id,{id,createdTime:time,appProperties:{p:edges[0],q:edges[1]},archived:true,retired:true});
+  }
+ }
+ return {...view,files:[...map.values()]};
+}
 async function driveFiles(connection=driveToken){
  const live=await listPhysicalDriveFiles(connection);
- const ids=new Set(live.map(f=>f.id));
- if(typeof RotacaoDrive==='undefined'||!live.some(f=>f.appProperties?.rotacao===RotacaoDrive.protocol||parents(f).some(id=>!ids.has(id))))return live;
- const owner=await driveOfflineAccount(connection);
+ driveRotationView=null;
+ if(!live.length)return live;
  const indexes=await driveLoadRotationIndexes(connection);
- const v=RotacaoDrive.reconstruct(live,indexes.map(x=>x.record),owner);
+ const v=indexes.length?driveLineageView(live,indexes,await driveOfflineAccount(connection)):{files:live,previous:new Map()};
  assertDriveConnection(connection);
  driveRotationView={connection,...v,indexFiles:indexes.map(x=>x.file)};
  return v.files;
 }
-async function rotateNewDriveCopies(head,edit,processor,connection){
- if(typeof RotacaoDrive==='undefined'||driveRotationMode!=='active'||Date.now()<driveRotationLast)return;
- const clean=()=>connection===driveToken&&driveBase===head&&edit===driveEdit&&!pendingWrites&&!storageBlocked&&!studyReplacementBusy&&!driveRecoveryBlocked()&&!driveConflict&&navigator.onLine;
- if(!clean())return;
- driveRotationLast=Date.now()+120000;
- try{
-  const owner=await driveOfflineAccount(connection);
-  let oldIndexes=[],verified=null,removalBatch=null;
-  const currentBatch=new Map();
-  const result=await RotacaoDrive.rotate({owner,head,port:{
-   clean,listLive:()=>listPhysicalDriveFiles(connection),
-   async listIndexes(){oldIndexes=await driveLoadRotationIndexes(connection);return oldIndexes.map(x=>x.record)},
-   async readFull(id){
-    const {file}=await driveRetentionFile(id,connection);
-    if(file.id!==id||file.name!==driveName||file.trashed||file.appProperties?.packed)throw Error('A versão mudou');
-    const data=await readDrivePayload(id,processor,connection,true);
-    validate(structuredClone(data.result));currentBatch.set(id,file);
-    return {...data,version:file.headRevisionId};
-   },
-   pack:driveRetention.pack,unpack:driveRetention.unpack,
-   async size(value){return (await processor.run('encode',value)).size},
-   async writeIndex(record){const id=await driveWriteRotationIndex(record,processor,connection);return id},
-   async readIndex(id){const result=await driveReadRotationIndex(id,connection);verified={id,record:result};return result},
-   async prepareLegacyView({head,eligible,begin,indexId}){
-    if(!clean()||verified?.id!==indexId)return false;
-    const steps=RotacaoDrive.bridgePlan(begin,eligible,head);
-    if(!steps)return false;
-    for(const step of steps){
-     const {file,etag}=await driveRetentionFile(step.id,connection);
-     const prior=begin.find(f=>f.id===step.id);
-     if(!clean()||!prior||file.id!==step.id||file.name!==driveName||file.trashed||file.appProperties?.rotacao!==RotacaoDrive.protocol||file.appProperties?.q||file.headRevisionId!==prior.headRevisionId||!equalStudy(file.appProperties,prior.appProperties))return false;
-     const headers={'Content-Type':'application/json'};
-     if(etag.startsWith('"'))headers['If-Match']=etag;
-     const body=JSON.stringify({appProperties:{...file.appProperties,q:step.link,ponte:'1'}});
-     const response=await driveRequest(driveAPI+'/'+encodeURIComponent(step.id)+'?fields=id,name,appProperties',{method:'PATCH',headers,body},connection);
-     const after=await response.json();
-     if(after.id!==step.id||after.name!==driveName||after.appProperties?.q!==step.link||after.appProperties?.ponte!=='1')return false;
-    }
-    const live=await listPhysicalDriveFiles(connection);
-    removalBatch=new Set(eligible.map(x=>x.id));
-    const projected=live.filter(f=>!removalBatch.has(f.id));
-    const used=new Set(projected.flatMap(f=>[f.appProperties?.p,f.appProperties?.q].filter(Boolean)));
-    return clean()&&live.length===begin.length&&projected.filter(f=>!used.has(f.id)).map(x=>x.id).join(',')===head;
-   },
-   async removeConfirmed(e,indexId){
-    if(!clean()||!removalBatch?.has(e.id)||verified?.id!==indexId||verified.record.owner!==owner||!verified.record.entries.some(x=>x.id===e.id&&x.version===e.version))return false;
-    const before=currentBatch.get(e.id),anchor=currentBatch.get(e.anchor);
-    const [{file:f},{file:a}]=await Promise.all([driveRetentionFile(e.id,connection),driveRetentionFile(e.anchor,connection)]);
-    if(!clean()||!before||!anchor||a.id!==e.anchor||a.headRevisionId!==anchor.headRevisionId||a.appProperties?.packed||f.id!==e.id||f.name!==driveName||f.trashed||f.appProperties?.rotacao!==RotacaoDrive.protocol||f.appProperties?.packed||f.headRevisionId!==e.version||!equalStudy(parents(f),e.parents)||!equalStudy(f.appProperties,before.appProperties))return false;
-    const projected=(await listPhysicalDriveFiles(connection)).filter(f=>!removalBatch.has(f.id));
-    const used=new Set(projected.flatMap(f=>[f.appProperties?.p,f.appProperties?.q].filter(Boolean)));
-    if(!clean()||projected.filter(f=>!used.has(f.id)).map(x=>x.id).join(',')!==head)return false;
-    await driveRequest(driveAPI+'/'+encodeURIComponent(e.id),{method:'DELETE'},connection);
-    driveCache.delete(e.id);
-    return true;
-   }
-  }});
-  if(result.rotated&&verified&&clean()){
-   // Revalidated independent indexes are supersets. Keep extra indexes when
-   // visibility or a concurrent write is ambiguous; never delete a study file here.
-   const seen=await driveLoadRotationIndexes(connection);
-   const key=new Map(verified.record.entries.map(e=>[e.id,JSON.stringify(e)]));
-   if(seen.some(x=>x.file.id===verified.id&&equalStudy(x.record,verified.record))){
-    for(const x of oldIndexes){
-     if(!clean())break;
-     if(x.file.id!==verified.id&&x.file.name===driveRotationIndexName&&x.record.owner===owner&&x.record.entries.every(e=>key.get(e.id)===JSON.stringify(e))){
-      await driveRequest(driveAPI+'/'+encodeURIComponent(x.file.id),{method:'DELETE'},connection);
-     }
-    }
-   }
+// Descendants precede ancestors even when timestamps tie. Only a complete,
+// converged graph with eight independent recent snapshots can be trimmed.
+function driveWindow(files,head){
+ const map=new Map(files.map(f=>[f.id,f])),children=new Map(files.map(f=>[f.id,0]));
+ if(!head||map.size!==files.length||heads(files).join(',')!==head)return null;
+ for(const f of files){
+  if(!f.id||!Number.isFinite(Date.parse(f.createdTime))||(!f.archived&&!f.headRevisionId))return null;
+  for(const p of parents(f)){
+   if(!map.has(p))return null;
+   children.set(p,children.get(p)+1);
   }
- }catch(error){console.warn('Rotação de cópias adiada.',error?.name||'Error')}
+ }
+ const ready=[map.get(head)],ordered=[];
+ while(ready.length){
+  ready.sort((a,b)=>Date.parse(a.createdTime)-Date.parse(b.createdTime)||a.id.localeCompare(b.id));
+  const f=ready.pop();ordered.push(f);
+  for(const p of parents(f)){
+   children.set(p,children.get(p)-1);
+   if(!children.get(p))ready.push(map.get(p));
+  }
+ }
+ if(ordered.length!==files.length)return null;
+ const recent=ordered.filter(f=>!f.retired).slice(0,8);
+ if(recent.length!==8||recent.some(f=>f.archived||f.appProperties?.packed))return null;
+ const keep=new Set(recent.map(f=>f.id));
+ const older=ordered.filter(f=>!keep.has(f.id));
+ return {recent,older,remove:older.filter(f=>!f.archived).reverse().sort((a,b)=>Number(!!b.appProperties?.packed)-Number(!!a.appProperties?.packed))};
+}
+async function rotateNewDriveCopies(head,edit,processor,connection){
+ const clean=()=>connection===driveToken&&driveBase===head&&edit===driveEdit&&!pendingWrites&&!storageBlocked&&!studyReplacementBusy&&!driveRecoveryBlocked()&&!driveConflict&&navigator.onLine;
+ if(!clean()||driveHistoryMeasure?.count<9&&driveHistoryMeasure?.indexes<2)return;
+ const stamp=files=>JSON.stringify(files.map(f=>[f.id,f.headRevisionId,f.createdTime,parents(f),f.appProperties?.packed]).sort((a,b)=>a[0].localeCompare(b[0])));
+ try{
+  const owner=await driveOfflineAccount(connection),live=await listPhysicalDriveFiles(connection),indexes=await driveLoadRotationIndexes(connection);
+  const {files}=driveLineageView(live,indexes,owner),plan=driveWindow(files,head);
+  if(!plan||(!plan.remove.length&&indexes.length<2)||!clean())return;
+  const expected=new Map(live.map(f=>[f.id,f]));
+  const unchanged=async()=>stamp(await listPhysicalDriveFiles(connection))===stamp([...expected.values()])&&clean();
+  // Validate the entire reserve during migration and the newly uploaded media on each rotation.
+  const migrating=indexes.length!==1||indexes[0].record.kind!==driveLineageKind||plan.remove.length>1;
+  for(const f of migrating?plan.recent:[plan.recent[0]]){
+   if(!clean())return;
+   const data=await readDrivePayload(f.id,processor,connection,true);
+   if(!data.size||data.result?.kind===driveRetention.KIND)throw Error('Cópia incompleta.');
+   validate(data.result);
+  }
+  if(!await unchanged())return;
+  // Only ancestry survives expiration. No cards, answers or study payloads.
+  const record={kind:driveLineageKind,owner,links:plan.older.map(f=>[f.id,f.createdTime,parents(f)])};
+  const id=await driveWriteRotationIndex(record,processor,connection);
+  if(JSON.stringify(await driveReadRotationIndex(id,connection))!==JSON.stringify(record)||!await unchanged())return;
+  const visible=await driveLoadRotationIndexes(connection);
+  if(!visible.some(x=>x.file.id===id&&JSON.stringify(x.record)===JSON.stringify(record)))return;
+  for(const old of indexes){
+   if(!old.file.headRevisionId||!visible.some(x=>x.file.id===old.file.id&&x.file.headRevisionId===old.file.headRevisionId)||!clean())return;
+   await driveRequest(driveAPI+'/'+encodeURIComponent(old.file.id),{method:'DELETE'},connection);
+  }
+  for(const f of plan.remove){
+   if(!clean())return;
+   const {file}=await driveRetentionFile(f.id,connection);
+   if(file.id!==f.id||file.name!==driveName||file.trashed||file.headRevisionId!==f.headRevisionId||!equalStudy(file.appProperties||{},f.appProperties||{}))return;
+   const active=await listPhysicalDriveFiles(connection,driveRotationIndexName);
+   if(active.length!==1||active[0].id!==id||!await unchanged())return;
+   await driveRequest(driveAPI+'/'+encodeURIComponent(f.id),{method:'DELETE'},connection);
+   expected.delete(f.id);driveCache.delete(f.id);
+  }
+ }catch(error){console.warn('Limpeza do Drive adiada.',error?.name||'Error')}
+ finally{
+  if(clean()&&!driveMeasuring)try{
+   const list=await driveFiles(connection);
+   driveHistoryMeasure={token:connection,...driveHistorySummary(list)};
+   const node=document.querySelector('#driveHistoryMeasure');if(node)node.textContent=driveHistoryLabel();
+  }catch{}
+ }
 }
 function parents(file){return [file.appProperties?.p,file.appProperties?.ponte==='1'?null:file.appProperties?.q].filter(Boolean)}
 function heads(files){const used=new Set(files.flatMap(parents));return files.filter(f=>!used.has(f.id)).map(f=>f.id).sort()}
@@ -6141,6 +6160,7 @@ async function compactDriveHistory(head,edit,processor,connection){
 async function readRevision(id,processor,connection=driveToken){
  assertDriveConnection(connection);
  if(!id)return initial();
+ if(typeof driveRotationView!=='undefined'&&driveRotationView?.connection===connection&&driveRotationView.files.some(f=>f.id===id&&f.retired))throw Error('Base antiga indisponível. Os históricos foram preservados para conferência.');
  const archive=typeof driveRotationView!=='undefined'&&driveRotationView?.connection===connection?driveRotationView.previous.get(id):null;
  if(archive&&driveRotationView.files.some(f=>f.id===id&&f.archived)){
   const anchor=(await readDrivePayload(archive.anchor,processor,connection,true)).result;
@@ -6303,13 +6323,13 @@ async function driveSync(){
   try{owner=await driveOfflineAccount(connection)}catch(e){
    assertDriveConnection(connection);
    // Legacy connected histories keep their normal path if identity lookup is unavailable.
-   if(saved?.id===baseId||baseId&&!map.has(baseId))throw e;
+   if(saved?.id===baseId||baseId&&(!map.has(baseId)||map.get(baseId).retired))throw e;
   }
   assertDriveConnection(connection);
   if(saved?.id===baseId&&saved.owner!==owner)throw Error('Este histórico está vinculado a outra conta Google. Reconecte à conta original. Nenhum progresso foi enviado.');
  }
  processor=openDriveWorker();
- if(baseId&&!map.has(baseId)){
+ if(baseId&&(!map.has(baseId)||map.get(baseId).retired)){
   offlineBase=typeof readOfflineDriveBase==='function'?await readOfflineDriveBase(saved,baseId,owner,tips,map,processor):null;
   assertDriveConnection(connection);
   if(!offlineBase)throw Error('A revisão vinculada não pôde ser confirmada nesta conta. Preserve e exporte o histórico local antes de tentar uma recuperação. Nenhum progresso foi enviado.');
