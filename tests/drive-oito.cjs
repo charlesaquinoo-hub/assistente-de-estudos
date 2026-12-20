@@ -235,3 +235,32 @@ test('migração grande em lotes limitados com interrupção no segundo lote',as
  await assert.rejects(x.run);x.port.clean=()=>true;await x.run();
  assert.equal(x.live.length,8);assert.equal(x.live[0].id,'v303');assert.equal(x.indexes.length,1);
 });
+test('ETag oculto no índice existente não multiplica índices e permite retomar a limpeza',async()=>{
+ const drive=memoryDrive(),pc=device(drive,studySeed),phone=device(drive,studySeed);
+ const sync=async d=>assert.match(await d.sync(),/^Sincronizado/);
+ for(let i=1;i<=9;i++){pc.data.logs.push(session(i));await sync(pc)}
+ await sync(phone);phone.data.logs.push(session(99));
+ const indexes=()=>[...drive.files.values()].filter(f=>f.name!=='estudos-revisao-v1').map(f=>f.id);
+ const original=indexes();assert.equal(original.length,1);
+ const send=drive.request;
+ let hidden=true,deletes=0;
+ drive.request=async(url,opts)=>{
+  if(opts.method==='DELETE')deletes++;
+  const response=await send(url,opts);
+  if(hidden&&url.includes('/'+original[0]+'?fields='))response.headers.delete('etag');
+  return response;
+ };
+ // A newly connected device uses the restricted response headers.
+ const other=device(drive,studySeed);
+ await sync(other);
+ for(let i=10;i<=29;i++){
+  other.data.logs.push(session(i));
+  assert.match(await other.sync(),/exclusão segura/);
+  assert.deepEqual(indexes(),original);
+ }
+ assert.equal(deletes,0);assert.equal(drive.count(),28);
+ hidden=false;await sync(other);await sync(phone);await sync(other);await sync(phone);
+ assert.equal(drive.count(),8);assert.equal(indexes().length,1);
+ assert.deepEqual(phone.data,other.data);
+ assert.deepEqual(phone.data.logs.map(l=>l.time).sort((a,b)=>a-b),[...Array.from({length:29},(_,i)=>i+1),99]);
+});
