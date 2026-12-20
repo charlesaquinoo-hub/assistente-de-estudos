@@ -270,3 +270,19 @@ test('ETag oculto no índice existente não multiplica índices e permite retoma
  assert.deepEqual(phone.data,other.data);
  assert.deepEqual(phone.data.logs.map(l=>l.time).sort((a,b)=>a-b),[...Array.from({length:29},(_,i)=>i+1),99]);
 });
+
+test('driveSync mantém exatamente a atual e as sete anteriores a cada gravação sem ETag HTTP',async()=>{
+ const drive=memoryDrive(),pc=device(drive,studySeed),history=[];
+ for(let i=1;i<=32;i++){
+  pc.data.logs.push(session(i));
+  assert.match(await pc.sync(),/^Sincronizado/);
+  history.push(pc.base);
+  const copies=[...drive.files.values()].filter(f=>f.name==='estudos-revisao-v1');
+  assert.deepEqual(copies.map(f=>f.id),history.slice(-8));
+  assert.equal(drive.files.size-copies.length,i>8?1:0);
+ }
+ const fresh=device(drive,studySeed);
+ assert.match(await fresh.sync(),/^Sincronizado/);
+ assert.deepEqual(fresh.data,pc.data);
+ assert.equal(fresh.data.logs.length,32);
+});
