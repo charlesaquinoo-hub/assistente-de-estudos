@@ -31,7 +31,7 @@ test('alteração do conteúdo invalida a base antes de interpretar os dados',as
 });
 test('mede apenas metadados observados, sem confundir conteúdo com cota',()=>{
  const list=[{size:'120',quotaBytesUsed:'310',appProperties:{packed:'1'}},{size:'80',quotaBytesUsed:'100'}];
- assert.deepEqual(driveHistorySummary(list),{count:2,packed:1,bytes:200n,quota:410n});
- assert.deepEqual(driveHistorySummary([list[0],{size:'80'}]),{count:2,packed:1,bytes:200n,quota:null});
- assert.deepEqual(driveHistorySummary([]),{count:0,packed:0,bytes:0n,quota:0n});
+ assert.deepEqual(driveHistorySummary(list),{indexes:0,count:2,packed:1,bytes:200n,quota:410n});
+ assert.deepEqual(driveHistorySummary([list[0],{size:'80'}]),{indexes:0,count:2,packed:1,bytes:200n,quota:null});
+ assert.deepEqual(driveHistorySummary([]),{indexes:0,count:0,packed:0,bytes:0n,quota:0n});
 });

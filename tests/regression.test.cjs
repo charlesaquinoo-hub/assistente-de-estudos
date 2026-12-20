@@ -526,7 +526,7 @@ test('Drive: histórico recebido com diálogo aberto aparece uma vez ao fechar o
     assert.equal(h.context.state.cards.length,1);
     assert.equal(h.calls.render,0,'Sincronizar preserva o diálogo aberto e seu conteúdo.');
     assert.ok(nodes['#screen'].innerHTML.includes('<dt>no total</dt><dd>0</dd>'));
-    assert.match(nodes['#deckDriveStatus'].textContent,/Sincronizado às/);
+    assert.match(nodes['#deckDriveStatus'].textContent,/Estudos sincronizados.*Limpeza suspensa/);
     closeListener({target:dialog});assert.equal(h.calls.render,0,'Não atualiza enquanto ainda houver diálogo aberto.');
     dialog.open=false;closeListener({target:dialog});
     assert.equal(h.calls.render,1);assert.ok(nodes['#screen'].innerHTML.includes('<dt>no total</dt><dd>1</dd>'));

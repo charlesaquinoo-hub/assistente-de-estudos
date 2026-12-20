@@ -61,7 +61,7 @@ function harness(options={}){
  const ctx=vm.createContext({console,Date,Blob,Response,URL,URLSearchParams,AbortSignal,CompressionStream,DecompressionStream,DOMException,TextEncoder,structuredClone,crypto:webcrypto,
   state,initial:()=>fixture(),seed:[],officialTopics:[],challenges:[],key:'assistente-estudos-v1',studyDB:options.noDB?null:db,studyRev:7,driveBase:options.base||'',studyQueue:Promise.resolve(),pendingWrites:0,storageBlocked:false,storageMode:'IndexedDB',storageError:'',studyReplacementBusy:false,legacyStudyRaw:'',studyLegacyMarkerKey:'study-legacy-source-v1',
   studyCheckpointKey:'study-checkpoint-index-v1',studyCheckpointPolicy:{recent:8,daily:7,weekly:4,interval:1800000},studyCheckpointQueue:Promise.resolve(),studyCheckpointLast:Date.now(),studyCheckpointPending:false,studyCheckpointMessage:'',
-  driveToken:options.token??'synthetic-A',driveBusy:false,driveClock:0,driveMessage:'',driveEdit:0,driveCache:new Map(),drivePauseKey:'pause',driveSyncPaused:false,driveConflict:false,driveLoginPending:false,driveLoginGeneration:0,driveName:'estudos-revisao-v1',driveAPI:'https://www.googleapis.com/drive/v3/files',driveScope:'synthetic-scope',
+  RotacaoDrive:require('../rotacao-drive.js'),driveRotationView:null,driveOfflineAccount:async token=>token,driveLoadRotationIndexes:async()=>[],driveToken:options.token??'synthetic-A',driveBusy:false,driveClock:0,driveMessage:'',driveEdit:0,driveCache:new Map(),drivePauseKey:'pause',driveSyncPaused:false,driveConflict:false,driveLoginPending:false,driveLoginGeneration:0,driveName:'estudos-revisao-v1',driveAPI:'https://www.googleapis.com/drive/v3/files',driveScope:'synthetic-scope',
   followScope:'synthetic-follow',followBusy:false,followGranted:false,followReady:'',followView:null,followCan:()=>false,followEnabled:()=>false,
   window:{CompressionStream:true,Worker:true},navigator:{onLine:true},location:{protocol:'https:',reload(){}},document:doc,
   localStorage:{getItem:k=>local.get(k)??null,setItem(k,v){localWrites.push({key:k,value:v});local.set(k,v)},removeItem:k=>local.delete(k)},
@@ -212,7 +212,7 @@ test('OAuth tem uma única tentativa pendente e descarta callback antigo após n
 test('sincronização normal usa identidade fixa, conserva ambos os acervos e grava snapshot/base juntos',async()=>{
  const h=driveHarness();await h.ctx.driveSync();await h.idle();
  assert.equal(h.uploads.length,1);assert.ok(h.requests.every(r=>r.account==='synthetic-A'));
- assert.deepEqual(h.ctx.state.cards.map(c=>c.q),['Local','Remote']);assert.deepEqual(json(h.db.data.get('history').state),json(h.ctx.state));assert.equal(h.db.data.get('history').base,h.uploads[0].id);assert.match(h.ctx.driveMessage,/Sincronizado/);
+ assert.deepEqual(h.ctx.state.cards.map(c=>c.q),['Local','Remote']);assert.deepEqual(json(h.db.data.get('history').state),json(h.ctx.state));assert.equal(h.db.data.get('history').base,h.uploads[0].id);assert.match(h.ctx.driveMessage,/Estudos sincronizados.*Limpeza suspensa/);
 });
 
 for(const changeAt of ['request','mergeLocal','encode'])test('mudança de conexão em '+changeAt+' aborta antes de publicar ou substituir estado',async()=>{
@@ -241,7 +241,7 @@ test('merge depois de ramos já combinados encontra o ancestral comum mais recen
  const files=[{id:'B',appProperties:{}},{id:'X',appProperties:{p:'B'}},{id:'Y',appProperties:{p:'B'}},{id:'M',appProperties:{p:'X',q:'Y'}},{id:'H',appProperties:{p:'M'}},{id:'T',appProperties:{p:'X'}}],map=new Map(files.map(f=>[f.id,f]));
  assert.equal(h.ctx.commonDriveAncestor('H','T',map),'X');
  h.accounts.set('synthetic-A',{files:clone(files),cloud:new Map(Object.entries({B,X,Y,M,H,T}))});h.ctx.state=clone(H);h.ctx.driveBase='H';h.db.data.set('history',{rev:7,state:clone(H),base:'H'});
- await h.ctx.driveSync();await h.idle();assert.equal(h.ctx.state.cards[0].due,20);assert.equal(h.ctx.state.logs.length,2);assert.equal(h.ctx.driveConflict,false);assert.match(h.ctx.driveMessage,/Sincronizado/);
+ await h.ctx.driveSync();await h.idle();assert.equal(h.ctx.state.cards[0].due,20);assert.equal(h.ctx.state.logs.length,2);assert.equal(h.ctx.driveConflict,false);assert.match(h.ctx.driveMessage,/Estudos sincronizados.*Limpeza suspensa/);
 });
 
 test('bases comuns independentes não são escolhidas arbitrariamente e não criam revisão',async()=>{

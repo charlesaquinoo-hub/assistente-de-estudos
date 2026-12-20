@@ -45,7 +45,7 @@ function harness(options = {}) {
     console, Blob, Response, URL, Headers, Request, structuredClone, crypto: webcrypto,
     setTimeout(fn) { const id = ++timerId; timers.set(id, fn); events.push({ kind: 'timer', id }); return id; },
     clearTimeout(id) { timers.delete(id); },
-    state: clone(options.state || fixture()), driveToken: 'fixture-token', driveBusy: false, driveLoginPending: false, studyReplacementBusy: false,
+    state: clone(options.state || fixture()), RotacaoDrive: require('../rotacao-drive.js'), driveToken: 'fixture-token', driveBusy: false, driveLoginPending: false, studyReplacementBusy: false,
     driveClock: 0, driveMessage: '', driveEdit: 0, driveBase: 'prior-base', driveCache: new Map(),
     storageBlocked: false, storageMode: 'IndexedDB', storageError: '', studyQueue: Promise.resolve(),
     followReady: '', followBusy: false, followCan: () => false,
