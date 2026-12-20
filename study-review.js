@@ -23,8 +23,8 @@
   * supplemental-only topics must not be supplied by the caller.
   * studies: evidence of actual theory, not future calendar slots: {id,date}.
   * attempts: {id,date,quantity?,correct?,uncertain?,source?}. Qualitative
-  * completions use source 'cards' or 'marked'; these honor work already done
-  * but neither prove mastery nor fabricate an accuracy rate.
+  * completion requires source 'marked'; numerical attempts and cards are
+  * evidence, not confirmation. Confirmed days may use performance evidence.
   */
  function createQueue({items=[],studies=[],attempts=[],today,lookback=35}={}){
   const stop=ordinal(today);
@@ -51,7 +51,7 @@
     if(row.correct-uncertain<row.quantity)rec.bad=true;
     else rec.safe=true
    }
-   rec.retrieved=true;topic.byDay.set(n,rec);
+   if(row.source==='marked')rec.retrieved=true;topic.byDay.set(n,rec);
   }
   const out=[];
   for(const t of byId.values()){
@@ -80,13 +80,14 @@
   * occupied is the set of topics already being retrieved today (or in an
   * existing review slot); a normal theory block alone is not retrieval.
   */
- function reserveForDay(queue,{date,minutes,planned,occupied,subjects,maxBlocks=3,maxMinutes=25}={}){
+ function reserveForDay(queue,{date,minutes,planned,occupied,subjects,maxBlocks=3,maxMinutes=25,budget}={}){
   if(ordinal(date)===null||!Number.isFinite(minutes)||minutes<5)return {minutes:0,slots:[]};
   const booked=planned&&typeof planned.has==='function'&&typeof planned.add==='function'?planned:new Set(planned||[]);
   const reused=occupied&&typeof occupied.has==='function'?occupied:new Set(occupied||[]);
   const current=subjects&&typeof subjects.has==='function'?subjects:new Set(subjects||[]);
   // Reserve review first without allowing an old backlog to consume the day.
-  const max=Math.max(0,Math.min(Math.floor(minutes),Math.floor(minutes*.2),Math.floor(maxMinutes)));
+  const max=validCount(budget)?Math.min(Math.floor(minutes),budget):Math.max(0,Math.min(Math.floor(minutes),Math.floor(minutes*.2),Math.floor(maxMinutes)));
+  if(validCount(budget))maxBlocks=Math.max(maxBlocks,Math.floor(max/5));
   const limit=validCount(maxBlocks)?maxBlocks:3;
   const eligible=queue.filter(t=>t.due<=date&&t.lastStudy<date&&t.lastReview!==date&&!reused.has(t.id)&&!booked.has(t.id))
    .sort((a,b)=>a.due.localeCompare(b.due)||Number(b.weak)-Number(a.weak)||
@@ -105,9 +106,12 @@
   const itemsById=new Map(items.map(t=>[t.id,t])), skip=new Set(skipped);
   const todayOrdinal=ordinal(today);
   if(todayOrdinal===null)return {first:[],prior:null};
-  const reviewed=new Set(attempts.filter(a=>a.date===today&&(a.source==='marked'||a.source==='cards'||a.quantity>0)).map(a=>a.id));
-  const last=topic&&studies.filter(s=>ordinal(s.date)!==null&&s.date<=today&&itemsById.get(s.id)?.subject===topic.subject)
-   .sort((a,b)=>b.date.localeCompare(a.date)||(b.at||0)-(a.at||0))[0];
+  const reviewed=new Set(attempts.filter(a=>a.date===today&&(a.source==='marked')).map(a=>a.id));
+  const history=topic?studies.filter(s=>ordinal(s.date)!==null&&s.date<=today&&itemsById.get(s.id)?.subject===topic.subject)
+   .sort((a,b)=>b.date.localeCompare(a.date)||(b.at||0)-(a.at||0)):[];
+  let last=history[0];
+  // If the new topic was started today, retain the previous reminder until explicitly confirmed.
+  if(last&&topic&&last.id===topic.id&&last.date===today)last=history.find(s=>s.date<today||s.id!==topic.id)||last;
   const prior=last&&last.id!==topic.id&&!reviewed.has(last.id)?itemsById.get(last.id):null;
   const first=queue.filter(r=>r.lastReview===null&&r.due<=today&&r.id!==prior?.id&&!reviewed.has(r.id)&&!skip.has(r.id))
    .map(r=>({topic:itemsById.get(r.id),late:r.due<today})).filter(r=>r.topic)

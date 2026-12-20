@@ -630,7 +630,10 @@ test('semana: recalcular após conclusão preserva blocos feitos, cronômetro e 
   assert.equal(updated.slots[0].done,true);
   assert.strictEqual(updated.slots[1],active);
   assert.strictEqual(p.timer,timer);
-  assert.ok(updated.slots.slice(2).every(s=>s.id==='tax2'));
+  // With the shared cognitive cap, remaining time may be maintenance of
+  // the just-completed topic; it cannot silently restart its theory.
+  assert.ok(updated.slots.slice(2).every(s=>s.id==='tax2'||s.id==='tax'&&s.activity==='maintenance'));
+  assert.equal(updated.slots.reduce((sum,s)=>sum+s.min,0),120);
   assert.deepEqual(json(h.context.state.cards),cards);
   assert.deepEqual(json(h.context.state.logs),logs);
 });

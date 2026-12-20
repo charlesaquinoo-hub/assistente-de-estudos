@@ -23,7 +23,7 @@ test('sem alteração na leitura',()=>{
 test('agenda sem alterações equivale à original nos três modos',()=>{
  const a=app(),expected=["920b1ab541a0257e74f948e0ba194c7ea0f01d40efe5b0fad23158db4687bf82","920b1ab541a0257e74f948e0ba194c7ea0f01d40efe5b0fad23158db4687bf82","920b1ab541a0257e74f948e0ba194c7ea0f01d40efe5b0fad23158db4687bf82"]; // Agenda de referência da versão 5942454
  for(const mode of ['original','adaptive','intensive']){
-  const code="plan().priorityConfig={mode:'"+mode+"',deadline:'',coverage:85,unknownShare:20};JSON.stringify(makeWeek(localDay('2026-12-21')))";
+  const code="plan().priorityConfig={mode:'"+mode+"',deadline:'',coverage:85,unknownShare:20};JSON.stringify(makeWeek(localDay('2026-12-21')).map(d=>({...d,slots:d.slots.map(({activity,...s})=>s)})))";
   assert.equal(require('node:crypto').createHash('sha256').update(a(code)).digest('hex'),expected.shift());
  }
 })
@@ -136,7 +136,7 @@ test('pré-edital respeita pausa e dia livre na retomada',()=>{
  assert.ok(r("w.slice(0,3).every(d=>!d.slots.length)&&w[3].slots.length===1"))
 })
 test('autoavaliação antiga não interfere nos pesos nem na agenda',()=>{
- const r=app();assert.ok(r("var p=plan(),g=studyItems()[0].group;p.startingLevels={[g]:'avancado'};var a=JSON.stringify(makeWeek(localDay('2026-12-21')));p.startingLevels[g]='novo';JSON.stringify(makeWeek(localDay('2026-12-21')))===a"))
+ const r=app();assert.ok(r("var p=plan(),g=studyItems()[0].group;p.startingLevels={[g]:'avancado'};var a=JSON.stringify(makeWeek(localDay('2026-12-21')).map(d=>({...d,slots:d.slots.map(({activity,...s})=>s)})));p.startingLevels[g]='novo';JSON.stringify(makeWeek(localDay('2026-12-21')).map(d=>({...d,slots:d.slots.map(({activity,...s})=>s)})))===a"))
 })
 test('inéditas separadas de revisões, dias distintos, amostra recente e histórico',()=>{
  const r=app();r(`var id=studyItems()[0].id;state.logs=[['2026-01-01',10,5,true],['2026-12-16',5,4,true],['2026-12-16',4,3,true],['2026-12-17',10,10,false],['2026-12-19',5,3,true]].map(([day,n,ok,fresh])=>({id,n,ok,fresh,time:+localDay(day)}));var a=Mentor.records(studyItems(),localDay('2026-12-18')).get(id)`);
@@ -335,7 +335,7 @@ test('véspera entra no Mentor mas o teto diário não promete uma passagem impo
  var w=makeWeek(today,[],null,{cfg});`);
  assert.ok(r('preview.keep.length===1 && !preview.fits && preview.allow===null'));
  assert.ok(r("new Set(w[0].slots.filter(x=>!x.mixed&&!x.discursive).map(x=>items.find(t=>t.id===x.id).subject)).size<=2 && w.slice(1).every(d=>d.slots.length===0)"));
- assert.deepEqual(JSON.parse(r(`JSON.stringify([119,120,240].map(m=>[Mentor.theoryLimit(m,'pre'),Mentor.theoryLimit(m,'post')]))`)), [[1,1],[2,2],[2,3]]);
+ assert.deepEqual(JSON.parse(r(`JSON.stringify([119,120,240].map(m=>[Mentor.theoryLimit(m,'pre'),Mentor.theoryLimit(m,'post')]))`)), [[2,2],[2,2],[3,3]]);
 })
 
 test('recorte aprovado usa os mesmos IDs após mudança de disponibilidade e não vale para outro prazo',()=>{

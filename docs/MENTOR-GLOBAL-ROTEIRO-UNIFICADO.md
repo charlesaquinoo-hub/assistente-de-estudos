@@ -1,0 +1,47 @@
+# Candidata integrada — Mentor Global + roteiro + capacidade líquida
+Data: 20/12/2026. Base do ZIP Mentor Global: 437033ff317ed0254133195e21d0d7878e942f7c. Base Git do roteiro: e0bc08fc4e57346f1c67d855419c4acf89dbf83e.
+
+## Estratégia de integração
+Comparação de três vias com a base comum. Apenas os quatro arquivos de execução alterados no ZIP foram integrados (index.html, mentor.js, study-review.js, sw.js); não houve substituição do aplicativo inteiro. Os demais arquivos da candidata, documentação, scripts de recuperação, materiais e testes foram mantidos. Este documento prevalece sobre as regras de capacidade antigas nos documentos das duas bases.
+
+## Mapa de impacto
+| Área | Mudança na candidata | Limite e proteção |
+|---|---|---|
+| Cadastro | Matérias ou matéria e assunto, sem edital, fonte, pesos e questões. | Preserva histórico geral quando adiciona assunto específico; não ativa regras da Receita por nome. |
+| Prioridade | Rodízio equilibrado sem dados; metas relativas e oportunidade e custo medidos com amostra comparável quando há dados; matriz original do Mentor preservada. | Sem porcentagem fictícia; sem exigir diagnóstico ou API. |
+| Capacidade | Mentor.dayFit é a regra de capacidade compartilhada entre makeWeek, rotação, seleção e projeção. | Tempo disponível define limites; fase modifica intensidade e tipo de trabalho, não número de matérias. |
+| Hoje e Semana | Mesmos slots com atividade explícita; informação de tempo real e saldo, pausas sugeridas e continuidade. | Preserva bloco iniciado e feito, não cria outro cronômetro. |
+| Alta carga | Limite de 1–3 blocos intensos e de minutos intensos; teoria nova, questões de recuperação complexas, simulado e discursiva são distinguidos de manutenção/consolidação. | Não diagnostica fadiga; sugere pausas. Atividades preexistentes/iniciadas e obrigações da prova podem ocupar o orçamento, sem cancelamento automático. |
+| Encaixe | Teoria 25 min no dia curto, 40–90 min nos demais; prática/moderada, manutenção/consolidação 20 min; prática complexa 30, diagnóstico 15–25, revisão ativa 5–10. | Tempo residual curto pode ser continuidade ou encaixe excepcional, não nova teoria. Simulados/discursivas conservam requisitos específicos. |
+| Revisões | Primeiro lembrete opcional não reserva tempo. Aviso antes de avançar na própria matéria, com confirmação independente. Revisão espaçada só progride após confirmação explícita. | Questões e cartões são evidência; cronômetro registra tempo, não confirma revisão. Revisão feita por qualquer via exige “Já revisei” (ou marcar explicitamente bloco de revisão feito). Dados antigos não são reclassificados retroativamente. |
+| Pular hoje | Registro por objetivo, ID do assunto, data da exposição e data de adiamento; volta no próximo dia disponível ou no dia seguinte se não houver dias úteis cadastrados. | Merge existente de campos independentes, sem alterar retenção do Drive. Compatibilidade de leitura para adiamento local anterior. Confirmação prevalece no cálculo do lembrete. |
+| Reposição | Prioridade para o primeiro bloco teórico; reposições não iniciadas e revisões atrasadas ficam ao final; saldo mantém dívida. | Não substitui timer em curso. |
+| Horizonte | Usa o mesmo limite de carga do dia e desconta compromissos e reserva (sem somá-los duas vezes). | Projeção por capacidade potencial, não promessa de que todos os assuntos serão concluídos. |
+| Drive | Nenhuma alteração em rotacao-drive.js, ETag, DELETE, política de 8 cópias, API ou autenticação. | Apenas novo campo de adiamento incluído no snapshot normal. Merge fictício testado, nenhuma conta real. |
+| Links, histórico, flashcards e simulados | Dados e arquivos existentes preservados; teste de 766 entradas e 563 links mantido; 10 mil cartões em três modos de troca de objetivo. | Sem mudança no SRS ou retroação de conclusão. |
+| Atualização | Versão conjunta do service worker e dos scripts; invalidação da assinatura semanal. | Não migra banco nem substitui dados existentes. |
+
+## Capacidade de referência (tempo líquido)
+| Minutos | Até matérias principais | Até blocos intensos novos | Alvo de duração automática |
+|---:|---:|---:|---:|
+|30|1|1|30|
+|60|1|1|60|
+|90|2|2|45|
+|120|2|2|60|
+|180|3|2|60|
+|240|3|2|60|
+|300|4|2|60|
+|360|4|3|72|
+|420|4|3|84|
+|480|4|3|80|
+|481–720|4|3|até 90, com períodos adicionais de prática/consolidação|
+
+São possibilidades e limites prudentes, não cotas. Revisões curtas de assuntos anteriores e atividades obrigatórias podem ser adicionais à diversidade principal. Uma única matéria pode ocupar todo o dia. Pré/livre: mais base e profundidade. Pós: mais prática, revisão, cobertura e proteção eliminatória; quando o assunto já começou e existe evidência suficiente é possível priorizar questões. Sem dados, diagnóstico opcional ou recuperação ativa sem inventar questões; teoria não se torna concluída por tempo registrado. Pausas de 5–10 min após blocos prolongados são sugeridas fora do relógio líquido. Os números são heurísticas testáveis, não limites universais de aprendizagem.
+
+## Verificação
+- ZIP original: 345/345 testes.
+- roteiro original: 331/331 testes.
+- integração: 353/353 testes (incluem rodízio em 180 dias, minutos e carga em pré/pós, contexto manual homônimo, 10 mil cartões, merge e retenção fictícios).
+- sintaxe e referência local: scripts/verificar-fonte.cjs; exemplo JSON válido.
+- cenário Chromium novo incluído em scripts/browser-smoke.cjs: perfil descartável no servidor 127.0.0.1, bloqueio de todas as origens externas. Validação de navegador pendente até resultado de execução, não presumida pelo sucesso unitário.
+- Nada foi publicado na main ou executado contra Drive real. Dados utilizados são fictícios.

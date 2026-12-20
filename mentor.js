@@ -3,13 +3,102 @@ const Mentor=(()=>{
  const sum=a=>a.reduce((n,v)=>n+v,0),time=m=>Math.floor(m/60)+'h'+String(Math.round(m%60)).padStart(2,'0'),br=d=>d.split('-').reverse().join('/');
  const date=s=>typeof s==='string'&&/^\d{4}-\d\d-\d\d$/.test(s)&&dayKey(localDay(s))===s;
  const obj=x=>x&&typeof x==='object'&&!Array.isArray(x);
+ // Computed per objective. No scores, synthetic sessions or estimates are persisted.
+ function manualPlan(p){
+  return !!p.own&&!p.officialATRFB&&
+   ['Pré-edital','Cadastro manual'].includes(p.ref);
+ }
+ const calendarGap=(a,b)=>Math.round((Date.parse(a+'T12:00Z')-Date.parse(b+'T12:00Z'))/86400000);
+function plannedSubjects(items,p){
+ if(!manualPlan(p))return items;
+ // Keep the general record in the collection, even after a subject gets its own topics.
+ const detailed=new Set(items.filter(t=>normal(t.name)!==normal(t.subject)).map(t=>t.group));
+ return items.filter(t=>!detailed.has(t.group)||normal(t.name)!==normal(t.subject));
+}
+ function priorities(ctx,p,now){
+  const manual=manualPlan(p),today=ctx.cycle.today;
+  const fair=[...ctx.weights.values()].every(w=>w.kind==='Divisão estimada');
+  const general=new Set(),last=new Map(),spent=new Map(),rows=new Map(),topicLast=new Map();
+  function touch(id,at){
+   const g=ctx.entries.get(id)?.t.group;
+   if(!g||!Number.isFinite(at)||at>now)return;
+   if(at>(topicLast.get(id)||0))topicLast.set(id,at);
+   if(at>(last.get(g)||0))last.set(g,at);
+  }
+  for(const f of p.focusHistory||[]){
+   if(f.ended>now||!Number.isFinite(f.ended)||!(f.ms>0)||f.mixed||f.discursive||f.review)continue;
+   spent.set(f.id,(spent.get(f.id)||0)+f.ms/60000);
+   if(f.ms>=60000)touch(f.id,f.ended);
+  }
+  for(const l of planLogs(p))if(l.n>0)touch(l.id,l.time);
+  const days=ctx.cycle.phase==='post'?calendarGap(ctx.cycle.exam,today):Infinity;
+  const end=Math.max(0,Math.min(1,(120-days)/60));
+  for(const [g,list] of ctx.byGroup){
+   const es=list.map(t=>ctx.entries.get(t.id)),w=ctx.weights.get(g);
+   const done=e=>p.stages?.[e.t.id]===2;
+   const detail=es.filter(e=>normal(e.t.name)!==normal(e.t.subject));
+   const available=new Set(plannedSubjects(list,p).map(t=>t.id));
+   const basis=es.filter(e=>available.has(e.t.id));
+   for(const e of es)if(!available.has(e.t.id))general.add(e.t.id);
+   const sample=basis[0].sample;
+   const weighted=!!sample&&basis.every(e=>e.sample===sample&&!e.proxy&&e.inc!==null&&!e.estimatedShare&&e.t.subject===basis[0].t.subject)&&
+     Math.abs(sum(basis.map(e=>e.inc))-100)<.01;
+   const coverage=weighted?sum(basis.filter(done).map(e=>e.inc))/100:basis.filter(done).length/basis.length;
+   const durations=basis.filter(e=>done(e)&&spent.get(e.t.id)>=1).map(e=>spent.get(e.t.id)).sort((a,b)=>a-b);
+   const unit=durations.length>=3?durations[Math.floor(durations.length/2)]:null;
+   const remaining=basis.filter(e=>!done(e)).length;
+   const cost=unit&&remaining?unit*remaining:null;
+   const risk=es.some(e=>e.measuredMinimumRisk);
+   const active=basis.some(e=>!done(e)||e.decision?.band==='Baixo');
+   const reliable=w.kind!=='Divisão estimada'&&w.kind!=='Histórico'&&!/estimad|provis[oó]ri/i.test(w.source||'');
+   // A practice gap uses only measured topics. Unknown topics don't count as errors.
+   const measured=basis.filter(e=>['Alto','Médio','Baixo'].includes(e.decision?.band));
+   const gap=sum(measured.map(e=>Math.max(0,e.decision.goal/100-e.performance.recentOK/e.performance.recentN)*
+    (weighted?e.inc/100:1/basis.length)));
+   const uncovered=1-coverage;
+   const comparable=reliable&&detail.length>0&&basis.length>1;
+   const opportunity=comparable&&weighted ? .35*uncovered:0;
+   const need=comparable ? .65*gap+opportunity:0;
+   const efficiency=cost?Math.min(1,Math.sqrt(240/cost)):1;
+   const finish=comparable&&weighted&&cost&&remaining?end*.15*coverage*efficiency:0;
+   const factor=1+Math.min(.30,need*efficiency*.4+finish);
+   rows.set(g,{coverage,weighted,cost,active,risk,last:last.get(g)||0,factor,weight:w.value*factor});
+  }
+  const latest=Math.max(0,...last.values());
+  const resume=latest>0&&calendarGap(today,dayKey(new Date(latest)))>=3&&!p.mentor?.pause;
+  return {manual,fair,rows,topicLast,today,general,resume};
+ }
+ function rotation(ctx,minutes,phase){
+  const seats=minutes.reduce((n,m)=>n+(m>0?theoryLimit(m,phase):0),0);
+  const live=[...ctx.balance.rows].filter(([g,r])=>r.active&&ctx.weights.get(g).value>0);
+  return {today:ctx.balance.today,interval:seats?Math.max(3,Math.ceil((ctx.balance.fair?7:14)*live.length/seats)):Infinity,
+   last:new Map([...ctx.balance.rows].map(([g,r])=>[g,r.last])),topics:new Map(ctx.balance.topicLast)};
+ }
+ function groupRank(ctx,g,base,minutes,block){
+  const b=ctx.balance,r=b.rows.get(g),rot=ctx.rotation,last=rot.last.get(g);
+  const age=last?calendarGap(rot.today,dayKey(new Date(last))):Infinity;
+  const overdue=Number.isFinite(rot.interval)&&age>=rot.interval;
+  // A single overdue seat can be used before returning to weighted distribution.
+  const turn=(r.active||r.risk)&&(b.fair||overdue)&&!rot.used;
+  return {turn,age,active:r.active||r.risk,risk:r.risk,rank:base*r.factor/(block+minutes)};
+ }
+ function compareGroups(a,b){
+  return Number(b.active)-Number(a.active)||Number(b.risk&&b.turn)-Number(a.risk&&a.turn)||
+   Number(b.turn)-Number(a.turn)||(a.turn&&b.turn?b.age-a.age:0)||b.rank-a.rank||b.tie-a.tie;
+ }
+ function reviewBudget(minutes,date,cycle){
+  const left=cycle.phase==='post'?calendarGap(cycle.exam,date):Infinity;
+  const ratio=.25+.10*Math.max(0,Math.min(1,(90-left)/60));
+  return Math.max(0,Math.floor(Math.min(45,minutes*ratio,minutes-25)/5)*5);
+ }
  function cycle(p,now=new Date(),days=p.restDays??1,exam=priorityConfig(p).deadline){
   const today=dayKey(now);
   // The provisional RFB objective can show the edital's announced date without
   // enabling the exam-day reset or throwing away overdue work on its old estimate.
   if(isProvisionalRfb26(p))return {phase:'pre',days,exam:'',resume:'',today,announced:base26.examDay};
   const officialRfb=isRfb26(p),label=normal([p.name,p.ref].filter(Boolean).join(' '));
-  const reference=/\b(?:pre edital|provisorio|referencia historica|edital anterior|edital antigo|simulacao)\b/.test(label)&&!officialRfb;
+  if(manualPlan(p)&&!date(exam)&&!date(p.edital?.examDay))return {phase:'pre',manual:true,days,exam:'',resume:'',today};
+  const reference=!manualPlan(p)&&/\b(?:pre edital|provisorio|referencia historica|edital anterior|edital antigo|simulacao)\b/.test(label)&&!officialRfb;
   if(reference)return {phase:'pre',days,exam:'',resume:'',today,reference:true};
   const recorded=p.edital?.examDay;
   if(officialRfb&&(!date(exam)||exam==='2027-02-28'))exam=base26.examDay;
@@ -21,9 +110,10 @@ const Mentor=(()=>{
   return {phase:today<exam?'post':today===exam?'exam':today<resume?'rest':'pre',days,exam,resume,today}
  }
  function phaseLabel(c){
-  return c.announced?'Pré-edital · Base provisória':({post:'Pós-edital',exam:'Dia da prova',rest:'Descanso',pre:'Pré-edital'})[c.phase]
+  return c.manual?'Estudo livre':c.announced?'Pré-edital · Base provisória':({post:'Pós-edital',exam:'Dia da prova',rest:'Descanso',pre:'Pré-edital'})[c.phase]
  }
  function phaseText(c){
+  if(c.manual)return 'Organize seu tempo com as matérias que cadastrou. Questões, pesos e data de prova são opcionais.';
   if(c.announced)return 'Prova prevista no edital vigente para '+br(c.announced)+'. O objetivo ainda usa o programa provisório; ele não impõe descanso ou reinício pela data antiga.';
   if(c.reference)return 'Sem prova vigente agendada. O edital anterior ou provisório serve só de referência.';
   if(!c.exam)return 'Sem prova agendada. Continue com seu objetivo atual.';
@@ -176,11 +266,15 @@ function groupedEvidence(items,now){
   return '<details><summary>O que conferir na revisão · '+flagged.length+'</summary><p>Última sessão por assunto, incluindo revisões. Tente responder antes de consultar a anotação.</p>'+flagged.map(l=>'<details><summary>'+esc(ids.get(l.id).name)+' · '+l.ok+'/'+l.n+(l.uncertain?' · '+l.uncertain+' acerto(s) com dúvida':'')+'</summary><p>'+esc(Object.hasOwn(reasons,l.cause)?reasons[l.cause].join(' · '):'Justifique a alternativa correta e descarte as demais.')+'</p>'+(l.gap?'<p>'+esc(l.gap)+'</p>':'')+'</details>').join('')+'</details>';
  }
  function guideToday(t,slot,context,p){
+  if(slot?.activity==='diagnostic')return '<p>Teste o que já sabe sem consulta, por questões disponíveis ou recuperação ativa. Anote lacunas; isto não conclui teoria.</p>';
+  if(['practice','practiceHard'].includes(slot?.activity))return '<p>Resolva questões disponíveis, de preferência inéditas, e corrija os erros. Se não houver questões, tente explicar o conteúdo sem consulta.</p>';
+  if(['maintenance','consolidation'].includes(slot?.activity))return '<p>Recupere o conteúdo sem consulta, confira as lacunas e consolide os pontos principais. Não é uma nova teoria.</p>';
   if(slot?.review)return '<p>Tente lembrar sem consultar. Responda algumas questões curtas e abra a teoria só para corrigir o que faltou.</p>';
   if(slot?.discursive)return '<p>Faça uma resposta sem consulta. Revise estrutura, precisão e o que deixou de justificar.</p>';
   if(slot?.mixed)return '<p>Use o cronômetro por '+slot.min+' min. Misture assuntos de '+esc(t.group)+', sem consultar a teoria. Corrija os erros depois e lance o resultado apenas em Simulados.</p>';
   const a=context?.entries.get(t.id)?.performance;
   if(!a)return '';
+  if(context.balance?.manual&&!a.n)return '<p>Continue de onde parou ou comece pelo primeiro tópico. Você pode registrar apenas o tempo. Se quiser testar o que sabe, tente algumas questões sem consulta.</p>';
   const focus=isRfb26(p)&&context.cycle.phase==='post'?'Priorize a FGV. Se faltarem inéditas, complemente com questões compatíveis de outras bancas.':'Varie as bancas quando não houver uma definida.';
   const series=/portugues|raciocinio|estatistica|contabilidade|matematica/.test(normal(t.group))?'15 a 20':'30 a 40';
   const advice=!a.n&&!a.prior?'Antes da teoria, tente 5 a 10 questões sem consulta. Use os erros para escolher o que ler.':a.action;
@@ -231,7 +325,7 @@ function groupedEvidence(items,now){
   return c.phase==='post'&&(isRfb26(p)||p.edital?.schedule?.date===c.exam&&p.edital.schedule.url&&p.edital.schedule.reference);
  }
  function studySelection(items,p,today,budget,ctx,groupSeats=Infinity){
-  const candidates=items.filter(t=>p.stages?.[t.id]!==2&&ctx.entries.get(t.id)?.macro>0);
+  const candidates=plannedSubjects(items,p).filter(t=>p.stages?.[t.id]!==2&&ctx.entries.get(t.id)?.macro>0);
   const buckets=new Map();
   for(const t of candidates){
    if(!buckets.has(t.group))buckets.set(t.group,[]);
@@ -253,7 +347,7 @@ function groupedEvidence(items,now){
     const ready=pending.findIndex(e=>!(p.incidence?.[e.t.id]?.prerequisites||[]).some(name=>pending.some(k=>k!==e&&normal(k.t.name)===normal(name))));
     pool.push(pending.splice(ready<0?0:ready,1)[0]);
    }
-   return {g,weight:ctx.weights.get(g).value,pool,used:0};
+   return {g,weight:ctx.balance?.rows.get(g)?.weight??ctx.weights.get(g).value,pool,used:0};
   });
   const order=[];
   const pick=(row)=>{order.push(row.pool.shift().t);row.used++};
@@ -274,20 +368,45 @@ function groupedEvidence(items,now){
   if(cycle?.exam&&(cycle.phase==='post'?key>=cycle.exam:key<cycle.resume))return 0;
   return minutes[day.getDay()]||0;
  }
- function theoryLimit(minutes,phase){return minutes>=240&&phase==='post'?3:minutes>=120?2:1}
+ // Common capability/envelope for daily agenda and horizon. Minutes are liquid;
+ // pauses are separate recommendations, not deductions from recorded study.
+ function dayFit(minutes,phase='pre'){
+  const m=Math.max(0,Math.min(720,Math.floor(minutes)||0));
+  const subjects=!m?0:m<90?1:m<180?2:m<300?3:4;
+  const theories=!m?0:m<90?1:m<360?2:3;
+  const blocks=!m?0:m<=60?1:m<=120?2:m<210?3:m<300?4:m<360?5:m<=420?5:Math.ceil(m/80);
+  const target=blocks?Math.min(90,Math.ceil(m/blocks)):0;
+  const theoryMinutes=m<=120?m:Math.min(theories*target,Math.max(theories*40,Math.floor(m*(phase==='post'?(m>=300?.45:.60):.75)/5)*5));
+  return {minutes:m,subjects,theories,blocks,target,theoryMinutes,
+   minimum:{theory:m<=60?25:40,practice:20,practiceHard:30,maintenance:20,diagnostic:15,consolidation:20,continuation:1},
+   pause:m>=90?10:5};
+ }
+ function theoryLimit(minutes,phase){return dayFit(minutes,phase).subjects}
+ function isTheorySlot(s){return !s.review&&!s.mixed&&!s.discursive&&(!s.activity||s.activity==='theory'||s.activity==='continuation')}
+ function isHighSlot(s){return !!(s.mixed||s.discursive||s.activity==='practiceHard'||isTheorySlot(s)&&s.activity!=='continuation')}
+ const activityLabels={practiceHard:'Questões complexas / recuperação',theory:'Teoria / aprofundamento',practice:'Questões dirigidas',maintenance:'Manutenção',diagnostic:'Diagnóstico',consolidation:'Consolidação ativa',continuation:'Estudo breve / continuidade'};
+ function activityLabel(s){return s?.review?(s.overdueReview?'Revisão atrasada':'Revisão ativa'):s?.mixed?'Simulado misto':s?.discursive?'Treino de discursiva':activityLabels[s?.activity]||'Estudo'}
+ function slotActivity(t,p,ctx,phase,canTheory){
+  const e=ctx.entries.get(t.id),known=p.stages?.[t.id]===2,hard=e?.decision?.band==='Baixo'||e?.measuredMinimumRisk;
+  if(known)return hard&&canTheory?'practiceHard':'maintenance';
+  if(phase==='post'&&p.stages?.[t.id]===1&&e?.performance?.recentN>=20)return hard?(canTheory?'practiceHard':'consolidation'):'practice';
+  if(canTheory)return 'theory';
+  return e?.performance?.n>0||p.stages?.[t.id]===1?'practice':'diagnostic';
+ }
  function committedMinutes(p,key,slots,now){
   const used=new Map(),locked=new Map(),ids=new Set(p.ids);
   const add=(map,id,min)=>map.set(id,(map.get(id)||0)+min);
-  for(const s of slots)if(ids.has(s.id))add(locked,s.id,s.min);
+  const activityKey=s=>JSON.stringify([s.id,s.review?'review':s.discursive?'discursive':s.mixed?'mixed':'study']);
+  for(const s of slots)if(ids.has(s.id))add(locked,activityKey(s),s.min);
   for(const f of p.focusHistory||[]){
    if(!ids.has(f.id)||!Number.isFinite(f.ended)||f.ended>+now||!Number.isFinite(f.ms)||f.ms<=0)continue;
-   if((f.date||dayKey(new Date(f.ended)))===key)add(used,f.id,f.ms/60000);
+   if((f.date||dayKey(new Date(f.ended)))===key)add(used,activityKey(f),f.ms/60000);
   }
   const t=p.timer;
   if(t?.date===key&&ids.has(t.id)){
    const ms=t.duration===undefined?(t.ms||0)+(t.since?Math.max(0,+now-t.since):0):
     t.duration-(t.end?Math.max(0,t.end-+now):t.left);
-   if(ms>0)add(used,t.id,ms/60000);
+   if(ms>0)add(used,activityKey(t),ms/60000);
   }
   // The same completed/active block and its timer are not two activities.
   return Math.ceil(sum([...new Set([...locked.keys(),...used.keys()])].map(id=>Math.max(locked.get(id)||0,used.get(id)||0))));
@@ -325,7 +444,7 @@ function groupedEvidence(items,now){
    const oldSlots=previous.find(d=>d.date===key)?.slots||[];
    const started=p.timer?.date===key?oldSlots.find(s=>!s.done&&s.id===p.timer.id):null;
    const occupied=new Set(oldSlots.filter(s=>(s.done||s===started)&&!s.discursive&&!s.mixed&&!s.review).map(s=>subjects.get(s.id)).filter(Boolean));
-   groupSeats+=Math.max(0,theoryLimit(min,'post')-occupied.size);
+   groupSeats+=Math.min(Math.max(0,dayFit(min,'post').theories-occupied.size),dayFit(Math.max(0,min-(used.get(key)||0)-(specials.get(key)||0)),'post').theories);
   }
   return studySelection(items,p,today,Math.floor(slots/unit),ctx,groupSeats);
  }
@@ -349,7 +468,8 @@ function groupedEvidence(items,now){
     const gross=Math.max(0,Math.min(720,min+r.extra)-(used.get(k)||0));
     r.capacity+=gross;
     // Percentage is an envelope, not a second charge for the same commitments.
-    r.net+=Math.max(0,Math.min(gross*(100-reserve),100*(gross-(specials.get(k)||0))));
+    const envelope=Math.max(0,Math.min(gross*(100-reserve)/100,gross-(specials.get(k)||0)));
+    r.net+=Math.min(envelope,dayFit(gross,deadline?'post':'pre').theoryMinutes)*100;
     if(work&&r.net>=work*100&&!r.finish)r.finish=k;
    }
    if(!deadline&&(!work||!minutes.some(Boolean)||out[0].finish))break;
@@ -1364,7 +1484,7 @@ function automaticLesson(t,slot){
    ${field('deadline','Data da prova · simulação','date',deadline,'max="9999-12-31"')}
    ${field('unit',isRfb26(p)?'Minutos por entrada':'Minutos restantes por assunto','number',pref.unit||data.unit||'','min="1" max="6000"')}
    ${field('reserve','Reserva para revisão e prática (%)','number',pref.reserve??(data.unit?0:20),'required min="0" max="90"')}
-   </div><small>Estimativa uniforme para os assuntos pendentes. A projeção desconta o maior valor entre a reserva e os blocos de prática, discursiva ou revisão já planejados para o dia; não desconta os dois. Não cria blocos extras. Se já incluiu prática na média, ajuste para evitar dupla contagem. A projeção começa ${off?'na retomada':'hoje, descontando o que já foi usado ou comprometido'}.</small>
+   </div><small>Estimativa uniforme para os assuntos pendentes. A projeção desconta o maior valor entre a reserva e os blocos de prática, discursiva ou revisão já planejados para o dia; não desconta os dois. Também respeita o limite de teoria da capacidade diária. Não cria blocos extras; as pausas ficam fora dos minutos líquidos. Se já incluiu prática na média, ajuste para evitar dupla contagem. A projeção começa ${off?'na retomada':'hoje, descontando o que já foi usado ou comprometido'}.</small>
    <details><summary>Separar teoria, questões e revisão</summary><p>Preencha as três médias em minutos por assunto. Elas substituem a média única e já incluem a revisão dos cartões. Use zero quando não se aplicar.</p><div class="mg">${['Teoria','Questões','Revisão'].map((label,i)=>field('part'+i,label,'number',pref.parts?.[i]??'','min="0" max="2000"')).join('')}</div></details>
    <details><summary>Disponibilidade por dia</summary><div class="mg">${dayNames.map((n,i)=>field('day'+i,n,'number',cfg.minutes[i],'required min="0" max="720"')).join('')}</div></details>
    ${done.length?'<details><summary>Reestudar um assunto concluído</summary><label>Bloco extra de até 30 min, sem apagar o progresso<select name="again"><option value="">Nenhum</option>'+done.map(t=>'<option value="'+esc(t.id)+'">'+esc(t.subject+' · '+t.name)+'</option>').join('')+'</select></label></details>':''}
@@ -1472,6 +1592,6 @@ function automaticLesson(t,slot){
    catch{answer.textContent='Use Copiar no texto selecionado.'}
   }
  }
- return {planLogs,officialNovelty,earlyTopic,nextBlockAdvice,nextBlockPanel,decisionMatrix,priorEvidenceTotals,rowMaterial,setMaterial,nitLesson,studySelection,selectedFor,savedSelection,completionCarry,reuseCompletion,revenueConfig:()=>structuredClone(base26),isRfb26,mockReadiness,nitConfig:()=>structuredClone(nitPreset),isNit,nitPanel,correlate,coursePanel,courseUrl,courseAnchor,linkSummary,groupedEvidence,priorPanel,extract26,verify26,guideToday,sessionData,sessionFields,reviewList,cycle,phaseLabel,phaseText,records,update26,group26,evidence26,related26,entry,open,edit,link,valid,safe,projection,dayCapacity,theoryLimit,committedMinutes,facts,overdue}
+ return {dayFit,isTheorySlot,isHighSlot,activityLabel,slotActivity,manualPlan,plannedSubjects,priorities,rotation,groupRank,compareGroups,reviewBudget,planLogs,officialNovelty,earlyTopic,nextBlockAdvice,nextBlockPanel,decisionMatrix,priorEvidenceTotals,rowMaterial,setMaterial,nitLesson,studySelection,selectedFor,savedSelection,completionCarry,reuseCompletion,revenueConfig:()=>structuredClone(base26),isRfb26,mockReadiness,nitConfig:()=>structuredClone(nitPreset),isNit,nitPanel,correlate,coursePanel,courseUrl,courseAnchor,linkSummary,groupedEvidence,priorPanel,extract26,verify26,guideToday,sessionData,sessionFields,reviewList,cycle,phaseLabel,phaseText,records,update26,group26,evidence26,related26,entry,open,edit,link,valid,safe,projection,dayCapacity,theoryLimit,committedMinutes,facts,overdue}
 })();
 if(typeof module!=='undefined')module.exports=Mentor;

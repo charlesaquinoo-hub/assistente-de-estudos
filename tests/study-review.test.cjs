@@ -17,14 +17,15 @@ test('revisa o que foi realmente estudado no próximo dia disponível',()=>{
 test('erro ou acerto inseguro adianta a volta; acertos seguros espaçam',()=>{
  const q=createQueue({items,studies:items.map(t=>study(t.id)),today:'2026-12-23',attempts:[
   attempt('a','2026-12-20',3,3),attempt('a','2026-12-20',3,3),attempt('a','2026-12-23',2,2),
-  attempt('b','2026-12-23',3,2),attempt('c','2026-12-23',3,3,1)]});
+  attempt('b','2026-12-23',3,2),attempt('c','2026-12-23',3,3,1),
+  ...[['a','2026-12-20'],['a','2026-12-23'],['b','2026-12-23'],['c','2026-12-23']].map(([id,date])=>({id,date,source:'marked'}))]});
  assert.deepEqual(q.map(t=>[t.id,t.due,t.weak]),[
   ['a','2026-12-30',false],['b','2026-12-24',true],['c','2026-12-24',true]]);
 });
 
-test('registra revisão feita com cartões sem fabricar porcentagem de domínio',()=>{
+test('cartões só contam como revisão após confirmação explícita',()=>{
  const q=createQueue({items,studies:[study('a')],today:'2026-12-20',
-  attempts:[{id:'a',date:'2026-12-20',source:'cards'}]});
+  attempts:[{id:'a',date:'2026-12-20',source:'cards'},{id:'a',date:'2026-12-20',source:'marked'}]});
  assert.equal(q[0].due,'2026-12-23');
  assert.equal(reserveForDay(q,{date:'2026-12-20',minutes:90}).slots.length,0);
 });

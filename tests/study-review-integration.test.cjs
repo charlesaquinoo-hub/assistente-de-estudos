@@ -44,18 +44,19 @@ test('cronômetro da revisão opcional registra apenas o tempo real e nunca conc
  assert.ok(r(`persist=async()=>{};var p=plan(),id=studyItems()[0].id,reviewDate=dayKey(new Date());
  startFocus(id,true,null,0,true);p.timer.since=0;p.timer.ms=123000;timerAction('timerFinish');
  p.focusHistory.length===1&&p.focusHistory[0].ms===123000&&p.focusHistory[0].review
-   &&p.studyReviewDays[id][reviewDate]===true&&!p.stages?.[id]&&!p.timer`));
+   &&!p.studyReviewDays?.[id]?.[reviewDate]&&!p.focusHistory[0].reviewDone&&!p.stages?.[id]&&!p.timer`));
 });
 
-test('cartões feitos e revisões manuais sincronizadas impedem nova revisão no mesmo dia',()=>{
+test('cartões não quitam lembrete; confirmação manual sincronizada quita',()=>{
  const r=app();
  assert.ok(r(`var d=localDay('2026-12-21'),p=plan(),id=studyItems()[0].id,c={minutes:Array(7).fill(60),block:30};
  p.focusHistory=[{id,ms:30*60000,date:'2026-12-20',ended:+localDay('2026-12-20')}];
  state.reviewDays=[{id,day:'2026-12-21'}];var a=makeWeek(d,[],null,{cfg:c});
+ var before=dailyReviewRoute(p,studyItems(),[],'2026-12-21',null);
  state.reviewDays=[];recordStudyReview(p,id,'2026-12-21',true);
  var restored=validate(JSON.parse(JSON.stringify(state)));
  var b=makeWeek(d,[],null,{cfg:c});
- !a[0].slots.some(s=>s.review)&&!b[0].slots.some(s=>s.review)&&restored.plans[restored.active].studyReviewDays[id]['2026-12-21']`));
+ before.first.some(x=>x.topic.id===id)&&!a[0].slots.some(s=>s.review)&&!b[0].slots.some(s=>s.review)&&restored.plans[restored.active].studyReviewDays[id]['2026-12-21']`));
 });
 test('uma revisão não realizada não vira reposição de teoria',()=>{
  const r=app();

@@ -440,10 +440,90 @@ async function checkCountdownRelease(origin){
  await context.close();
  checks.push('cronômetro no layout móvel: regressivo direto, descarte e crescente padrão');
 }
+async function checkGlobalRoute(origin){
+ const {context,page,errors}=await startContext(origin,{width:390,height:844});
+ await page.clock.setFixedTime(new Date('2026-12-21T15:00:00Z'));
+ const cards=await page.evaluate(()=>JSON.stringify(state.cards));
+ const create=async(name,lines)=>{
+  await page.evaluate(()=>newPlan());
+  await page.locator('#fields [name=name]').fill(name);
+  await page.locator('#fields [name=subjects]').fill(lines);
+  await page.locator('#form button.primary').click();await saved(page);
+  assert.equal(await page.evaluate(()=>plan().name),name);
+ };
+ await create('Estudos livres fictícios','Inglês\nHistória | Idade Média\nHistória | Renascimento\nDesenho\nMúsica');
+ const capacity=await page.evaluate(()=>{
+  const p=plan(),d=localDay('2026-12-21'),items=studyItems();
+  return [30,60,90,120,180,240,300,360,420,480].map(m=>{
+   const cfg={auto:true,minutes:Array(7).fill(m),block:30},day=makeWeek(d,[],null,{cfg})[0];
+   return [m,day.slots.reduce((n,s)=>n+s.min,0),new Set(day.slots.map(s=>items.find(t=>t.id===s.id).subject)).size,
+    day.slots.filter(Mentor.isHighSlot).length,Mentor.dayFit(m).subjects,Mentor.dayFit(m).theories];
+  });
+ });
+ assert.ok(capacity.every(([m,n,groups,heavy,limit,cap])=>m===n&&groups<=limit&&heavy<=cap));
+ assert.equal(capacity.find(v=>v[0]===180)[2],3);
+ assert.ok(capacity.filter(v=>v[0]>=360).every(v=>v[2]>=3));
+ const rotation=await page.evaluate(()=>makeWeek(localDay('2026-12-21'),[],null,{cfg:{auto:true,minutes:Array(7).fill(30),block:30}}).map(d=>d.slots[0]?.id));
+ assert.ok(new Set(rotation).size>=5);
+ await page.evaluate(()=>{plan().capacity={auto:true,minutes:Array(7).fill(180),block:30};delete plan().week;persist()});await saved(page);
+ await navigate(page,'Semana',true);
+ assert.match(await page.locator('#screen').innerText(),/Teoria \/ aprofundamento/);
+ assert.match(await page.locator('#screen').innerText(),/pausa sugerida/);
+ // First-spaced reminder on an otherwise free day. A one-question attempt and
+ // a flashcard are evidence, not the student's explicit confirmation.
+ const id=await page.evaluate(()=>{
+  const p=plan(),t=studyItems().find(t=>t.name==='Idade Média');
+  p.capacity={auto:true,minutes:Array(7).fill(0),block:30};
+  p.focusHistory=[{id:t.id,ms:1800000,date:'2026-12-20',ended:+localDay('2026-12-20')}];
+  state.logs.push({id:t.id,time:Date.now(),n:1,ok:1,fresh:true});
+  state.reviewDays=[...(state.reviewDays||[]),{id:t.id,day:'2026-12-21'}];delete p.week;persist();return t.id;
+ });await saved(page);await navigate(page,'Hoje',true);
+ const action=(act)=>page.locator('[data-act="'+act+'"][data-id="'+id+'"]');
+ assert.equal(await action('reviewReminderSkip').count(),1);
+ assert.equal(await page.evaluate(()=>weekly()[0].slots.length),0);
+ await action('reviewReminderSkip').click();await saved(page);
+ assert.equal(await action('reviewReminderSkip').count(),0);
+ await page.reload();await ready(page);await navigate(page,'Hoje',true);
+ assert.equal(await action('reviewReminderSkip').count(),0);
+ await page.clock.setFixedTime(new Date('2026-12-22T15:00:00Z'));
+ await page.evaluate(()=>{delete plan().week;render()});
+ assert.equal(await action('reviewReminderStart').count(),1);
+ await action('reviewReminderStart').click();await saved(page);
+ await page.evaluate(()=>{plan().timer.ms=120000;plan().timer.since=0;render()});
+ await page.locator('[data-act=timerFinish]').click();await saved(page);
+ assert.equal(await page.evaluate(id=>plan().focusHistory.filter(f=>f.id===id&&f.review).reduce((n,f)=>n+f.ms,0),id),120000);
+ assert.equal(await page.evaluate(id=>!!plan().studyReviewDays?.[id]?.['2026-12-22'],id),false);
+ assert.ok(await action('reviewReminderDone').count()>0);
+ await action('reviewReminderDone').first().click();await saved(page);
+ assert.equal(await page.evaluate(id=>!!plan().studyReviewDays?.[id]?.['2026-12-22'],id),true);
+ assert.equal(await page.evaluate(id=>!!plan().stages?.[id],id),false);
+ assert.equal(await action('reviewReminderSkip').count(),0);
+ // New objective: two topics of a single discipline, completed theory of the
+ // first does not make its reminder disappear on advancing to the second.
+ await create('Continuidade fictícia','Biologia | Célula\nBiologia | Genética');
+ const previous=await page.evaluate(()=>{
+  const p=plan(),a=studyItems()[0];
+  p.capacity={auto:true,minutes:Array(7).fill(60),block:30};
+  p.stages={[a.id]:2};
+  p.focusHistory=[{id:a.id,ms:1800000,date:'2026-12-21',ended:+localDay('2026-12-21')}];
+  delete p.week;persist();return a.id;
+ });await saved(page);await navigate(page,'Hoje',true);
+ assert.match(await page.locator('.focusHero').innerText(),/Antes de avançar, revise o último assunto/);
+ assert.equal(await page.locator('.focusHero [data-act=reviewReminderDone][data-id="'+previous+'"]').count(),1);
+ await page.locator('.focusHero [data-act=reviewReminderDone][data-id="'+previous+'"]').click();await saved(page);
+ assert.doesNotMatch(await page.locator('.focusHero').innerText(),/Antes de avançar/);
+ assert.equal(await page.evaluate(()=>JSON.stringify(state.cards)),cards);
+ assert.ok(await page.evaluate(()=>{validate(state);return document.documentElement.scrollWidth<=innerWidth+2&&!driveToken}));
+ assert.deepEqual(errors,[]);await context.close();
+ checks.push('Mentor unificado: cadastro livre, rodízio e 30 min–8h; revisão, adiamento, retomada, tempo independente e avanço na mesma matéria, sem conta externa');
+ console.log('PASSOU: Mentor unificado no Chromium isolado');
+}
+
 async function run(){
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
  const origin='http://127.0.0.1:'+server.address().port;
  browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{})});
+ await checkGlobalRoute(origin);
  await checkCountdownRelease(origin);
  await checkIndependentGoal(origin);
  const desktop=await startContext(origin,{width:1365,height:900}),{page,context}=desktop;
