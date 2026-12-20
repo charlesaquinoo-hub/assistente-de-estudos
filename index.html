@@ -5745,7 +5745,7 @@ async function makeOfflineDriveBase(id,owner,snapshot,worker){
  return {id,owner,data,digest:await checkpointDigest(data)};
 }
 async function readOfflineDriveBase(record,baseId,owner,tips,map,worker){
- if(!record||record.id!==baseId||record.owner!==owner||tips.length!==1||!ancestors(tips[0],map).has(baseId))return null;
+ if(!record||record.id!==baseId||record.owner!==owner||!tips.length||!tips.every(tip=>ancestors(tip,map).has(baseId)))return null;
  if(!(record.data instanceof Blob)||record.digest!==await checkpointDigest(record.data))throw Error('A base offline não passou na verificação; seu histórico local não foi enviado.');
  return validate(await worker.run('decode',record.data));
 }
@@ -6107,8 +6107,12 @@ async function driveSync(){
   driveStatus('Enviando histórico ao Drive…');
   head=await writeRevision(merged,head?[head]:[],processor,false,connection);
  }
- let proof=null;
- if(typeof makeOfflineDriveBase==='function'&&owner&&(saved?.id!==head||saved.owner!==owner||offlineBase)){
+ let proof=null,offlineReady=false;
+ if(saved?.id===head&&saved.owner===owner&&saved.data instanceof Blob){
+  try{offlineReady=saved.digest===await checkpointDigest(saved.data)}catch{}
+  assertDriveConnection(connection);
+ }
+ if(typeof makeOfflineDriveBase==='function'&&owner&&!offlineReady){
   try{proof=await makeOfflineDriveBase(head,owner,uploadedBase?merged:cloud,processor)}catch{}
   assertDriveConnection(connection);
  }
@@ -6132,7 +6136,14 @@ async function driveSync(){
  if(localChanged)state=current;
  if(localChanged||driveBase!==head)await scheduleSave(state,head);
  assertDriveConnection(connection);
- if(proof&&typeof storeOfflineDriveBase==='function'){try{await storeOfflineDriveBase(proof,connection)}catch{}}
+ if(proof&&typeof storeOfflineDriveBase==='function'){
+  try{
+   await storeOfflineDriveBase(proof,connection);
+   const stored=await studyCheckpointRead(driveOfflineBaseKey);
+   offlineReady=stored?.id===head&&stored.owner===owner&&stored.digest===proof.digest&&
+    stored.data instanceof Blob&&await checkpointDigest(stored.data)===proof.digest;
+  }catch{offlineReady=false}
+ }
  assertDriveConnection(connection);
  if(localChanged)refreshDriveView();
  if(needsUpload||committedEdit!==driveEdit){queueDrive();return}
@@ -6144,6 +6155,10 @@ async function driveSync(){
  }
  driveStatus('Sincronizado às '+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}));
  followReady=connection;if(followCan()){followLastSnapshot=followMetrics();void followAuto(followLastSnapshot);}
+ if(!offlineReady){
+  driveStatus('Estudos sincronizados. Não foi possível confirmar a base offline neste aparelho. Limpeza suspensa. Verifique o espaço local e sincronize novamente.');
+  return;
+ }
  // Maintenance never precedes confirmation of a successful synchronization.
  if(checkedFiles.filter(f=>!f.archived).length>8||driveRotationView.indexFiles.length>1||driveRotationView.previous.size){
   try{
