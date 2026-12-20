@@ -186,3 +186,26 @@ test('base offline só é usada se todos os ramos vierem da mesma origem',async(
  assert.equal(await read(['v2','outro']),null);
  assert.equal(await read([]),null);
 });
+for(const mode of ['ausente','fraco','412'])test('exclusão protegida com ETag '+mode,async()=>{
+ const drive=memoryDrive(),send=drive.request;
+ let attempts=0;
+ drive.request=async(url,opts)=>{
+  if(opts.method==='DELETE'){
+   attempts++;
+   assert.equal(opts.headers['If-Match'],'"f1"');
+   return new Response(null,{status:412});
+  }
+  const response=await send(url,opts);
+  if(url.includes('/f1?fields=')){
+   if(mode==='ausente')response.headers.delete('etag');
+   if(mode==='fraco')response.headers.set('etag','W/"f1"');
+  }
+  return response;
+ };
+ const pc=device(drive,studySeed);
+ for(let i=1;i<=9;i++)pc.data.logs.push(session(i)),await pc.sync();
+ assert.match(await pc.sync(),mode==='412'?/412/:/exclusão segura/);
+ assert.equal(attempts,mode==='412'?2:0);
+ assert.equal(drive.count(),9);assert.ok(drive.files.has('f1'));
+ assert.equal(drive.files.size,10);
+});
