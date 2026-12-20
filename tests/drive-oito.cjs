@@ -207,7 +207,13 @@ for(const mode of ['ausente','fraco','412'])test('exclusão protegida com ETag '
  assert.match(await pc.sync(),mode==='412'?/412/:/exclusão segura/);
  assert.equal(attempts,mode==='412'?2:0);
  assert.equal(drive.count(),9);assert.ok(drive.files.has('f1'));
- assert.equal(drive.files.size,10);
+ assert.equal(drive.files.size,mode==='412'?10:9);
+ if(mode!=='412'){
+  pc.data.logs.push(session(10));
+  assert.match(await pc.sync(),/exclusão segura/);
+  assert.equal(drive.files.size,drive.count());
+  assert.equal(attempts,0);
+ }
 });
 test('índice limitado após 1000 gravações e migração de r2 sem novas gravações',async()=>{
  const x=fixture(1008);

@@ -89,7 +89,17 @@
   }
   await stable();
   const matches=x=>json(x.record)===json(p.record);
-  let saved=indexes.find(matches)?.file.id||await port.writeIndex(p.record);
+  let saved=indexes.find(matches)?.file.id;
+  if(!saved){
+   // Avoid accumulating manifests when the browser cannot read validators.
+   // The destructive request still obtains a fresh ETag and uses If-Match.
+   if(port.confirmRemoval){
+    if(p.drop.length)await port.confirmRemoval(p.drop[0],false);
+    for(const x of indexes)await port.confirmRemoval(x.file,true);
+   }
+   await stable();
+   saved=await port.writeIndex(p.record);
+  }
   if(json(await port.readIndex(saved))!==json(p.record))throw Error('Falha ao verificar vínculos.');
   const visible=await port.listIndexes();
   if(!visible.some(x=>x.file.id===saved&&matches(x)))throw Error('Índice ainda não visível.');

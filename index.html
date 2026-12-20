@@ -5843,10 +5843,15 @@ async function rotateNewDriveCopies(head,edit,processor,connection){
    if(driveVerifiedCopies.size>=16)driveVerifiedCopies.delete(driveVerifiedCopies.keys().next().value);
    driveVerifiedCopies.set(f.id,f.headRevisionId);
   },
-  async remove(expected,index){
+  async confirmRemoval(expected,index){
    const {file,etag}=await driveRetentionFile(expected.id,connection);
    if(!clean()||!expected.headRevisionId||file.id!==expected.id||file.name!==(index?driveRotationIndexName:driveName)||file.trashed||file.headRevisionId!==expected.headRevisionId||!equalStudy(parents(file),parents(expected))||file.id===head)throw Error('Versão alterada.');
    if(!/^"[^"]+"$/.test(etag))throw Error('O Drive não confirmou a versão para exclusão segura. Cópias preservadas.');
+   return {file,etag};
+  },
+  async remove(expected,index){
+   const {file,etag}=await port.confirmRemoval(expected,index);
+   if(!clean())throw Error('Estudos alterados.');
    const headers={'If-Match':etag};
    await driveRequest(driveAPI+'/'+encodeURIComponent(file.id),{method:'DELETE',headers},connection);
    driveCache.delete(file.id);
