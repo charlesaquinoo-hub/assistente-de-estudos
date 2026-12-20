@@ -2705,7 +2705,7 @@ function reuseContestProgress(target,previous,previousTopics){
  if(target.journey)return; // New journeys borrow time by reference, never by copying sessions.
  const seen=new Set(),history=[];
  for(const f of [...(target.focusHistory||[]),...(previous.focusHistory||[]).filter(f=>ids.has(f.id)).map(f=>({...f,reusedFrom:f.reusedFrom||previous.name}))]){
-  const key=JSON.stringify([f.id,f.ended]);if(seen.has(key))continue;seen.add(key);history.push({...f});
+  const key=focusSessionKey(f);if(seen.has(key))continue;seen.add(key);history.push({...f});
  }
  if(history.length)target.focusHistory=history;
  if(history.length||Object.keys(stages).length)target.reusedStudyFrom=previous.name;
@@ -4684,11 +4684,28 @@ function focusTimeSummary(p,cutoff=0,until=Date.now()){
  const sessions=(p.focusHistory||[]).filter(f=>ids.has(f.id)&&Number.isFinite(f.ms)&&f.ms>0&&Number.isFinite(f.ended)&&f.ended>=cutoff&&f.ended<=until);
  return {sessions,total:sessions.reduce((sum,f)=>sum+f.ms,0)};
 }
-function focusSessionKey(f){return JSON.stringify([f.id,f.ended])}
+function focusSessionKey(f,legacy=false){return !legacy&&f.manualId?'manual:'+f.manualId:JSON.stringify([f.id,f.ended])}
+function manualStudyRecord(p,values,now=new Date(),newId=()=>crypto.randomUUID()){
+ const id=values.id,date=values.date,minutes=Number(values.minutes),today=dayKey(now);
+ if(!p.ids.includes(id)||!/^\d{4}-\d{2}-\d{2}$/.test(date)||date>today||!Number.isInteger(minutes)||minutes<1||minutes>1440)return null;
+ const studyDay=localDay(date);
+ if(dayKey(studyDay)!==date)return null;
+ return {id,date,ms:minutes*60000,ended:date===today?+now:+studyDay,manualId:newId()};
+}
+function openManualStudy(){
+ const owner=plan(),items=topics();if(!items.length)return;
+ let submitted=false;const today=dayKey(new Date());
+ modal('Registrar tempo estudado','<p>Some tempo já estudado, sem marcar o assunto como concluído.</p><label>Matéria e assunto<select name="topic" required><option value="">Escolha o assunto</option>'+opts(items)+'</select></label><label>Data do estudo<input name="date" type="date" value="'+today+'" max="'+today+'" required></label>'+input('minutes','Minutos estudados','number','min="1" max="1440" step="1" placeholder="Ex.: 45"'),f=>{
+  if(submitted||owner!==plan())return false;
+  const item=manualStudyRecord(owner,{id:String(f.get('topic')||''),date:String(f.get('date')||''),minutes:f.get('minutes')});
+  if(!item){alert('Confira o assunto, a data e os minutos estudados.');return false}
+  submitted=true;(owner.focusHistory??=[]).push(item);
+ });
+}
 function journeySessionRefs(p,snapshot=state){
  const keys=new Set(),excluded=new Set(p.practiceOnly||[]),ids=new Set(p.ids.filter(id=>!excluded.has(id)));
  for(const prev of snapshot.plans)for(const f of prev.focusHistory||[])
-  if(ids.has(f.id)&&Number.isFinite(f.ended)&&Number.isFinite(f.ms)&&f.ms>0)keys.add(focusSessionKey(f));
+  if(ids.has(f.id)&&Number.isFinite(f.ended)&&Number.isFinite(f.ms)&&f.ms>0)keys.add(focusSessionKey(f,true));
  return [...keys].map(key=>JSON.parse(key))
 }
 function configureJourney(p,mode,snapshot=state,uuid=()=>crypto.randomUUID()){
@@ -4703,7 +4720,7 @@ function journeyTime(p,snapshot=state,until=Date.now()){
   const wanted=new Set(p.journey.refs.map(f=>JSON.stringify(f)));
   for(const prev of snapshot.plans)for(const f of prev.focusHistory||[]){
    const key=focusSessionKey(f);
-   if(wanted.has(key)&&!own.has(key)&&valid(f))carried.set(key,f.ms)
+   if(wanted.has(focusSessionKey(f,true))&&!own.has(key)&&valid(f))carried.set(key,f.ms)
   }
  }
  const sum=map=>[...map.values()].reduce((n,ms)=>n+ms,0);
@@ -5502,23 +5519,26 @@ function driveMerge(base,left,right,path='estudos'){
  }
  if([base,left,right].every(Array.isArray)){
   // Existing slots merge recursively only when their identity/order stays stable.
-  const identity=x=>x&&typeof x==='object'?(path.endsWith('.logs')?JSON.stringify([x.id,x.time]):path.endsWith('.focusHistory')?JSON.stringify([x.id,x.ended]):path.endsWith('.cards')?JSON.stringify([x.id,x.q]):x.id??x.name??null):x;
+  const identity=x=>x&&typeof x==='object'?(path.endsWith('.logs')?JSON.stringify([x.id,x.time]):path.endsWith('.focusHistory')?(x.manualId?'manual:'+x.manualId:JSON.stringify([x.id,x.ended])):path.endsWith('.cards')?JSON.stringify([x.id,x.q]):x.id??x.name??null):x;
   const stable=a=>a.length>=base.length&&base.every((v,i)=>identity(v)===identity(a[i]));
   if(stable(left)&&stable(right)){
    const result=base.map((v,i)=>driveMerge(v,left[i],right[i],path+'['+i+']'));
    const extra=left.slice(base.length),incoming=right.slice(base.length);
    if(!incoming.length)return result.concat(extra);
    const exact=new Set(extra.map(item=>JSON.stringify(item)));
+   const manualIds=new Set(path.endsWith('.focusHistory')?extra.map(x=>x.manualId).filter(Boolean):[]);
    const cards=path.endsWith('.cards'),uniqueIds=!/\.(cards|logs|focusHistory)$/.test(path);
    const ankiKeys=new Set(cards?extra.map(item=>item?.ankiKey):[]);
    const ids=new Set(uniqueIds?extra.map(item=>item?.id):[]);
    for(const item of incoming){
     const key=JSON.stringify(item);
     if(exact.has(key))continue;
+    if(path.endsWith('.focusHistory')&&item?.manualId&&manualIds.has(item.manualId))throw Error('Registro de tempo divergente; as duas versões foram preservadas.');
     if(cards&&item?.ankiKey&&ankiKeys.has(item.ankiKey))throw Error('Importações simultâneas do mesmo cartão. Sincronize os lotes em um aparelho por vez.');
     if(uniqueIds&&item?.id&&ids.has(item.id))throw Error('Conflito em '+path);
      if(path.endsWith('.plans')&&typeof item?.name==='string'&&[...result,...extra].some(p=>String(p.name).trim().toLocaleLowerCase('pt-BR')===item.name.trim().toLocaleLowerCase('pt-BR')))throw Error('Objetivos de mesmo nome criados em aparelhos diferentes. As duas versões foram preservadas; confira os objetivos antes de sincronizar.');
     extra.push(item);
+    if(path.endsWith('.focusHistory')&&item?.manualId)manualIds.add(item.manualId);
     exact.add(key);
     if(cards&&item?.ankiKey)ankiKeys.add(item.ankiKey);
     if(uniqueIds&&item?.id)ids.add(item.id);
@@ -6614,7 +6634,7 @@ function validate(x){
  if(p.capacity&&(!Array.isArray(p.capacity.minutes)||p.capacity.minutes.length!==7||!p.capacity.minutes.every(n=>Number.isInteger(n)&&n>=0&&n<=720)||!Number.isInteger(p.capacity.block)||p.capacity.block<1||p.capacity.block>180))throw Error();
  if(p.week&&(!Array.isArray(p.week.days)||!p.week.days.every(d=>d&&typeof d.date==='string'&&Array.isArray(d.slots)&&d.slots.every(s=>s&&p.ids.includes(s.id)&&num(s.min)&&typeof s.done==='boolean'))))throw Error();
  if(p.studyReviewDays!==undefined&&(!p.studyReviewDays||typeof p.studyReviewDays!=='object'||Array.isArray(p.studyReviewDays)||Object.entries(p.studyReviewDays).some(([id,days])=>!p.ids.includes(id)||!days||typeof days!=='object'||Array.isArray(days)||Object.entries(days).some(([date,value])=>value!==true||!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(+localDay(date))||dayKey(localDay(date))!==date))))throw Error('Revisões registradas inválidas.');
- if(p.focusHistory&&(!Array.isArray(p.focusHistory)||!p.focusHistory.every(s=>s&&ids.has(s.id)&&num(s.ms)&&num(s.ended))))throw Error();
+ if(p.focusHistory&&(!Array.isArray(p.focusHistory)||!p.focusHistory.every(s=>s&&ids.has(s.id)&&num(s.ms)&&num(s.ended)&&(s.manualId===undefined||validFreeId(s.manualId)))))throw Error();
  if(p.journey!==undefined){
   const j=p.journey;
   if(!j||!['legacy','new','continue','clean'].includes(j.mode)||j.from!==undefined&&(!num(j.from)||j.from>8640000000000000)||
@@ -6867,7 +6887,7 @@ function render(){
  let html='';
  if(welcome&&!['Objetivos','Edital e IA'].includes(tab)){html=welcomeScreen()}
  else if(tab==='Hoje'){
- html=homeLead();
+ html=homeLead()+(p.ids.length?'<section class="box"><div class="actions">'+btn('Registrar tempo estudado','manualStudy')+'</div></section>':'');
  }else if(tab==='Assuntos'){
  const view=subjectView(p),items=syllabusTopics(),practiced=questionActivity(items),studied=view.scope==='studied',journey=journeyGroups(p,items);
  topicScope=view.scope;displayedGroups=view[view.scope];
@@ -6935,8 +6955,8 @@ function manualReuse(target,list){
  for(const prev of state.plans)if(prev!==target)reuseContestProgress(copy,prev,contestPlanTopics(prev));
  if(copy.stages)for(const [id,value] of Object.entries(copy.stages))(target.stages??={})[id]=Math.max(target.stages[id]||0,value);
  if(copy.focusHistory&&!target.journey){
-  const seen=new Set((target.focusHistory||[]).map(f=>JSON.stringify([f.id,f.ended])));
-  for(const f of copy.focusHistory)if(!seen.has(JSON.stringify([f.id,f.ended])))(target.focusHistory??=[]).push(f);
+  const seen=new Set((target.focusHistory||[]).map(f=>focusSessionKey(f)));
+  for(const f of copy.focusHistory){const key=focusSessionKey(f);if(!seen.has(key)){seen.add(key);(target.focusHistory??=[]).push(f)}}
  }
 }
 function addTopic(){
@@ -7049,6 +7069,7 @@ document.onclick=e=>{const b=e.target.closest('[data-act]');if(!b)return;const i
  case 'editFlash':flashEditor(shownCard);return;
  case 'weakQuiz':playQuiz('',false,true);return;
  case 'weakPairs':startPairs(id,true);return;
+ case 'manualStudy':openManualStudy();return;
  case 'readingExternal':readingExternal();return;
  case 'closeReading':case 'showReadingNotes':case 'readPrev':case 'readNext':case 'readNote':case 'readCard':case 'editNote':case 'noteCard':case 'printBook':case 'deleteNote':case 'sourcePage':readerAction(b.dataset.act,id);return;
  case 'countdown':case 'countdownReview':case 'focus':case 'focusReview':{

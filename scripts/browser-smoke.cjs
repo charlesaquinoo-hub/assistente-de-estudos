@@ -513,6 +513,27 @@ async function run(){
  assert.ok(await mobile.page.locator('[data-stage="t2"]').isVisible());
  assert.ok(await mobile.page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2));
  await checkMobileMissions(mobile.page);
+ await navigate(mobile.page,'Hoje',true);
+ const manualBefore=await mobile.page.evaluate(()=>({total:generalFocusSummary().total,today:generalFocusSummary().today,journey:journeyTime(plan()).total,stages:structuredClone(plan().stages),date:dayKey(dayPlus(new Date(),-1))}));
+ for(const minutes of ['45','15']){
+  await mobile.page.locator('[data-act=manualStudy]').click();
+  await mobile.page.locator('select[name=topic]').selectOption('t1');
+  await mobile.page.locator('input[name=date]').fill(manualBefore.date);
+  await mobile.page.locator('input[name=minutes]').fill(minutes);
+  await mobile.page.locator('#form button.primary').click();
+  await saved(mobile.page);
+ }
+ const manualAfter=await mobile.page.evaluate(()=>({total:generalFocusSummary().total,today:generalFocusSummary().today,journey:journeyTime(plan()).total,stages:structuredClone(plan().stages),manual:plan().focusHistory.filter(f=>f.manualId)}));
+ assert.equal(manualAfter.total-manualBefore.total,3600000);
+ assert.equal(manualAfter.today,manualBefore.today);
+ assert.equal(manualAfter.journey-manualBefore.journey,3600000);
+ assert.deepEqual(manualAfter.stages,manualBefore.stages);
+ assert.equal(new Set(manualAfter.manual.map(f=>f.manualId)).size,2);
+ assert.ok(manualAfter.manual.every(f=>f.date===manualBefore.date&&!f.reviewDone));
+ await mobile.page.reload();await ready(mobile.page);
+ assert.equal(await mobile.page.evaluate(()=>plan().focusHistory.filter(f=>f.manualId).reduce((m,f)=>m+f.ms,0)),3600000);
+ checks.push('Lançamento retroativo: 45 + 15 de ontem, sem concluir aula ou contar em Hoje');
+
  await navigate(mobile.page,'Objetivos',true);
  assert.ok(await mobile.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2&&document.body.scrollWidth<=innerWidth+2&&scrollX===0));
  const nav=await mobile.page.locator('.studyMobileNav').boundingBox();
