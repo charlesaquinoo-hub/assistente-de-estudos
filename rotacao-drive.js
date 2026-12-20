@@ -1,16 +1,20 @@
 'use strict';
 (function(g,f){const x=f();if(typeof module==='object'&&module.exports)module.exports=x;else g.RotacaoDrive=x})(globalThis,function(){
- const protocol='r2',indexType='estudos-rotacao-r1';
+ const protocol='r3',indexType='estudos-rotacao-r1';
 
- const kind='estudos-vinculos-r2';
+ const legacy='estudos-vinculos-r2',kind='estudos-vinculos-r3',batch=96,maxCuts=208;
  const idOk=v=>typeof v==='string'&&/^[a-zA-Z0-9_-]{1,160}$/.test(v);
  const parent=f=>[f.appProperties?.p,f.appProperties?.ponte==='1'?null:f.appProperties?.q].filter(Boolean);
  const json=JSON.stringify;
  function reconstruct(live,indexes,owner){
-  const map=new Map(live.map(f=>[f.id,f])),previous=new Map(),links=new Map();
+  const map=new Map(live.map(f=>[f.id,f])),previous=new Map(),links=new Map(),cuts=new Set();
   if(map.size!==live.length||!idOk(owner))throw Error('Lista de versões ou conta inválida.');
   for(const j of indexes){
-   if(![indexType,kind].includes(j?.kind)||j.owner!==owner||!Array.isArray(j.entries))throw Error('Índice da sincronização não confere.');
+   if(![indexType,legacy,kind].includes(j?.kind)||j.owner!==owner||!Array.isArray(j.entries))throw Error('Índice da sincronização não confere.');
+   if(j.kind===kind){
+    if(j.entries.length>batch||!Array.isArray(j.cuts)||j.cuts.length>maxCuts||!j.cuts.every(idOk))throw Error('Limites do índice inválidos.');
+    for(const id of j.cuts)cuts.add(id);
+   }
    for(const e of j.entries){
     if(!idOk(e?.id)||!Array.isArray(e.parents)||e.parents.length>2||e.parents.some(p=>!idOk(p)||p===e.id))throw Error('Vínculo inválido.');
     if(j.kind===indexType){
@@ -20,8 +24,14 @@
     const f=map.get(e.id);
     if(f&&json(parent(f))!==json(e.parents))throw Error('Origem da versão mudou.');
     if(!f)map.set(e.id,{id:e.id,archived:true,appProperties:{p:e.parents[0],q:e.parents[1]}});
-    if(j.kind===kind)links.set(e.id,e.parents);
+    if(j.kind!==indexType)links.set(e.id,e.parents);
    }
+  }
+  // A cut names a verified, retired parent. While two indexes coexist,
+  // prefer the complete path. Never turn a missing unknown ID into a root.
+  for(const id of cuts){
+   if(!map.has(id))map.set(id,{id,archived:true,cut:true,appProperties:{}});
+   if(!links.has(id))links.set(id,[]);
   }
   for(const [id,e] of previous){
    if(links.has(id))previous.delete(id);
@@ -54,8 +64,13 @@
   if(keep.length<8||keep.some(f=>f.appProperties?.packed))return null;
   // Remove dependent deltas before any full copies they may require.
   drop.sort((a,b)=>Number(!!b.appProperties?.packed)-Number(!!a.appProperties?.packed));
-  const entries=[...view.files.filter(f=>f.archived),...drop].map(f=>({id:f.id,parents:parent(f)})).sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);
-  return {keep,drop,record:{kind,owner,entries}};
+  // Store only the current deletion batch and the retired parents of
+  // physical files. A partial batch remains readable after interruption.
+  const cuts=[...new Set(ordered.flatMap(parent).filter(id=>map.get(id).archived))].sort();
+  if(cuts.length>maxCuts)throw Error('Há muitos vínculos pendentes. Cópias preservadas.');
+  drop.splice(batch);
+  const entries=drop.map(f=>({id:f.id,parents:parent(f)})).sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);
+  return {keep,drop,record:{kind,owner,entries,cuts}};
  }
  const stamp=files=>json(files.map(f=>[f.id,f.headRevisionId,f.name,f.createdTime,parent(f),f.appProperties?.packed||'',!!f.trashed]).sort((a,b)=>a[0].localeCompare(b[0])));
  async function rotate({owner,head,port}){
@@ -64,7 +79,7 @@
   const live=await port.listLive(),indexes=await port.listIndexes();
   const view=reconstruct(live,indexes.map(x=>x.record),owner);
   const p=plan(view,head,owner);
-  if(!p||!p.drop.length&&!view.previous.size&&indexes.length<=1)return 0;
+  if(!p||!p.drop.length&&!view.previous.size&&indexes.length<=1&&!indexes.some(x=>x.record.kind===legacy))return 0;
   for(const f of p.keep){check();await port.verify(f)}
   let remaining=live;
   async function stable(){
@@ -91,6 +106,10 @@
    check();
    if(!(await port.listIndexes()).some(y=>y.file.id===saved&&matches(y)))throw Error('Índice mudou.');
    await port.remove(x.file,true);
+  }
+  if(remaining.length>8){
+   await stable();
+   return p.drop.length+await rotate({owner,head,port});
   }
   return p.drop.length;
  }

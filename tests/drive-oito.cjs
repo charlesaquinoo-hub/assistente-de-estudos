@@ -209,3 +209,23 @@ for(const mode of ['ausente','fraco','412'])test('exclusão protegida com ETag '
  assert.equal(drive.count(),9);assert.ok(drive.files.has('f1'));
  assert.equal(drive.files.size,10);
 });
+test('índice limitado após 1000 gravações e migração de r2 sem novas gravações',async()=>{
+ const x=fixture(1008);
+ x.indexes.push({file:{id:'legacy'},record:{owner,kind:'estudos-vinculos-r2',
+  entries:x.live.splice(0,1000).map(f=>({id:f.id,parents:f.appProperties.p?[f.appProperties.p]:[]}))}});
+ await x.run();
+ for(let n=1009;n<=2008;n++){
+  x.live.push(file(n));await x.run();
+  assert.equal(x.live.length,8);assert.equal(x.indexes.length,1);
+  const r=x.indexes[0].record;
+  assert.equal(r.entries.length,1);assert.equal(r.cuts.length,1);
+  assert.ok(JSON.stringify(r).length<180);
+ }
+});
+test('migração grande em lotes limitados com interrupção no segundo lote',async()=>{
+ const x=fixture(310),save=x.port.writeIndex;
+ x.port.writeIndex=r=>{assert.ok(r.entries.length<=96&&r.cuts.length<=208);return save(r)};
+ x.port.clean=()=>x.removed.length<112;
+ await assert.rejects(x.run);x.port.clean=()=>true;await x.run();
+ assert.equal(x.live.length,8);assert.equal(x.live[0].id,'v303');assert.equal(x.indexes.length,1);
+});
