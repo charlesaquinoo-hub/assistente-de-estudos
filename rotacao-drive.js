@@ -1,136 +1,98 @@
 'use strict';
 (function(g,f){const x=f();if(typeof module==='object'&&module.exports)module.exports=x;else g.RotacaoDrive=x})(globalThis,function(){
- const protocol='r1',indexType='estudos-rotacao-r1';
- const civil=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'});
+ const protocol='r2',indexType='estudos-rotacao-r1';
+
+ const kind='estudos-vinculos-r2';
  const idOk=v=>typeof v==='string'&&/^[a-zA-Z0-9_-]{1,160}$/.test(v);
  const parent=f=>[f.appProperties?.p,f.appProperties?.ponte==='1'?null:f.appProperties?.q].filter(Boolean);
- const physicalParent=f=>[f.appProperties?.p,f.appProperties?.q].filter(Boolean);
- const day=x=>civil.format(x);
  const json=JSON.stringify;
  function reconstruct(live,indexes,owner){
-  const previous=new Map();
+  const map=new Map(live.map(f=>[f.id,f])),previous=new Map(),links=new Map();
+  if(map.size!==live.length||!idOk(owner))throw Error('Lista de versões ou conta inválida.');
   for(const j of indexes){
-   if(j?.kind!==indexType||j.owner!==owner||!Array.isArray(j.entries))throw Error('Índice da sincronização não confere');
+   if(![indexType,kind].includes(j?.kind)||j.owner!==owner||!Array.isArray(j.entries))throw Error('Índice da sincronização não confere.');
    for(const e of j.entries){
-    if(!e||!idOk(e.id)||!idOk(e.anchor)||e.id===e.anchor||!idOk(e.version)||!Number.isFinite(Date.parse(e.createdTime))||!Array.isArray(e.parents)||e.parents.length>2||e.parents.some(p=>!idOk(p)||p===e.id)||!e.value||e.value.anchor!==e.anchor)throw Error('Registro de rotação inválido');
-    if(previous.has(e.id)&&json(previous.get(e.id))!==json(e))throw Error('Índices divergentes; nenhuma cópia será removida');
-    previous.set(e.id,e);
+    if(!idOk(e?.id)||!Array.isArray(e.parents)||e.parents.length>2||e.parents.some(p=>!idOk(p)||p===e.id))throw Error('Vínculo inválido.');
+    if(j.kind===indexType){
+     if(!idOk(e.anchor)||!idOk(e.version)||e.value?.anchor!==e.anchor||previous.has(e.id)&&json(previous.get(e.id))!==json(e))throw Error('Índice antigo divergente.');
+     previous.set(e.id,e);
+    }
+    const f=map.get(e.id);
+    if(f&&json(parent(f))!==json(e.parents))throw Error('Origem da versão mudou.');
+    if(!f)map.set(e.id,{id:e.id,archived:true,appProperties:{p:e.parents[0],q:e.parents[1]}});
+    if(j.kind===kind)links.set(e.id,e.parents);
    }
   }
-  const map=new Map(live.map(f=>[f.id,f]));
-  for(const e of previous.values()){
-   const found=map.get(e.id);
-   if(found){if(json(parent(found))!==json(e.parents))throw Error('Histórico mudou de origem');continue}
-   if(!map.has(e.anchor))throw Error('Base de restauração indisponível');
-   map.set(e.id,{id:e.id,createdTime:e.createdTime,appProperties:{p:e.parents[0],q:e.parents[1],rotacao:protocol},archived:true});
+  for(const [id,e] of previous){
+   if(links.has(id))previous.delete(id);
+   else if(!map.has(e.anchor)||map.get(e.anchor).archived)throw Error('Base de restauração indisponível.');
   }
-  return {files:[...map.values()],previous};
+  for(const f of map.values())if(!idOk(f.id)||parent(f).some(p=>!map.has(p)))throw Error('Histórico incompleto. Sincronize novamente.');
+  return {files:[...map.values()],previous,links};
  }
- function plan({live,graph,head,now,previous}){
-  const original=new Map(live.map(f=>[f.id,f])),map=new Map(graph.map(f=>[f.id,f])),taken=new Set();
-  if(original.size!==live.length||map.size!==graph.length||!original.has(head))return null;
-  for(const f of graph){if(!idOk(f.id)||!Number.isFinite(Date.parse(f.createdTime))||Date.parse(f.createdTime)>now)return null;
-   for(const p of parent(f)){if(!map.has(p)||Date.parse(map.get(p).createdTime)>Date.parse(f.createdTime))return null;taken.add(p);}
-  }
-  const heads=graph.filter(f=>!taken.has(f.id));
-  if(heads.length!==1||heads[0].id!==head)return null;
-  const pending=[head],degree=new Map(graph.map(f=>[f.id,0]));
-  for(const f of graph)for(const x of parent(f))degree.set(x,degree.get(x)+1);
-  for(let i=0;i<pending.length;i++)for(const x of parent(map.get(pending[i]))){
-   const n=degree.get(x)-1;degree.set(x,n);if(n===0)pending.push(x);
-  }
-  if(pending.length!==map.size)return null;
-  const chain=[],seen=new Set();
-  for(let f=map.get(head);f;f=map.get(f.appProperties?.p)){
-   if(seen.has(f.id))return null;
-   seen.add(f.id);chain.push(f);
-  }
-  // Follow the published first-parent history for the daily restore points.
-  // Retiring branch payloads preserves their exact media and both parent edges.
-  const anchor=chain.at(-1);
-  if(!anchor||anchor.archived||anchor.appProperties?.packed||[...previous.values()].some(e=>e.anchor!==anchor.id))return null;
-  const sealed=new Set([head,anchor.id]),dates=new Set([day(Date.parse(chain[0].createdTime))]);
-  for(const f of chain){
-   if(f.appProperties?.rotacao!==protocol)continue;
-   const d=day(Date.parse(f.createdTime));
-   if(dates.size<7&&!dates.has(d)){
-    if(f.archived)return null;
-    dates.add(d);sealed.add(f.id);
+ // A child always precedes its parents, even for simultaneous uploads.
+ function plan(view,head,owner){
+  const map=new Map(view.files.map(f=>[f.id,f])),degree=new Map(view.files.map(f=>[f.id,0]));
+  for(const f of view.files)for(const p of parent(f))degree.set(p,degree.get(p)+1);
+  const ready=view.files.filter(f=>!degree.get(f.id)),ordered=[];
+  if(ready.length!==1||ready[0].id!==head||ready[0].archived)throw Error('Há versões por conciliar.');
+  let seen=0;
+  while(ready.length){
+   ready.sort((a,b)=>(Date.parse(a.createdTime)||0)-(Date.parse(b.createdTime)||0)||a.id.localeCompare(b.id));
+   const f=ready.pop();seen++;
+   if(!f.archived){
+    if(!idOk(f.headRevisionId)||!Number.isFinite(Date.parse(f.createdTime))||f.trashed)throw Error('Versão sem identificação.');
+    ordered.push(f);
+   }
+   for(const p of parent(f)){
+    degree.set(p,degree.get(p)-1);
+    if(!degree.get(p))ready.push(map.get(p));
    }
   }
-  const marked=graph.filter(f=>f.appProperties?.rotacao===protocol);
-  if(!marked.length)return null;
-  const cutoff=marked.reduce((a,f)=>Math.min(a,Date.parse(f.createdTime)),Infinity);
-  if(live.some(f=>f.appProperties?.packed&&Date.parse(f.createdTime)>=cutoff))return null;
-  const candidates=[...graph].sort((a,b)=>Date.parse(a.createdTime)-Date.parse(b.createdTime)).filter(f=>original.has(f.id)&&f.appProperties?.rotacao===protocol&&!sealed.has(f.id)&&!f.appProperties?.packed);
-  return {anchor:anchor.id,candidates:candidates.slice(0,6),sealed};
+  if(seen!==map.size)throw Error('Histórico circular.');
+  const keep=ordered.slice(0,8),drop=ordered.slice(8).reverse();
+  if(keep.length<8||keep.some(f=>f.appProperties?.packed))return null;
+  // Remove dependent deltas before any full copies they may require.
+  drop.sort((a,b)=>Number(!!b.appProperties?.packed)-Number(!!a.appProperties?.packed));
+  const entries=[...view.files.filter(f=>f.archived),...drop].map(f=>({id:f.id,parents:parent(f)})).sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);
+  return {keep,drop,record:{kind,owner,entries}};
  }
- function strandedHeads(files,removed,head){
-  const removedIds=new Set(removed.map(x=>x.id)),survivors=files.filter(f=>!removedIds.has(f.id));
-  const referenced=new Set(survivors.flatMap(physicalParent));
-  return survivors.filter(f=>f.id!==head&&!referenced.has(f.id)).map(f=>f.id).sort();
+ const stamp=files=>json(files.map(f=>[f.id,f.headRevisionId,f.name,f.createdTime,parent(f),f.appProperties?.packed||'',!!f.trashed]).sort((a,b)=>a[0].localeCompare(b[0])));
+ async function rotate({owner,head,port}){
+  const check=()=>{if(!port.clean())throw Error('Estudos alterados.');};
+  check();
+  const live=await port.listLive(),indexes=await port.listIndexes();
+  const view=reconstruct(live,indexes.map(x=>x.record),owner);
+  const p=plan(view,head,owner);
+  if(!p||!p.drop.length&&!view.previous.size&&indexes.length<=1)return 0;
+  for(const f of p.keep){check();await port.verify(f)}
+  let remaining=live;
+  async function stable(){
+   check();
+   if(stamp(await port.listLive())!==stamp(remaining))throw Error('O Drive mudou.');
+   check();
+  }
+  await stable();
+  const matches=x=>json(x.record)===json(p.record);
+  let saved=indexes.find(matches)?.file.id||await port.writeIndex(p.record);
+  if(json(await port.readIndex(saved))!==json(p.record))throw Error('Falha ao verificar vínculos.');
+  const visible=await port.listIndexes();
+  if(!visible.some(x=>x.file.id===saved&&matches(x)))throw Error('Índice ainda não visível.');
+  // Equal manifests converge on the smallest ID. Never remove a concurrent superset.
+  saved=visible.filter(matches).map(x=>x.file.id).sort()[0];
+  for(const f of p.drop){
+   await stable();
+   await port.remove(f,false);
+   remaining=remaining.filter(x=>x.id!==f.id);
+  }
+  await stable();
+  for(const x of indexes){
+   if(x.file.id===saved)continue;
+   check();
+   if(!(await port.listIndexes()).some(y=>y.file.id===saved&&matches(y)))throw Error('Índice mudou.');
+   await port.remove(x.file,true);
+  }
+  return p.drop.length;
  }
- function bridgePlan(files,removed,head){
-  const removedIds=new Set(removed.map(x=>x.id)),pending=strandedHeads(files,removed,head);
-  const graph=new Map(files.map(f=>[f.id,f])),available=files.filter(f=>!removedIds.has(f.id)&&f.appProperties?.rotacao===protocol&&!f.appProperties?.q);
-  const before=(candidate,ancestor)=>{
-   const seen=new Set(),queue=[candidate.id];
-   while(queue.length){const id=queue.pop();if(id===ancestor)return true;if(seen.has(id)||!graph.has(id))continue;seen.add(id);queue.push(...parent(graph.get(id)))}
-   return false;
-  };
-  const steps=[];
-  for(const stranded of pending){
-   const i=available.findIndex(f=>f.id!==stranded&&before(f,stranded));
-   if(i<0)return null;
-   const [target]=available.splice(i,1);steps.push({id:target.id,link:stranded});
-  }
-  return steps;
- }
- function stamp(a){return json(a.map(f=>[f.id,f.createdTime,f.headRevisionId,parent(f),f.appProperties?.rotacao,f.appProperties?.packed]).sort((x,y)=>x[0].localeCompare(y[0])))}
- async function rotate({owner,head,now=Date.now(),port}){
-  if(!idOk(owner)||!port.clean())return {rotated:0};
-  const begin=await port.listLive(),before=stamp(begin),indexes=await port.listIndexes(),old=reconstruct(begin,indexes,owner);
-  const p=plan({live:begin,graph:old.files,previous:old.previous,head,now});
-  if(!p?.candidates.length)return {rotated:0};
-  const anchor=await port.readFull(p.anchor),entries=new Map(old.previous),eligible=[];
-  if(!idOk(anchor.version))return {rotated:0};
-  for(const f of p.candidates){
-   if(!port.clean())return {rotated:0};
-   const body=await port.readFull(f.id);
-   if(!idOk(body.version))return {rotated:0};
-   let e=entries.get(f.id);
-   if(e){
-    if(body.version!==e.version||json(await port.unpack(e.value,anchor.result))!==json(body.result))return {rotated:0};
-   }else{
-    const value=await port.pack(p.anchor,anchor.result,body.result);
-    if(json(await port.unpack(value,anchor.result))!==json(body.result))throw Error('A recuperação não reproduziu a cópia');
-    if(await port.size(value)>=.8*body.size)continue;
-    e={id:f.id,anchor:p.anchor,version:body.version,createdTime:f.createdTime,parents:parent(f),value};
-    entries.set(f.id,e);
-   }
-   eligible.push(e);
-  }
-  if(!eligible.length||!port.clean()||stamp(await port.listLive())!==before)return {rotated:0};
-  const index={kind:indexType,owner,entries:[...entries.values()].sort((a,b)=>a.id.localeCompare(b.id))};
-  const saved=await port.writeIndex(index);
-  const confirmation=await port.readIndex(saved);
-  if(json(confirmation)!==json(index)||!port.clean()||stamp(await port.listLive())!==before)return {rotated:0};
-  // The port may remove only the exact versions read. Without a confirmed
-  // condition or where the API cannot prove it, the port must refuse.
-  let rotated=0;
-  // Prevent incompatible readers from seeing false competing heads once
-  // intermediate media disappears. A valid guard must be visible before
-  // deleting anything; not all ports can guarantee this, so opt in explicitly.
-  if(typeof port.prepareLegacyView==='function'){
-   const extra=strandedHeads(begin,eligible,head);
-   if(!await port.prepareLegacyView({head,extra,eligible,begin,indexId:saved}))return {rotated:0,verifiedIndex:saved};
-  }
-  for(const e of eligible){
-   if(!port.clean())break;
-   if(!await port.removeConfirmed(e,saved))break;
-   rotated++;
-  }
-  return {rotated,verifiedIndex:saved};
- }
- return {reconstruct,plan,rotate,strandedHeads,bridgePlan,protocol,indexType};
+ return {protocol,reconstruct,plan,rotate};
 });
