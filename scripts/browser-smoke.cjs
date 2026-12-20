@@ -581,11 +581,55 @@ async function checkGlobalRoute(origin){
  console.log('PASSOU: Mentor unificado no Chromium isolado');
 }
 
+async function checkStaleDriveDevice(origin){
+ const {context,page,errors}=await startContext(origin,{width:1365,height:900});
+ await navigate(page,'Objetivos');
+ // The complete real local storage/checkpoint pathway is used. The only Drive
+ // calls are mocked reads; every attempted network operation is forbidden.
+ await page.evaluate(async()=>{
+  const local=structuredClone(state);local.plans[local.active].name='Chromebook antigo fictício';
+  local.plans[local.active].focusHistory=[{id:'t1',ms:120000,ended:Date.now()-86400000}];
+  await commitStudyReplacement(local,{base:'removed-old-revision'});await studyQueue;
+  const remote=structuredClone(local);remote.plans[remote.active].name='Histórico atualizado fictício';
+  remote.plans[remote.active].focusHistory=[{id:'t2',ms:3600000,ended:Date.now()-1000}];
+  remote.cards.push({id:'t1',q:'Cartão que só existe no Drive',a:'Resposta',due:Date.now(),step:0});
+  window.fixtureDriveWrites=0;
+  driveOfflineAccount=async()=> 'conta-ficticia';
+  driveFiles=async()=>[{id:'current-head',appProperties:{}}];
+  readRevision=async id=>{if(id!=='current-head')throw Error('Revisão fictícia inesperada');return structuredClone(remote)};
+  driveRequest=async()=>{window.fixtureDriveWrites++;throw Error('Rede Drive proibida neste teste')};
+  driveToken='token-ficticio';render();await driveSync();
+ });
+ await page.getByRole('button',{name:'Conferir e resolver',exact:true}).waitFor({state:'visible'});
+ assert.match(await page.locator('#driveStatus').innerText(),/Nenhum progresso foi enviado/);
+ assert.equal(await page.evaluate(()=>driveRecoveryBlocked()),true);
+ await page.getByRole('button',{name:'Conferir e resolver',exact:true}).click();
+ const dialog=page.getByRole('dialog',{name:'Conferir históricos de estudos'});
+ await dialog.waitFor({state:'visible'});
+ assert.equal(await dialog.getByRole('button',{name:'Usar a cópia deste aparelho no Drive',exact:true}).count(),0);
+ await dialog.getByRole('button',{name:'Usar a cópia do Drive neste aparelho',exact:true}).click();
+ await page.waitForFunction(()=>!driveBusy&&!driveRecoveryBlocked()&&driveBase==='current-head',{},{timeout:15000});
+ await saved(page);
+ const recovered=await page.evaluate(async()=>{
+  const proof=await studyCheckpointRead(driveOfflineBaseKey),rows=await listStudyCheckpoints();
+  const row=rows.find(r=>r.reason==='antes-restauracao');
+  const old=await decodeStudyCheckpoint(await studyCheckpointRead('study-checkpoint:'+row.id));
+  return {base:driveBase,name:plan().name,cards:state.cards.length,oldName:old.plans[old.active].name,oldMinutes:old.plans[old.active].focusHistory[0].ms,
+    proofValid:proof.id===driveBase&&proof.owner==='conta-ficticia'&&proof.digest===await checkpointDigest(proof.data),writes:window.fixtureDriveWrites};
+ });
+ assert.deepEqual(recovered,{base:'current-head',name:'Histórico atualizado fictício',cards:4416,oldName:'Chromebook antigo fictício',oldMinutes:120000,proofValid:true,writes:0});
+ await page.reload();await ready(page);
+ assert.deepEqual(await page.evaluate(()=>[driveBase,plan().name,state.cards.length,driveRecoveryBlocked()]),['current-head','Histórico atualizado fictício',4416,false]);
+ assert.deepEqual(errors,[]);await context.close();
+ checks.push('Aparelho antigo: referência fora da rotação, recuperação somente leitura, conta, checkpoint e base offline persistidos no IndexedDB');
+}
+
 async function run(){
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
  const origin='http://127.0.0.1:'+server.address().port;
  browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{})});
  await checkGlobalRoute(origin);
+ await checkStaleDriveDevice(origin);
  await checkCountdownRelease(origin);
  await checkIndependentGoal(origin);
  const desktop=await startContext(origin,{width:1365,height:900}),{page,context}=desktop;

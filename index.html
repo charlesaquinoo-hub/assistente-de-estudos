@@ -6104,7 +6104,10 @@ function commonDriveAncestor(left,right,files){
  if(common.size&&latest.length!==1)throw Error('Conflito em estudos.bases. Há bases comuns independentes; as revisões foram preservadas para conferência.');
  return latest[0]||'';
 }
-function chooseDriveRecovery(local,remote){
+function driveBaseUnavailable(id,map){
+ return !!id&&(!map.has(id)||!!map.get(id).archived&&!(typeof driveRotationView!=='undefined'&&driveRotationView?.previous?.has(id)));
+}
+function chooseDriveRecovery(local,remote,readOnly=false){
  const dialog=document.createElement('dialog');
  dialog.setAttribute('aria-label','Conferir históricos de estudos');
  const copies=[local,...remote];
@@ -6113,7 +6116,7 @@ function chooseDriveRecovery(local,remote){
   const s=driveRecoverySummary(data);
   return s.plans+' objetivos · '+s.cards+' cartões · '+s.logs+' registros de questões · '+s.focus+' sessões de estudo · '+s.quizzes+' quizzes';
  };
- dialog.innerHTML='<h2>Conferir históricos</h2><p>Se escolher uma cópia inteira, o que existe só na outra não será combinado. Baixe as cópias antes de escolher se quiser preservar os dois lados fora do app.</p>'+copies.map((data,i)=>'<section class="box"><h3>'+label(i)+'</h3><p>'+details(data)+'</p><p>Objetivos: '+esc(data.plans.map(p=>p.name).join(', ')||'nenhum')+'</p><div class="actions"><button type="button" data-action="download" data-copy="'+i+'">Baixar '+(i?'cópia do Drive':'cópia deste aparelho')+'</button>'+(!i||remote.length===1?'<button type="button" data-action="choose" data-copy="'+i+'">'+(i?'Usar a cópia do Drive neste aparelho':'Usar a cópia deste aparelho no Drive')+'</button>':'')+'</div></section>').join('')+(remote.length>1?'<p>O Drive tem mais de uma cópia em conflito. Você pode baixar cada uma e manter tudo pausado, ou confirmar a cópia deste aparelho como referência.</p>':'')+'<button type="button" data-action="cancel" autofocus>Decidir depois</button>';
+ dialog.innerHTML='<h2>Conferir históricos</h2>'+(readOnly?'<p>Este aparelho está vinculado a uma versão antiga que não pôde ser confirmada. Confira se esta é a mesma conta Google. Você pode abrir a versão atual do Drive neste aparelho, sem enviar ou apagar arquivos no Drive. A cópia local será preservada antes da troca. Se houver estudos offline, baixe os dois históricos para conferência: eles não serão combinados automaticamente.</p>':'<p>Se escolher uma cópia inteira, o que existe só na outra não será combinado. Baixe as cópias antes de escolher se quiser preservar os dois lados fora do app.</p>')+copies.map((data,i)=>'<section class="box"><h3>'+label(i)+'</h3><p>'+details(data)+'</p><p>Objetivos: '+esc(data.plans.map(p=>p.name).join(', ')||'nenhum')+'</p><div class="actions"><button type="button" data-action="download" data-copy="'+i+'">Baixar '+(i?'cópia do Drive':'cópia deste aparelho')+'</button>'+((!i&&!readOnly||i&&remote.length===1)?'<button type="button" data-action="choose" data-copy="'+i+'">'+(i?'Usar a cópia do Drive neste aparelho':'Usar a cópia deste aparelho no Drive')+'</button>':'')+'</div></section>').join('')+(remote.length>1?'<p>O Drive tem mais de uma cópia em conflito. Você pode baixar cada uma e manter tudo pausado.'+(!readOnly?' Ou confirmar a cópia deste aparelho como referência.':' Não é seguro escolher uma versão atual automaticamente.')+'</p>':'')+'<button type="button" data-action="cancel" autofocus>Decidir depois</button>';
  return new Promise(resolve=>{
   let choice=null;
   dialog.addEventListener('close',()=>{dialog.remove();resolve(choice)},{once:true});
@@ -6122,7 +6125,8 @@ function chooseDriveRecovery(local,remote){
    const i=Number(b.dataset.copy);
    if(b.dataset.action==='download'){downloadStudySnapshot(copies[i],'meus-estudos-'+(i?'drive-'+i:'aparelho')+'.json');return}
    if(b.dataset.action==='choose'){
-    if(!confirm(i?'Usar o histórico do Drive neste aparelho? A cópia deste aparelho será preservada em Cópias automáticas e não será misturada com a do Drive.':'Enviar a cópia deste aparelho como referência? As cópias anteriores do Drive serão mantidas, mas não serão misturadas.'))return;
+    if(readOnly&&!i||i&&remote.length!==1)return;
+    if(!confirm(i?(readOnly?'Confirma que esta é a conta Google correta? ':'')+'Usar o histórico do Drive neste aparelho? A cópia deste aparelho será preservada em Cópias automáticas e não será misturada com a do Drive.':'Enviar a cópia deste aparelho como referência? As cópias anteriores do Drive serão mantidas, mas não serão misturadas.'))return;
     choice=i?'remote':'local';
    }
    dialog.close();
@@ -6144,13 +6148,16 @@ async function driveRecoverLocal(){
   if(!window.CompressionStream||!window.Worker)throw Error('Atualize o navegador para conferir o histórico do Drive.');
   await studyQueue;
   if(storageBlocked)throw Error('Gravação local bloqueada. Exporte a cópia deste aparelho.');
-  const files=await driveFiles(connection),before=heads(files);
+  const files=await driveFiles(connection),before=heads(files),map=new Map(files.map(f=>[f.id,f]));
+  const readOnly=driveBaseUnavailable(driveBase,map);
+  let owner='';
   if(typeof driveOfflineAccount==='function'){
    const proof=await studyCheckpointRead(driveOfflineBaseKey);
-   if(proof?.id===driveBase&&proof.owner!==await driveOfflineAccount(connection))throw Error('Histórico vinculado a outra conta Google. Reconecte à conta original.');
+   owner=await driveOfflineAccount(connection);
+   if(proof?.id===driveBase&&proof.owner!==owner)throw Error('Histórico vinculado a outra conta Google. Reconecte à conta original.');
   }
-  if(driveBase&&!files.some(f=>f.id===driveBase))throw Error('O histórico vinculado não está nesta conta. Reconecte à conta Google original.');
-  if(files.length&&!before.length)throw Error('Não foi possível identificar a versão atual do Drive. As versões existentes foram mantidas.');
+  if(readOnly&&!owner)throw Error('Não foi possível conferir a conta do Drive. Reconecte à conta Google original.');
+  if((files.length||readOnly)&&!before.length)throw Error('Não foi possível identificar a versão atual do Drive. As versões existentes foram mantidas.');
   processor=openDriveWorker();
   const remote=[];
   for(const id of before)remote.push(await readRevision(id,processor,connection));
@@ -6158,20 +6165,29 @@ async function driveRecoverLocal(){
   if(storageBlocked||connection!==driveToken)throw Error('A gravação ou a conexão mudou. Confira os históricos novamente.');
   if((state.freeTimer||state.plans.some(p=>p.timer)))throw Error('Pare e salve a sessão em andamento antes de conferir os históricos.');
   const edit=driveEdit,previous=state,snapshot=structuredClone(state);
-  const choice=await chooseDriveRecovery(snapshot,remote);
-  if(choice!=='local'&&!(choice==='remote'&&before.length===1)){driveStatus('Conferência cancelada. A sincronização continua pausada e nenhum histórico foi enviado.');return false}
+  const choice=await chooseDriveRecovery(snapshot,remote,readOnly);
+  if(!(choice==='local'&&!readOnly)&&!(choice==='remote'&&before.length===1)){driveStatus('Conferência cancelada. A sincronização continua pausada e nenhum histórico foi enviado.');return false}
   const stable=()=>!storageBlocked&&connection===driveToken&&edit===driveEdit&&state===previous&&!(state.freeTimer||state.plans.some(p=>p.timer));
   await studyQueue;
   const checked=heads(await driveFiles(connection));
   if(!stable()||!equalStudy(checked,before))throw Error('O histórico mudou durante a conferência. Confira novamente; esta tentativa não enviou uma nova versão.');
   if(choice==='remote'){
+   // Recovery from an unavailable revision is strictly read-only. Prepare a new
+   // verified offline base and retain the entire old local snapshot first.
+   const proof=readOnly?await makeOfflineDriveBase(before[0],owner,remote[0],processor):null;
+   if(readOnly&&!proof)throw Error('Não foi possível preparar a base offline. A cópia deste aparelho foi mantida.');
    await createStudyCheckpoint('antes-restauracao',snapshot);
    if(!equalStudy(heads(await driveFiles(connection)),before)||!stable())throw Error('O histórico mudou após a cópia de segurança. A cópia aberta foi mantida.');
    await commitStudyReplacement(remote[0],{previous,edit,base:before[0]});
    const savedEdit=driveEdit;
+   if(proof){
+    await storeOfflineDriveBase(proof,connection);
+    const stored=await studyCheckpointRead(driveOfflineBaseKey);
+    if(stored?.id!==before[0]||stored.owner!==owner||stored.digest!==proof.digest||!(stored.data instanceof Blob)||await checkpointDigest(stored.data)!==proof.digest)throw Error('Cópia do Drive aberta e cópia anterior preservada. Não foi possível confirmar a nova base offline neste aparelho.');
+   }
    if(!equalStudy(heads(await driveFiles(connection)),before)||connection!==driveToken||driveBase!==before[0]||storageBlocked||savedEdit!==driveEdit)throw Error('O histórico mudou. Sua cópia anterior está em Cópias automáticas; confira a sincronização novamente.');
    drivePauseSync(false);driveConflict=false;
-   driveStatus('Cópia do Drive aberta neste aparelho. A cópia anterior está em Cópias automáticas.');
+   driveStatus('Cópia do Drive aberta neste aparelho. A cópia anterior está em Cópias automáticas.'+(readOnly?' Nenhum arquivo do Drive foi enviado ou apagado.':''));
    return true;
   }
   driveStatus('Gravando uma nova revisão. As versões anteriores serão preservadas…');
@@ -6217,16 +6233,22 @@ async function driveSync(){
   try{owner=await driveOfflineAccount(connection)}catch(e){
    assertDriveConnection(connection);
    // Legacy connected histories keep their normal path if identity lookup is unavailable.
-   if(saved?.id===baseId||baseId&&!map.has(baseId))throw e;
+   if(saved?.id===baseId||driveBaseUnavailable(baseId,map))throw e;
   }
   assertDriveConnection(connection);
   if(saved?.id===baseId&&saved.owner!==owner)throw Error('Este histórico está vinculado a outra conta Google. Reconecte à conta original. Nenhum progresso foi enviado.');
  }
  processor=openDriveWorker();
- if(baseId&&(!map.has(baseId)||map.get(baseId).archived&&!driveRotationView.previous.has(baseId))){
-  offlineBase=typeof readOfflineDriveBase==='function'?await readOfflineDriveBase(saved,baseId,owner,tips,map,processor):null;
+ if(driveBaseUnavailable(baseId,map)){
+  try{offlineBase=typeof readOfflineDriveBase==='function'?await readOfflineDriveBase(saved,baseId,owner,tips,map,processor):null}catch(e){
+   assertDriveConnection(connection);driveConflict=true;try{drivePauseSync(true)}catch{}
+   throw Error((e.message||'A base offline não pôde ser confirmada.')+' Use “Conferir e resolver” para recuperar a versão do Drive sem enviar o histórico local.');
+  }
   assertDriveConnection(connection);
-  if(!offlineBase)throw Error('A revisão vinculada não pôde ser confirmada nesta conta. Preserve e exporte o histórico local antes de tentar uma recuperação. Nenhum progresso foi enviado.');
+  if(!offlineBase){
+   driveConflict=true;try{drivePauseSync(true)}catch{}
+   throw Error('A revisão vinculada não pôde ser confirmada nesta conta. Use “Conferir e resolver” para abrir a versão atual do Drive neste aparelho, preservando a cópia local. Nenhum progresso foi enviado.');
+  }
  }
  let head=tips.shift()||'',cloud=await readRevision(head,processor,connection);
  // Immutable revisions keep simultaneous writes on separate branches.

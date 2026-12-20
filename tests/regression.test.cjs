@@ -513,7 +513,7 @@ test('Drive: histórico recebido com diálogo aberto aparece uma vez ao fechar o
       openDriveWorker:()=>({run:async()=>({merged:cloud,sameRemote:true,sameLocal:false}),close(){}}),
       scheduleSave:async()=>{},followCan:()=>false,updateReceiptDrive(){},queueDrive(){throw Error('Unexpected queued sync');},
     });
-    h.declare('driveViewPending').load('refreshDriveView','flushDriveView','updateDeckDrive','driveStatus','assertDriveConnection','driveSync','render');
+    h.declare('driveViewPending').load('refreshDriveView','flushDriveView','updateDeckDrive','driveStatus','assertDriveConnection','driveBaseUnavailable','driveSync','render');
     const registration=APP_SOURCE.match(/^document\.addEventListener\('close',flushDriveView,true\);$/m);
     assert.ok(registration,'O fechamento precisa ser observado em captura: close não borbulha.');
     h.run(registration[0]);assert.equal(closeCapture,true);

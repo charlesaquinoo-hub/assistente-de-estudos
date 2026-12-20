@@ -148,7 +148,7 @@ function harness(options = {}) {
     get confirmCalls() { return confirmCalls; },
   };
   api.load('parents', 'heads', 'ancestors', 'commonDriveAncestor', 'assertDriveConnection', 'cacheDriveRevision', 'writeRevision', 'drivePauseSync',
-    'driveRecoveryBlocked', 'driveConflictMessage', 'driveRecoverySummary', 'driveRecoverLocal',
+    'driveRecoveryBlocked', 'driveConflictMessage', 'driveRecoverySummary', 'driveBaseUnavailable', 'driveRecoverLocal',
     'lockStudyEditing', 'commitStudyReplacement', 'restoreStudyBackup', 'persist', 'queueDrive', 'driveSync');
   return api;
 }
@@ -446,4 +446,73 @@ test('mudança no Drive durante a cópia de segurança impede trocar o históric
  assert.equal(h.saves.length,0);
  assert.equal(h.uploads.length,0);
  assert.equal(h.context.driveSyncPaused,true);
+});
+
+// Older devices may return after the last full revision they saw was rotated.
+// A missing proof must block upload, not prevent a confirmed read-only recovery.
+function staleDevice({choice='remote',proof=null,files,cloud,hooks={},failProof=false}={}){
+ const local=fixture();local.plans[0].name='Aparelho antigo';local.plans[0].focusHistory[0].ms=120000;
+ const fresh=fixture();fresh.plans[0].name='Objetivo atualizado no Drive';fresh.cards.push({...fresh.cards[0],ankiKey:'new-card',q:'Novo cartão'});
+ const h=harness({state:local,files:files||[{id:'new-head',appProperties:{}}],cloud:cloud||{'new-head':fresh},choice,hooks});
+ let stored=proof;
+ h.context.driveOfflineBaseKey='offline-proof';
+ h.context.driveOfflineAccount=async()=> 'conta-a';
+ h.context.studyCheckpointRead=async()=>stored;
+ h.context.readOfflineDriveBase=async()=>null;
+ h.load('makeOfflineDriveBase','checkpointDigest');
+ h.context.storeOfflineDriveBase=async p=>{if(!failProof)stored=p};
+ h.context.chooseDriveRecovery=async (l,r,only)=>{h.readOnly=only;return choice};
+ return {h,local,fresh,get proof(){return stored}};
+}
+test('base inacessível pausa a sincronização e permite baixar a versão atual sem POST ou DELETE',async()=>{
+ const {h,local,fresh}=staleDevice();
+ await h.run('driveSync()');
+ assert.match(h.context.driveMessage,/Conferir e resolver/);
+ assert.equal(h.context.driveSyncPaused,true);assert.equal(h.context.driveConflict,true);
+ assert.equal(h.uploads.length,0);assert.equal(h.saves.length,0);assert.equal(h.reads.length,0);
+ assert.equal(await h.run('driveRecoverLocal()'),true);
+ assert.equal(h.readOnly,true);
+ assert.deepEqual(clone(h.context.state),fresh);
+ assert.deepEqual(h.events.find(e=>e.kind==='checkpoint').state,local);
+ assert.equal(h.context.driveBase,'new-head');assert.equal(h.context.driveSyncPaused,false);
+ assert.equal(h.requests.length,0);assert.equal(h.uploads.length,0);
+ assert.equal(h.files().length,1);
+});
+test('base inacessível não permite promover aparelho antigo nem se a escolha for forjada',async()=>{
+ const {h,local}=staleDevice({choice:'local'});h.pause();
+ assert.equal(await h.run('driveRecoverLocal()'),false);
+ assert.equal(h.readOnly,true);assert.equal(h.requests.length,0);assert.equal(h.saves.length,0);
+ assert.deepEqual(clone(h.context.state),local);assert.equal(h.context.driveSyncPaused,true);
+});
+test('base inacessível e prova de outra conta: não lê nem envia histórico',async()=>{
+ const {h,local}=staleDevice({proof:{id:'prior-base',owner:'conta-b'}});h.pause();
+ assert.equal(await h.run('driveRecoverLocal()'),false);
+ assert.match(h.context.driveMessage,/outra conta Google/);
+ assert.equal(h.reads.length,0);assert.equal(h.requests.length,0);assert.equal(h.saves.length,0);
+ assert.deepEqual(clone(h.context.state),local);
+});
+test('base inacessível com dois heads não permite escolher uma versão como atual',async()=>{
+ const files=[{id:'head-1',appProperties:{}},{id:'head-2',appProperties:{}}];
+ const {h,local}=staleDevice({files,cloud:{'head-1':fixture(),'head-2':fixture()}});
+ h.pause();assert.equal(await h.run('driveRecoverLocal()'),false);
+ assert.equal(h.readOnly,true);assert.equal(h.reads.length,2);
+ assert.equal(h.saves.length,0);assert.equal(h.requests.length,0);assert.deepEqual(clone(h.context.state),local);
+});
+test('base inacessível e falha na cópia de segurança não substitui histórico local',async()=>{
+ const {h,local}=staleDevice({hooks:{checkpoint(){throw Error('sem espaço')}}});h.pause();
+ assert.equal(await h.run('driveRecoverLocal()'),false);
+ assert.equal(h.requests.length,0);assert.equal(h.saves.length,0);assert.deepEqual(clone(h.context.state),local);
+ assert.equal(h.context.driveSyncPaused,true);
+});
+test('base inacessível e falha em guardar nova prova não libera sincronização',async()=>{
+ const {h,local,fresh}=staleDevice({failProof:true});h.pause();
+ assert.equal(await h.run('driveRecoverLocal()'),false);
+ assert.deepEqual(h.events.find(e=>e.kind==='checkpoint').state,local);
+ assert.deepEqual(clone(h.context.state),fresh);assert.equal(h.context.driveBase,'new-head');
+ assert.equal(h.requests.length,0);assert.equal(h.context.driveSyncPaused,true);
+});
+test('base compactada não recuperável é tratada como referência indisponível',()=>{
+ const h=harness();
+ assert.equal(h.run("driveBaseUnavailable('old',new Map([['old',{archived:true}]]))"),true);
+ assert.equal(h.run("driveBaseUnavailable('current',new Map([['current',{}]]))"),false);
 });
