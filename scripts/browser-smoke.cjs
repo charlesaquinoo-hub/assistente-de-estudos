@@ -38,7 +38,7 @@ async function navigate(page,label,mobile=false){
  }else await page.locator((mobile?'.studyMobileNav':'.navGroup')+' [data-act="nav"][data-id="'+label+'"]').click();
 }
 async function startContext(origin,viewport){
- const context=await browser.newContext({viewport,acceptDownloads:true,timezoneId:'America/Sao_Paulo'});
+ const context=await browser.newContext({viewport,hasTouch:viewport.width<=620,isMobile:viewport.width<=620,acceptDownloads:true,timezoneId:'America/Sao_Paulo'});
  await context.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
  await context.addInitScript(({seed,origin})=>{
   // Playwright also evaluates init scripts in the initial about:blank document
@@ -185,6 +185,26 @@ async function checkReading(page,mobile=false){
  const select=async(partial=false)=>page.evaluate(partial=>{const el=[...document.querySelectorAll('#studyPdfPage .textLayer span')].find(x=>x.textContent.includes('Texto de teste'));const range=document.createRange();if(partial){range.setStart(el.firstChild,0);range.setEnd(el.firstChild,5)}else range.selectNodeContents(el);const sel=getSelection();sel.removeAllRanges();sel.addRange(range);keepSelection()},partial);
  const waitMarks=()=>page.waitForFunction(()=>document.querySelectorAll('.studyMarkLayer i').length>0&&document.querySelector('#studyPdfStatus').textContent==='');
  await open();
+ assert.equal(await page.locator('#readingTopic').inputValue(),'');
+ await select(true);assert.ok(await page.locator('[data-reading-mark=yellow]').isDisabled());
+ await page.locator('#readingTopic').selectOption('t1');await page.waitForFunction(()=>!!document.querySelector('.studyMarkLayer'));
+ if(mobile){
+  assert.ok(!await page.locator('#readingPageSlider').isVisible());
+  for(let i=0;i<3;i++)await page.locator('#pdfZoomIn').click();
+  await page.waitForFunction(()=>!!document.querySelector('.studyMarkLayer')&&reader.zoom>1);
+  await page.locator('#studyPdfScroll').evaluate(el=>window.scrollBy(0,el.getBoundingClientRect().top-80));
+  const y=await page.evaluate(()=>scrollY),session=await page.context().newCDPSession(page);
+  await session.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:150,y:500}]});
+  for(const y of [470,435,400,365,330,295,260,225,190,155]){await session.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:150,y}]});await page.evaluate(()=>new Promise(requestAnimationFrame))}
+  await session.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  await page.waitForFunction(y=>scrollY>y+100,y);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2&&scrollX===0));
+  const nav=await page.locator('.studyMobileNav').boundingBox();
+  assert.ok(Math.abs(nav.x)<1&&Math.abs(nav.width-390)<1&&nav.height<=62,JSON.stringify(nav));
+  for(let i=0;i<3;i++)await page.locator('#pdfZoomOut').click();
+  await page.waitForFunction(()=>!!document.querySelector('.studyMarkLayer')&&reader.zoom===1);
+  checks.push('PDF ampliado com gesto de toque: a página rola para baixo e a barra cabe na tela');
+ }
  assert.equal(await page.evaluate(()=>reader.pages[1].text),null,'Páginas seguintes ainda não extraídas');
  await select(true);await page.locator('[data-reading-mark=yellow]').click();await saved(page);await waitMarks();
  assert.equal(await page.evaluate(()=>state.notes.length),1);
@@ -245,6 +265,7 @@ function stressReadingPdf(){
  const start=Buffer.byteLength(pdf);pdf+='xref\n0 '+offsets.length+'\n0000000000 65535 f \n'+offsets.slice(1).map(n=>String(n).padStart(10,'0')+' 00000 n \n').join('')+'trailer\n<< /Size '+offsets.length+' /Root 1 0 R >>\nstartxref\n'+start+'\n%%EOF\n';return Buffer.from(pdf);
 }
 async function checkReadingStress(page){
+ await page.locator('#readingTopic').selectOption('t1');
  await page.locator('#readingFile').setInputFiles({name:'stress-publico-ficticio.pdf',mimeType:'application/pdf',buffer:stressReadingPdf()});
  const wait=()=>page.waitForFunction(()=>!reader.loading&&!!document.querySelector('#studyPdfPage .studyMarkLayer')&&document.querySelector('#studyPdfStatus').textContent==='');
  await wait();
@@ -510,6 +531,35 @@ async function run(){
  assert.ok(await mobile.page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2));
  await checkMobileMissions(mobile.page);
  await checkReading(mobile.page,true);
+ await mobile.page.evaluate(()=>{const p=plan();state.topics.push({id:'ad-test',name:'Despacho aduaneiro',subject:'Legislação Aduaneira',group:'Legislação Aduaneira',inc:null,source:'Fictício'});p.ids.push('ad-test');p.localIds.push('ad-test');p.weights['Legislação Aduaneira']=1;render()});
+ await mobile.page.locator('#readingTopic').selectOption('t1');
+ const classificationPdf={name:'classificacao-ficticia.pdf',mimeType:'application/pdf',buffer:sampleReadingPdf()};
+ await mobile.page.locator('#readingFile').setInputFiles(classificationPdf);
+ await mobile.page.waitForFunction(()=>!!document.querySelector('.studyMarkLayer')&&!document.querySelector('#studyPdfStatus').textContent);
+ await mobile.page.locator('[data-act=readNext]').click();
+ await mobile.page.waitForFunction(()=>!!document.querySelector('.studyMarkLayer')&&document.querySelector('#studyPdfPage .textLayer span')?.textContent.includes('Segunda'));
+ await mobile.page.evaluate(()=>{const r=document.createRange();r.selectNodeContents(document.querySelector('#studyPdfPage .textLayer span'));getSelection().removeAllRanges();getSelection().addRange(r);keepSelection()});
+ await mobile.page.locator('[data-reading-mark=green]').click();await saved(mobile.page);
+ const book=mobile.page.locator('#bookSubject');
+ await book.selectOption('Legislação Aduaneira');assert.ok(await mobile.page.locator('[data-act=printBook]').isDisabled());
+ await book.selectOption('Português');assert.ok(await mobile.page.locator('[data-act=printBook]').isEnabled());
+ const note=mobile.page.locator('[data-act=editNote]').first();
+ const key=await note.getAttribute('data-id'); const beforeNote=await mobile.page.evaluate(id=>structuredClone(state.notes.find(n=>n.id===id)),key);
+ await note.click();await mobile.page.locator('[name=noteTopic]').selectOption('ad-test');await mobile.page.locator('#form button[type=submit],#form button.primary').click();await saved(mobile.page);
+ assert.deepEqual(await mobile.page.evaluate(id=>state.notes.find(n=>n.id===id),key),{...beforeNote,topic:'ad-test'});
+ await book.selectOption('Legislação Aduaneira');assert.ok(await mobile.page.locator('[data-act=printBook]').isEnabled());
+ checks.push('Apostila: lista matérias sem trechos e permite mover um trecho sem perder o grifo');
+ await mobile.page.reload();await ready(mobile.page);
+ assert.deepEqual(await mobile.page.evaluate(id=>state.notes.find(n=>n.id===id),key),{...beforeNote,topic:'ad-test'});
+ await navigate(mobile.page,'PDF e resumo',true);
+ await mobile.page.locator('#readingFile').setInputFiles(classificationPdf);
+ await mobile.page.waitForFunction(()=>!!document.querySelector('.studyMarkLayer')&&!document.querySelector('#studyPdfStatus').textContent);
+ await mobile.page.locator('[data-act=readPrev]').click();
+ await mobile.page.waitForFunction(()=>reader.index===0&&!!document.querySelector('.studyMarkLayer'));
+ assert.equal(await mobile.page.locator('.studyMarkLayer i').count(),0);
+ await mobile.page.locator('[data-act=sourcePage]').click();
+ await mobile.page.waitForFunction(()=>reader.index===1&&reader.topic==='ad-test'&&document.querySelectorAll('.studyMarkLayer i').length>0);
+ checks.push('Após reabrir o PDF, Ir à página recupera o assunto e o grifo reclassificado');
  await checkCardCsv(mobile.page);
  assert.deepEqual(mobile.errors,[]);await mobile.context.close();
  checks.push('viewport móvel: cinco destinos, menu Mais, busca e ausência de transbordamento horizontal');
