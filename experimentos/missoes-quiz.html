@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Experimento — Jogos / Missões</title>
+<style>
+:root{color-scheme:dark;font-family:system-ui,sans-serif;background:#111827;color:#edf5ff}*{box-sizing:border-box}body{margin:0;padding:16px}main{width:min(100%,620px);margin:auto}.muted{color:#b5c4d6}h1{font-size:1.4rem}nav{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0}button{font:inherit;cursor:pointer;border:1px solid #58718b;border-radius:11px;padding:12px 14px;min-height:44px;background:#213b54;color:#fff}button:hover{background:#2c5073}button:focus-visible{outline:3px solid #a8daff;outline-offset:2px}button[disabled]{opacity:.65;cursor:not-allowed}.card{background:#1c2b3e;border:1px solid #425b73;border-radius:16px;padding:18px;margin:12px 0}.question{font-size:clamp(17px,2.6vw,27px);line-height:1.4;font-weight:650;overflow-wrap:anywhere}.options{display:grid;gap:10px}.options button{text-align:left}.status{font-size:1.15rem;font-weight:700}.waterroom{height:128px;position:relative;border:2px solid #7299b4;border-radius:12px;overflow:hidden;background:#152b43;display:grid;place-items:center}.water{position:absolute;left:0;right:0;bottom:0;height:0;background:#2c9bd0a8;transition:height .5s linear}.person{position:relative;z-index:1;font-size:3.5rem}.waterroom:after{content:"SAÍDA";position:absolute;right:8px;top:8px;color:#d7e8f6;font-size:.7rem;border:1px solid #8cacc4;padding:4px;border-radius:5px}#feedback{min-height:58px;line-height:1.5}small{display:block;line-height:1.5}.notice{border-left:3px solid #ffcf87;padding-left:12px}</style></head>
+<body><main><p class="muted">Assistente de Estudos · laboratório isolado (não integrado à produção)</p>
+<h1>🎮 Jogos <span class="muted">/ Missões</span></h1>
+<nav aria-label="Modalidades"><button type="button" aria-current="page">🌊 Fuga Submersa · teste</button><button type="button" disabled title="Futuro experimento">💣 Desarme · em estudo</button></nav>
+<section class="card"><p class="muted">Questão demonstrativa · Direito Administrativo · tempo máximo opcional 2min30s</p>
+<div class="waterroom" role="img" aria-label="Sala fictícia. A água sobe gradualmente apenas durante a missão."><div class="water" id="water"></div><span class="person" aria-hidden="true">🧑‍🚀</span></div>
+<p class="status" id="clock" role="timer" aria-live="off">02:30</p>
+<p class="question">Qual princípio exige que a Administração Pública atue de acordo com a lei?</p>
+<div class="options" id="choices"><button type="button" data-right="0">A. Publicidade</button><button type="button" data-right="1">B. Legalidade</button><button type="button" data-right="0">C. Eficiência</button><button type="button" data-right="0">D. Impessoalidade</button></div>
+<p id="feedback" aria-live="polite">O cronômetro só começa quando você inicia. Este exemplo não registra respostas nem altera estudos.</p>
+<div><button type="button" id="start">Iniciar missão</button> <button type="button" id="reset">Reiniciar</button></div>
+</section>
+<p class="muted notice"><strong>Segurança pedagógica:</strong> o prazo não deve prejudicar notas ou sequência de estudos. Explicações permanecem acessíveis quando o tempo acaba. A pressão deve poder ser desligada. O tamanho reduzido aplica-se ao enunciado do teste, não a todos os textos da interface.</p>
+<small class="muted">Protótipo experimental independente. Não é a tela oficial de jogos e não altera o arquivo principal, banco de dados ou sincronização.</small>
+</main><script>
+(()=>{const total=150,clock=document.getElementById('clock'),water=document.getElementById('water'),feedback=document.getElementById('feedback'),choices=[...document.querySelectorAll('#choices button')];let time=total,timer=null,active=false,finished=false,last=0;
+function paint(){clock.textContent=String(Math.floor(time/60)).padStart(2,'0')+':'+String(time%60).padStart(2,'0');water.style.height=(100*(total-time)/total)+'%'}
+function stop(){clearInterval(timer);timer=null;active=false}
+function finish(message){stop();finished=true;choices.forEach(x=>x.disabled=true);feedback.textContent=message+' Explicação: o princípio da legalidade vincula a Administração à lei.'}
+function tick(){if(!active)return;const elapsed=Math.floor((Date.now()-last)/1000);if(elapsed<1)return;time=Math.max(0,time-elapsed);last+=elapsed*1000;paint();if(time===0)finish('Tempo encerrado: a personagem escapou pela saída de segurança. Você pode estudar a explicação sem penalidade.')}
+document.getElementById('start').onclick=()=>{if(active||finished)return;active=true;last=Date.now();feedback.textContent='Missão iniciada. Escolha a alternativa correta antes que a sala inunde.';timer=setInterval(tick,200)};
+document.getElementById('reset').onclick=()=>{stop();finished=false;time=total;choices.forEach(x=>x.disabled=false);feedback.textContent='Pronto para outra tentativa. Clique em Iniciar missão.';paint()};
+choices.forEach(x=>x.onclick=()=>{if(!active||finished)return;finish(x.dataset.right==='1'?'Acertou! A comporta foi aberta.':'Ainda não! Esta missão terminou, mas você pode revisar o conceito.')});paint();
+})();
+</script></body></html>
