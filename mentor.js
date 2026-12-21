@@ -47,7 +47,10 @@ function plannedSubjects(items,p){
    const durations=basis.filter(e=>done(e)&&spent.get(e.t.id)>=1).map(e=>spent.get(e.t.id)).sort((a,b)=>a-b);
    const unit=durations.length>=3?durations[Math.floor(durations.length/2)]:null;
    const remaining=basis.filter(e=>!done(e)).length;
-   const cost=unit&&remaining?unit*remaining:null;
+   // A completed-topic median is not a credible forecast if a pending item
+   // already took longer. Suppress both the estimate and the finishing bonus.
+   const overrun=!!unit&&basis.some(e=>!done(e)&&spent.get(e.t.id)>unit);
+   const cost=unit&&remaining&&!overrun?unit*remaining:null;
    const risk=es.some(e=>e.measuredMinimumRisk);
    const active=basis.some(e=>!done(e)||e.decision?.band==='Baixo');
    const reliable=w.kind!=='Divisão estimada'&&w.kind!=='Histórico'&&!/estimad|provis[oó]ri/i.test(w.source||'');
@@ -62,14 +65,14 @@ function plannedSubjects(items,p){
    const efficiency=cost?Math.min(1,Math.sqrt(240/cost)):1;
    const finish=comparable&&weighted&&cost&&remaining?end*.15*coverage*efficiency:0;
    const factor=1+Math.min(.30,need*efficiency*.4+finish);
-   rows.set(g,{coverage,weighted,cost,active,risk,last:last.get(g)||0,factor,weight:w.value*factor});
+   rows.set(g,{coverage,weighted,cost,overrun,active,risk,last:last.get(g)||0,factor,weight:w.value*factor});
   }
   const latest=Math.max(0,...last.values());
   const resume=latest>0&&calendarGap(today,dayKey(new Date(latest)))>=3&&!p.mentor?.pause;
   return {manual,fair,rows,topicLast,today,general,resume};
  }
- function rotation(ctx,minutes,phase){
-  const seats=minutes.reduce((n,m)=>n+(m>0?theoryLimit(m,phase):0),0);
+ function rotation(ctx,minutes,phase,thirdLight=false){
+  const seats=minutes.reduce((n,m)=>n+(m>0?theoryLimit(m,phase,thirdLight):0),0);
   const live=[...ctx.balance.rows].filter(([g,r])=>r.active&&ctx.weights.get(g).value>0);
   return {today:ctx.balance.today,interval:seats?Math.max(3,Math.ceil((ctx.balance.fair?7:14)*live.length/seats)):Infinity,
    last:new Map([...ctx.balance.rows].map(([g,r])=>[g,r.last])),topics:new Map(ctx.balance.topicLast)};
@@ -207,7 +210,34 @@ function groupedEvidence(items,now){
    Baixa:{Baixo:'Investimento seletivo',Médio:'Revisão econômica',Alto:'Manutenção espaçada'}};
   const base=band==='A medir'?'Diagnóstico com questões inéditas':grid[relevance]?.[band]||'Verificar relevância antes de ampliar o estudo';
   const action=risk?'Proteger mínimo eliminatório':prerequisite?'Destravar conteúdo prioritário':base;
-  return {relevance:relevance||'A confirmar',band,action,goal,factor};
+  const observed=n&&!a.prior?100*x/n:null;
+  const confidence=observed===null?'sem amostra recente':!measured?'amostra inicial':
+   band==='Médio'?'domínio ainda inconclusivo':'faixa sustentada pela amostra';
+  return {observed,confidence,relevance:relevance||'A confirmar',band,action,goal,factor};
+ }
+ function evidenceLabel(d){
+  if(d.observed===null)return d.confidence;
+  return d.observed.toLocaleString('pt-BR',{maximumFractionDigits:1})+'% observados · meta '+d.goal+'% · '+d.confidence;
+ }
+ function moduleSignals(p,modules,byGroup,performance){
+  const atRisk=new Set(),attention=new Set();
+  for(const mod of modules||[]){
+   const rows=mod.groups.map(g=>{
+    const a=(byGroup.get(g)||[]).map(t=>performance.get(t.id)).filter(Boolean);
+    return {g,n:sum(a.map(x=>x.recentN)),ok:sum(a.map(x=>x.recentOK)),
+     dates:new Set(a.flatMap(x=>[...x.recentDates])).size,q:p.examWeights?.[g]?.questions};
+   });
+   if(!rows.length||!mod.minimum)continue;
+   const threshold=mod.minimum/100;
+   const representative=rows.every(r=>r.n>=20&&r.dates>=2&&Number.isFinite(r.q)&&r.q>0);
+   const below=representative&&sum(rows.map(r=>r.q*r.ok/r.n))<threshold*sum(rows.map(r=>r.q));
+   for(const r of rows){
+    if(!r.n||r.ok/r.n>=threshold)continue;
+    if(below&&observedRange(r.ok,r.n).upper<threshold)atRisk.add(r.g);
+    else attention.add(r.g);
+   }
+  }
+  return {atRisk,attention};
  }
  function records(items,now,p){
   const m=new Map(items.map(t=>[t.id,{t,n:0,ok:0,dates:new Set(),recentDates:new Set(),last:0,recentN:0,recentOK:0}]));
@@ -346,15 +376,7 @@ function groupedEvidence(items,now){
    buckets.get(t.group).push(ctx.entries.get(t.id));
   }
   const review=items.filter(t=>p.stages?.[t.id]===2);
-  const risks=new Set(),byGroup=ctx.byGroup;
-  const official=isRfb26(p)?evidence26(p,+today):null;
-  for(const [g,list] of byGroup){
-   const sample=list.map(t=>ctx.entries.get(t.id)?.performance).filter(Boolean);
-   const dates=new Set(sample.flatMap(a=>[...(a.recentDates||[])]));
-   const n=sum(sample.map(x=>x.recentN)),ok=sum(sample.map(x=>x.recentOK));
-   const rr=official&&official[group26(g)];
-   if(rr?.zero||rr?.danger||n>=20&&dates.size>=2&&ok/n<.5)risks.add(g);
-  }
+  const risks=new Set([...ctx.balance.rows].filter(([,row])=>row.risk).map(([g])=>g));
   const groups=[...buckets].map(([g,entries])=>{
    const ranked=studyTopicOrder(entries,p,ctx),pending=ranked.slice(),pool=[];
    while(pending.length){
@@ -421,9 +443,9 @@ function groupedEvidence(items,now){
  // Common capability/envelope for daily agenda and horizon. Minutes are liquid;
  // pauses are separate recommendations, not deductions from recorded study.
  const minContinuation=15;
- function dayFit(minutes,phase='pre'){
+ function dayFit(minutes,phase='pre',thirdLight=false){
   const m=minutes<minContinuation?0:Math.max(0,Math.min(720,Math.floor(minutes)||0));
-  const subjects=!m?0:m<90?1:m<180?2:m<300?3:4;
+  const subjects=!m?0:m<90?1:(m<180||(m<240&&!thirdLight))?2:m<300?3:4;
   const theories=!m?0:m<90?1:m<360?2:3;
   const blocks=!m?0:m<90?1:m<=120?2:m<210?3:m<300?4:m<360?5:m<=420?5:Math.ceil(m/80);
   const target=blocks?Math.min(90,Math.ceil(m/blocks)):0;
@@ -432,7 +454,7 @@ function groupedEvidence(items,now){
    minimum:{theory:m<=60?25:40,practice:20,practiceHard:30,maintenance:20,diagnostic:15,consolidation:20,continuation:minContinuation},
    pause:m>=90?10:5};
  }
- function theoryLimit(minutes,phase){return dayFit(minutes,phase).subjects}
+ function theoryLimit(minutes,phase,thirdLight=false){return dayFit(minutes,phase,thirdLight).subjects}
  function isTheorySlot(s){return !s.review&&!s.mixed&&!s.discursive&&(!s.activity||s.activity==='theory'||s.activity==='continuation')}
  function isHighSlot(s){return !!(s.mixed||s.discursive||s.activity==='practiceHard'||isTheorySlot(s)&&s.activity!=='continuation')}
  const activityLabels={practiceHard:'Questões complexas / recuperação',theory:'Teoria / aprofundamento',practice:'Questões dirigidas',maintenance:'Manutenção',diagnostic:'Diagnóstico',consolidation:'Consolidação ativa',continuation:'Estudo breve / continuidade'};
@@ -447,7 +469,7 @@ function groupedEvidence(items,now){
  function committedMinutes(p,key,slots,now){
   const used=new Map(),locked=new Map(),ids=new Set(p.ids);
   const add=(map,id,min)=>map.set(id,(map.get(id)||0)+min);
-  const activityKey=s=>JSON.stringify([s.id,s.review?'review':s.discursive?'discursive':s.mixed?'mixed':'study']);
+  const activityKey=s=>JSON.stringify([s.id,s.cardsOnly?'cards':s.review?'review':s.discursive?'discursive':s.mixed?'mixed':'study']);
   for(const s of slots)if(ids.has(s.id))add(locked,activityKey(s),s.min);
   for(const f of p.focusHistory||[]){
    if(!ids.has(f.id)||!Number.isFinite(f.ended)||f.ended>+now||!Number.isFinite(f.ms)||f.ms<=0)continue;
@@ -464,6 +486,11 @@ function groupedEvidence(items,now){
  }
  // Same retained workload as the daily agenda: minutes alone cannot restore
  // a heavy-study seat already used by a theory, complex practice or simulation.
+ function reviewUsed(p,key,slots,now){
+  // Reuse the same max(recorded, reserved) accounting as the daily agenda.
+  return committedMinutes({...p,timer:p.timer?.review?p.timer:null,focusHistory:(p.focusHistory||[]).filter(f=>f.review)},
+   key,slots.filter(s=>s.review),now);
+ }
  function projectionHigh(slots){
   return {count:slots.filter(isHighSlot).length,minutes:sum(slots.filter(s=>isHighSlot(s)||s.activity==='continuation').map(s=>s.min))};
  }
@@ -473,7 +500,7 @@ function groupedEvidence(items,now){
    if(key<today)continue;
    const cards=previous.find(d=>d.date===key)?.slots||[];
    const active=p.timer?.date===key?(focusSlotAt(p,p.timer)||(!p.timer.reviewReminder&&cards.find(s=>!s.done&&s.id===p.timer.id&&!!s.review===!!p.timer.review))):null;
-   const contacted=new Set((p.focusHistory||[]).filter(f=>!f.manualId&&f.ms>=60000&&f.ended<=+now&&(f.date||dayKey(new Date(f.ended)))===key).map(f=>f.id));
+   const contacted=new Set((p.focusHistory||[]).filter(f=>!f.manualId&&!f.review&&f.ms>=60000&&f.ended<=+now&&(f.date||dayKey(new Date(f.ended)))===key).map(f=>f.id));
    const seen=new Set(),locked=cards.filter(s=>{
     if(!p.ids.includes(s.id))return false;
     if(s.review)return s.done||s===active;
@@ -681,18 +708,21 @@ function postSetup(root,save,p){
  input.onchange=()=>load26(false);load26(true);
 }
 function evidence26(p,now){
+ const cut=dayPlus(new Date(now),-27);cut.setHours(0,0,0,0);
  const scores=subjects.map(()=>({n:0,ok:0})),ids=new Map(topics().map(t=>[t.id,group26(t.group)]));
  for(const l of planLogs(p)){
-  const s=scores[ids.get(l.id)];if(s&&l.fresh&&l.time<=now&&l.time>=now-28*86400000){s.n+=l.n;s.ok+=l.ok}
+  const s=scores[ids.get(l.id)];if(s&&l.fresh&&l.time<=now&&l.time>=+cut){s.n+=l.n;s.ok+=l.ok}
  }
  const exam=Object.values(p.externalMocks||{}).filter(m=>m.date<=dayKey(new Date(now))&&mockReadiness(m)).sort((a,b)=>b.date.localeCompare(a.date))[0];
- const checks=exam&&mockReadiness(exam);
+ const stale=!!exam&&calendarGap(dayKey(new Date(now)),exam.date)>=28;
+ const checks=exam&&!stale&&mockReadiness(exam);
  return scores.map((s,i)=>{
   const row=exam?.rows.find(r=>identify(r.subject)===i);
-  const danger=!!checks&&(i<7?checks.basic<30:checks.specific<40);
-  const zero=row?.correct===0;
+  const moduleBelow=!!checks&&(i<7?checks.basic<30:checks.specific<40);
+  const danger=moduleBelow&&!!row&&row.correct*2<row.total;
+  const zero=!!checks&&row?.correct===0;
   const factor=(danger?1.25:1)*(zero?2:1)*(s.n>=20&&s.ok*2<s.n?1.2:1);
-  return {...s,zero,danger,factor,exam:exam?.date,correct:row?.correct}
+  return {...s,zero,danger,moduleBelow,stale,factor,exam:exam?.date,correct:row?.correct}
  })
 }
 function postInfo(p,now){
@@ -704,11 +734,11 @@ function postInfo(p,now){
  <details><summary>${old.length} assuntos concluídos preservados no acervo anterior</summary><p>O programa contém 766 entradas, inclusive títulos numerados. Consulte abaixo as referências antigas. Confira a cobertura e ajuste em Assuntos quando necessário.</p>${old.map(t=>'<p>'+esc(t.subject+' · '+t.name)+'</p>').join('')||'Nenhum assunto anterior marcado como concluído.'}</details>
  <p>Específicas valem 160 de 220 pontos. Mínimos de 30/60 nas básicas e 40/80 nas específicas. Nenhuma disciplina pode ficar zerada.</p>
  <p>Discursiva pela manhã · 20 a 30 linhas sobre Tributário e Previdenciário. Mínimo de 15/30. A correção depende da classificação.</p>
- <p>${data[0].exam?'Último simulado compatível em '+br(data[0].exam):'Ainda sem simulado compatível'}. Inéditas dos últimos 28 dias incluem o histórico da disciplina.</p>
- ${[0,7].map((start,i)=>'<details><summary>'+(i?'Específicas · 160 pontos':'Básicas · 60 pontos')+(data[start].danger?' · abaixo do mínimo':'')+'</summary>'+subjects.slice(start,i?11:7).map(s=>{
+ <p>${data[0].exam?'Último simulado compatível em '+br(data[0].exam)+(data[0].stale?' · histórico antigo, refaça o diagnóstico. Sem prioridade automática por este resultado':''):'Ainda sem simulado compatível'}. Inéditas dos últimos 28 dias incluem o histórico da disciplina.</p>
+ ${[0,7].map((start,i)=>'<details><summary>'+(i?'Específicas · 160 pontos':'Básicas · 60 pontos')+(data[start].moduleBelow?' · abaixo do mínimo':'')+'</summary>'+subjects.slice(start,i?11:7).map(s=>{
   const a=data[s.k];return '<p><strong>'+esc(s.name)+' · '+s.points+' pts</strong><br>'+(a.n?a.ok+'/'+a.n+' inéditas':'Sem inéditas recentes')+(a.exam?' · simulado '+a.correct+'/'+s.n:'')+(a.zero?' · atenção ao zero':'')+'</p>'
  }).join('')+'</details>').join('')}
- <small>Critérios do Mentor, ajustados sobre os pesos oficiais. Multiplicamos por 2 se houve zero no último simulado compatível, por 1,25 se o módulo ficou abaixo do mínimo e por 1,2 se os acertos recentes ficaram abaixo da metade em pelo menos 20 inéditas. Os fatores podem se combinar. Não são previsões de nota.</small>
+ <small>Critérios do Mentor, ajustados sobre os pesos oficiais. Multiplicamos por 2 se houve zero no último simulado compatível dos últimos 28 dias, por 1,25 se nesse simulado o módulo ficou abaixo do mínimo e a matéria abaixo de 50% e por 1,2 se os acertos recentes ficaram abaixo da metade em pelo menos 20 inéditas. Os fatores podem se combinar. Não são previsões de nota.</small>
  <p><a href="${link26}" target="_blank" rel="noopener noreferrer">Edital oficial e conteúdo detalhado ↗</a></p></section>`
 }
 
@@ -727,14 +757,16 @@ function mockReadiness(test){
   const ids=new Set(p.ids),selected=new Map(items.map(t=>[t.id,t]));
   const byId=new Map(),spent=new Map();let due=0;
   for(const c of state.cards)if(ids.has(c.id)&&!c.removed&&!c.ankiHeld&&c.due<=+now)due++;
-  for(const f of focusTimeSummary(p,0,+now).sessions)if(!f.mixed)spent.set(f.id,(spent.get(f.id)||0)+f.ms/60000);
+  for(const f of focusTimeSummary(p,0,+now).sessions)if(!f.mixed&&!f.review&&!f.discursive)spent.set(f.id,(spent.get(f.id)||0)+f.ms/60000);
   for(const l of planLogs(p)){
    if(!selected.has(l.id)||!l.fresh||!Number.isFinite(l.time)||l.time>+now||dayKey(new Date(l.time))<current.start)continue;
    const r=byId.get(l.id)||{name:selected.get(l.id).name,n:0,ok:0,id:l.id};
    r.ok+=l.ok;r.n+=l.n;byId.set(l.id,r);
   }
-  const samples=items.filter(t=>p.stages?.[t.id]===2&&spent.has(t.id)).map(t=>spent.get(t.id)).sort((a,b)=>a-b);
-  const unit=samples.length>=3?Math.max(1,Math.round((samples[Math.floor(samples.length/2)]+samples[Math.floor((samples.length-1)/2)])/2)):0;
+  const samples=items.filter(t=>p.stages?.[t.id]===2&&spent.get(t.id)>=1).map(t=>spent.get(t.id)).sort((a,b)=>a-b);
+  const median=samples.length>=3?Math.max(1,Math.round((samples[Math.floor(samples.length/2)]+samples[Math.floor((samples.length-1)/2)])/2)):0;
+  const overrun=!!median&&items.some(t=>p.stages?.[t.id]!==2&&spent.get(t.id)>median);
+  const unit=overrun?0:median;
   const mocks=Object.values(p.externalMocks||{}).filter(m=>m.date<=today).sort((a,b)=>b.date.localeCompare(a.date)).map(m=>({...m,result:Simulados.score(m)}));
   const weaknesses=[...byId.values()].filter(r=>r.n>=20&&r.ok<r.n).sort((a,b)=>a.ok/a.n-b.ok/b.n);
   const acts=[];
@@ -748,7 +780,7 @@ function mockReadiness(test){
   }
   if(due)acts.push('Há '+due+' cartões vencendo ou vencidos. Use até 15 min da reserva na fila de Flashcards e confira o saldo depois.');
   if(!acts.length)acts.push('Se houver tempo disponível, registre 20 min de prática e compare os acertos em inéditas na próxima semana.');
-  return {current,last,unit,samples,weaknesses,sample:samples.length,mocks,acts,due,pending:items.filter(t=>p.stages?.[t.id]!==2).length,spent}
+  return {current,last,unit,overrun,samples,weaknesses,sample:samples.length,mocks,acts,due,pending:items.filter(t=>p.stages?.[t.id]!==2).length,spent}
  }
  const keys=t=>['t:'+t.id,'g:'+JSON.stringify([t.group,t.subject])];
 const nitCourses={
@@ -1514,10 +1546,10 @@ function automaticLesson(t,slot){
   if(!ctx)return '';
   const {entries}=ctx;
   const ordered=adaptiveRank(items,undefined,undefined,scheduleConfig().block,ctx);
-  const measured=ordered.map(t=>entries.get(t.id)).filter(e=>e?.decision&&(e.decision.band!=='A medir'||['Proteger mínimo eliminatório','Destravar conteúdo prioritário'].includes(e.decision.action)));
+  const measured=ordered.map(t=>entries.get(t.id)).filter(e=>e?.decision&&(e.decision.observed!==null||['Proteger mínimo eliminatório','Destravar conteúdo prioritário'].includes(e.decision.action)));
   return noveltyPanel(ctx)+nextBlockPanel(advice)+'<details><summary>Matriz de decisão do Mentor</summary><p>Fraqueza e relevância são coisas diferentes. Se faltam dados, o Mentor sugere diagnóstico, não recuperação longa.</p>'+
    (!advice?'<p><small>Troca de bloco: a medir. Sem evidência suficiente para sugerir uma troca, mantenha o plano e compare novas séries de dificuldade parecida.</small></p>':'')+
-   (measured.length?'<ul>'+measured.slice(0,8).map(e=>'<li><b>'+esc(e.t.subject+' · '+e.t.name)+'</b>: '+esc(e.decision.action)+' · relevância '+esc(e.decision.relevance.toLowerCase())+' · '+esc(e.decision.band)+(e.performance.recentN?' ('+e.performance.recentOK+'/'+e.performance.recentN+' inéditas recentes)':'')+'</li>').join('')+'</ul>':'<p>A medir: ainda falta amostra individual suficiente para classificar desempenho.</p>')+
+   (measured.length?'<ul>'+measured.slice(0,8).map(e=>'<li><b>'+esc(e.t.subject+' · '+e.t.name)+'</b>: '+esc(e.decision.action)+' · relevância '+esc(e.decision.relevance.toLowerCase())+' · '+esc(e.decision.band)+' · '+esc(evidenceLabel(e.decision))+(e.performance.recentN?' ('+e.performance.recentOK+'/'+e.performance.recentN+' inéditas recentes)':'')+'</li>').join('')+'</ul>':'<p>A medir: ainda falta amostra individual suficiente para classificar desempenho.</p>')+
    '<small>A referência compara pesos registrados e incidências comparáveis; não prevê o percentual de questões da próxima prova. A meta de prática, configurável por matéria, não é mínimo eliminatório. Para classificar desempenho, a regra pede pelo menos 20 inéditas recentes em dois dias e mantém casos limítrofes no meio.</small></details>';
  }
  function open(){
@@ -1553,7 +1585,7 @@ function automaticLesson(t,slot){
    <section><h3>Próximos passos</h3><ol>${(off?['Retome a partir de '+br(phase.resume)+', no próximo horário disponível.']:data.acts).map(a=>'<li>'+esc(a)+'</li>').join('')}</ol><small>Escolha o que couber nos blocos disponíveis. Sugestões calculadas localmente. Contagens de sessões e acertos não comprovam retenção.</small></section>
    <details><summary>Organizar a semana</summary><p>Desconte trabalho, deslocamentos, refeições, sono e compromissos antes de informar os minutos disponíveis. Reserve tempo para corrigir erros. O objetivo ativo concentra a agenda.</p><p>Nas quatro semanas finais, se houver pelo menos 60 minutos livres, o plano pode reservar um bloco misto de até 90 minutos. Use questões de assuntos diferentes da mesma disciplina. O tempo faz parte da agenda.</p></details>
    <section><h3>Simulados externos</h3><p>${trend}</p>${history||'Sem simulados até hoje.'}<small>Até cinco provas recentes. Pontuação de cada prova separada das questões inéditas.</small></section>
-   <section><h3>${live?'O que cabe até a prova?':'Planejar a continuidade'}</h3><p>${data.pending} assuntos sem conclusão. ${data.unit?'Mediana de '+data.sample+' assuntos concluídos com tempo registrado, incluindo prática.':'Com menos de três assuntos concluídos e cronometrados, informe o esforço médio se souber.'}</p>
+   <section><h3>${live?'O que cabe até a prova?':'Planejar a continuidade'}</h3><p>${data.pending} assuntos sem conclusão. ${data.overrun?'Um assunto em andamento já ultrapassou a mediana. Informe os minutos restantes por assunto para simular.':data.unit?'Mediana de '+data.sample+' assuntos concluídos com tempo registrado, incluindo prática.':'Com menos de três assuntos concluídos e cronometrados, informe o esforço médio se souber.'}</p>
    <form><div class="mg">
    ${field('deadline','Data da prova · simulação','date',deadline,'max="9999-12-31"')}
    ${field('unit',isRfb26(p)?'Minutos por entrada':'Minutos restantes por assunto','number',pref.unit||data.unit||'','min="1" max="6000"')}
@@ -1667,6 +1699,6 @@ function automaticLesson(t,slot){
    catch{answer.textContent='Use Copiar no texto selecionado.'}
   }
  }
- return {minContinuation,rememberRoute,untouchedRoute,projectionCommit,projectionSpecials,dayFit,isTheorySlot,isHighSlot,activityLabel,slotActivity,manualPlan,plannedSubjects,priorities,rotation,groupRank,compareGroups,reviewBudget,planLogs,officialNovelty,earlyTopic,nextBlockAdvice,nextBlockPanel,decisionMatrix,priorEvidenceTotals,rowMaterial,setMaterial,nitLesson,studySelection,selectedFor,savedSelection,completionCarry,reuseCompletion,revenueConfig:()=>structuredClone(base26),isRfb26,mockReadiness,nitConfig:()=>structuredClone(nitPreset),isNit,nitPanel,correlate,coursePanel,courseUrl,courseAnchor,linkSummary,groupedEvidence,priorPanel,extract26,verify26,guideToday,sessionData,sessionFields,reviewList,cycle,phaseLabel,phaseText,records,update26,group26,evidence26,related26,entry,open,edit,link,valid,safe,projection,dayCapacity,theoryLimit,committedMinutes,facts,overdue,retainsRecovery}
+ return {moduleSignals,evidenceLabel,reviewUsed,minContinuation,rememberRoute,untouchedRoute,projectionCommit,projectionSpecials,dayFit,isTheorySlot,isHighSlot,activityLabel,slotActivity,manualPlan,plannedSubjects,priorities,rotation,groupRank,compareGroups,reviewBudget,planLogs,officialNovelty,earlyTopic,nextBlockAdvice,nextBlockPanel,decisionMatrix,priorEvidenceTotals,rowMaterial,setMaterial,nitLesson,studySelection,selectedFor,savedSelection,completionCarry,reuseCompletion,revenueConfig:()=>structuredClone(base26),isRfb26,mockReadiness,nitConfig:()=>structuredClone(nitPreset),isNit,nitPanel,correlate,coursePanel,courseUrl,courseAnchor,linkSummary,groupedEvidence,priorPanel,extract26,verify26,guideToday,sessionData,sessionFields,reviewList,cycle,phaseLabel,phaseText,records,update26,group26,evidence26,related26,entry,open,edit,link,valid,safe,projection,dayCapacity,theoryLimit,committedMinutes,facts,overdue,retainsRecovery}
 })();
 if(typeof module!=='undefined')module.exports=Mentor;

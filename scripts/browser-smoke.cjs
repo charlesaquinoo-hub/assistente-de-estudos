@@ -467,7 +467,7 @@ async function checkGlobalRoute(origin){
   });
  });
  assert.ok(capacity.every(([m,n,groups,heavy,limit,cap])=>m===n&&groups<=limit&&heavy<=cap));
- assert.equal(capacity.find(v=>v[0]===180)[2],3);
+ assert.equal(capacity.find(v=>v[0]===180)[2],2);
  assert.ok(capacity.filter(v=>v[0]>=360).every(v=>v[2]>=3));
  const rotation=await page.evaluate(()=>makeWeek(localDay('2026-12-21'),[],null,{cfg:{auto:true,minutes:Array(7).fill(30),block:30}}).map(d=>d.slots[0]?.id));
  assert.ok(new Set(rotation).size>=5);
@@ -475,6 +475,13 @@ async function checkGlobalRoute(origin){
  await navigate(page,'Semana',true);
  assert.match(await page.locator('#screen').innerText(),/Teoria \/ aprofundamento/);
  assert.match(await page.locator('#screen').innerText(),/pausa sugerida/);
+ await page.locator('[data-act=weekEdit]').first().click();
+ await page.locator('#fields [name=thirdLight]').check();
+ await page.getByRole('button',{name:'Salvar',exact:true}).click();await saved(page);
+ assert.ok(await page.evaluate(()=>{
+  const slots=weekly()[0].slots;
+  return scheduleConfig().thirdLight&&new Set(slots.map(s=>studyItems().find(t=>t.id===s.id).subject)).size===3&&slots.filter(Mentor.isHighSlot).length<=2;
+ }));
  // First-spaced reminder on an otherwise free day. A one-question attempt and
  // a flashcard are evidence, not the student's explicit confirmation.
  const id=await page.evaluate(()=>{
