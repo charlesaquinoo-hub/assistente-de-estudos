@@ -452,3 +452,49 @@ test('Véspera com discursiva não separa cinco minutos do diagnóstico',()=>{
  [60,150].every(m=>{cfg.minutes.fill(m);const slots=week()[0].slots;
  return slots.every(s=>s.min>=10)&&slots.some(s=>s.discursive)&&slots.reduce((n,s)=>n+s.min,0)===m})`));
 });
+
+test('Mínimo menor não rebaixa treino nem transforma 70% em alto domínio',()=>{
+ const r=routeApp();
+ assert.ok(r(`p.weights={A:125,B:100,C:75,D:100};p.unknown=[];p.priorityConfig={mode:'adaptive'};
+ p.minimums={A:50,B:90};var id=items[0].id;
+ state.logs=[1,2].map(i=>({id,n:50,ok:35,time:+dayPlus(d,-i),fresh:true}));
+ var c=ctx(),a=c.entries.get(id).decision;
+ a.goal===88&&a.band==='Baixo'&&c.entries.get(items[1].id).decision.goal===90&&p.minimums.A===50`));
+ assert.ok(r(`p.unknown=['B'];ctx().entries.get(id).decision.goal===70`));
+});
+test('Roteiro parcial preserva os demais pendentes em ordem, inclusive no registro local',()=>{
+ const r=routeApp();
+ assert.ok(r(`var memory=new Map();smallGet=k=>memory.get(k);smallSet=(k,v)=>memory.set(k,v);
+ var old={date:'2026-12-20',slots:[1,3,2].map(i=>({id:items[i].id,min:30,done:i===1}))};
+ Mentor.rememberRoute(p,old);
+ function next(previous){return makeWeek(d,previous,null,{cfg})[0].slots[0]}
+ var direct=next([old]),local=next([]);
+ direct.automatic&&local.automatic&&direct.id===items[3].id&&local.id===direct.id`));
+ assert.ok(r(`state.logs=[{id:items[3].id,n:1,ok:1,fresh:true,time:+dayPlus(d,-1)}];
+ next([old]).automatic&&next([old]).id===items[2].id`));
+ assert.ok(r(`state.logs=[];p.focusHistory=[{id:items[3].id,ended:+dayPlus(d,-1),ms:600000}];
+ next([old]).automatic&&next([old]).id===items[2].id`));
+});
+test('Saldo menor que 15 min não vira bloco nem capacidade projetada, e a retomada atravessa o dia',()=>{
+ const r=routeApp();
+ assert.ok(r(`cfg.minutes=[0,10,30,0,0,0,0];
+ var id=items[3].id,w=makeWeek(d,[{date:'2026-12-20',slots:[{id,min:30}]}],null,{cfg});
+ !w[0].slots.length&&w[1].slots[0].id===id&&w[1].slots[0].automatic&&
+ Mentor.projection(d,'2026-12-22',cfg.minutes,null,1,0)[0].net===0`));
+ assert.ok(r(`cfg.minutes.fill(60);p.focusHistory=[{id,ms:51*60000,date:dayKey(d),ended:+d}];
+ !week()[0].slots.length&&Mentor.projection(d,'2026-12-22',cfg.minutes,null,1,0,new Map([[dayKey(d),51]]))[0].net===0`));
+});
+test('Sobras curtas são redistribuídas em blocos personalizados, sem alterar o orçamento',()=>{
+ const r=routeApp();
+ assert.ok(r(`cfg.auto=false;cfg.block=90;
+ [91,95,99,104,105,181,185,191,271,275,365,451,480].every(m=>{
+ cfg.minutes.fill(m);const ss=week()[0].slots;
+ return ss.every(s=>s.min>=15&&s.min<=90)&&ss.reduce((n,s)=>n+s.min,0)===m})`));
+});
+test('Véspera da Receita respeita o teto intenso do dia com discursiva e simulado misto',()=>{
+ const r=routeApp();
+ assert.ok(r(`state=legacyInitial();p=Mentor.update26(state);items=studyItems();d=localDay('2027-03-20');
+ [35,60,95,125,130,150,155,160,180].every(m=>{cfg.minutes.fill(m);const ss=week()[0].slots,fit=Mentor.dayFit(m,'post');
+ return ss.every(s=>s.min>=15)&&ss.some(s=>s.discursive)&&ss.reduce((n,s)=>n+s.min,0)<=m&&
+ ss.filter(Mentor.isHighSlot).reduce((n,s)=>n+s.min,0)<=fit.theoryMinutes&&ss.filter(Mentor.isHighSlot).length<=fit.theories})`));
+});

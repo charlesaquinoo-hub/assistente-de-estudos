@@ -380,32 +380,35 @@ function groupedEvidence(items,now){
  function routeKey(p){
   return 'estudos-roteiro-v1:'+JSON.stringify([p.name,p.ref,p.journey?.evidenceId,p.ids[0]]);
  }
+ function pendingRoute(day){
+  const slots=day.slots.filter(s=>!s.review&&!s.mixed&&!s.discursive&&!s.recovered);
+  const pending=slots.filter(s=>!s.done);
+  return {date:day.date,done:!pending.length,order:pending.map(s=>s.id),automatic:pending.some(s=>s.automatic)};
+ }
  function rememberRoute(p,day){
   if(!day||typeof smallSet!=='function')return;
-  const slots=day.slots.filter(s=>!s.review&&!s.mixed&&!s.discursive&&!s.recovered);
-  if(!slots.length&&!day.slots.some(s=>s.done)&&p.dayChange?.date!==day.date)return;
-  smallSet(routeKey(p),JSON.stringify({date:day.date,done:day.slots.some(s=>s.done),
-   order:slots.map(s=>s.id),automatic:slots.some(s=>s.automatic)}));
+  const route=pendingRoute(day);
+  if(!route.order.length&&!day.slots.some(s=>s.done&&!s.review&&!s.mixed&&!s.discursive&&!s.recovered)&&p.dayChange?.date!==day.date)return;
+  smallSet(routeKey(p),JSON.stringify(route));
  }
  function untouchedRoute(p,previous,today,cycle){
   if(p.timer||state.freeTimer||p.dayChange?.date===today||['exam','rest'].includes(cycle.phase))return [];
   let source;
   try{source=JSON.parse(smallGet(routeKey(p)))}catch{}
   const first=previous[0];
-  if(first&&first.date<=today&&(!source||first.date>=source.date)&&first.slots.some(s=>s.done||!s.review&&!s.recovered&&!s.mixed&&!s.discursive)){
-   source={date:first.date,done:first.slots.some(s=>s.done),automatic:first.slots.some(s=>s.automatic),
-    order:first.slots.filter(s=>!s.review&&!s.recovered&&!s.mixed&&!s.discursive).map(s=>s.id)};
+  if(first&&first.date<=today&&(!source||first.date>=source.date)&&first.slots.some(s=>!s.review&&!s.recovered&&!s.mixed&&!s.discursive)){
+   source=pendingRoute(first);
   }
   if(!source||!date(source.date)||source.date>today||source.date===today&&!source.automatic||
     source.done||!Array.isArray(source.order)||p.dayChange?.date===source.date||
     cycle.exam&&source.date<cycle.exam&&today>=cycle.exam)return [];
+  // Only the untouched part of the displayed route may break a ranking tie.
   const since=source.date,ids=new Set(source.order.filter(id=>p.ids.includes(id))),between=k=>k>=since&&k<=today;
-  if(previous.some(d=>between(d.date)&&d.slots.some(s=>s.done))||
-    (p.focusHistory||[]).some(f=>ids.has(f.id)&&f.ms>=60000&&between(f.date||dayKey(new Date(f.ended))))||
-    planLogs(p).some(l=>ids.has(l.id)&&l.n>0&&between(dayKey(new Date(l.time))))||
-    [...ids].some(id=>Object.keys(p.studyReviewDays?.[id]||{}).some(between))||
-    (state.reviewDays||[]).some(r=>ids.has(r.id)&&between(r.day))||
-    Object.values(p.externalMocks||{}).some(m=>between(m.date)))return [];
+  if(Object.values(p.externalMocks||{}).some(m=>between(m.date)))return [];
+  for(const day of previous)if(between(day.date))for(const s of day.slots)if(s.done&&!s.review&&!s.mixed&&!s.discursive)ids.delete(s.id);
+  for(const f of p.focusHistory||[])if(ids.has(f.id)&&!f.review&&!f.mixed&&!f.discursive&&f.ms>=60000&&between(f.date||dayKey(new Date(f.ended))))ids.delete(f.id);
+  for(const l of planLogs(p))if(ids.has(l.id)&&l.n>0&&between(dayKey(new Date(l.time))))ids.delete(l.id);
+  for(const id of ids)if(Object.keys(p.theoryDays?.[id]||{}).some(between))ids.delete(id);
   return [...ids];
  }
  function dayCapacity(day,minutes,pause,cycle){
@@ -417,15 +420,16 @@ function groupedEvidence(items,now){
  }
  // Common capability/envelope for daily agenda and horizon. Minutes are liquid;
  // pauses are separate recommendations, not deductions from recorded study.
+ const minContinuation=15;
  function dayFit(minutes,phase='pre'){
-  const m=Math.max(0,Math.min(720,Math.floor(minutes)||0));
+  const m=minutes<minContinuation?0:Math.max(0,Math.min(720,Math.floor(minutes)||0));
   const subjects=!m?0:m<90?1:m<180?2:m<300?3:4;
   const theories=!m?0:m<90?1:m<360?2:3;
   const blocks=!m?0:m<90?1:m<=120?2:m<210?3:m<300?4:m<360?5:m<=420?5:Math.ceil(m/80);
   const target=blocks?Math.min(90,Math.ceil(m/blocks)):0;
   const theoryMinutes=m<=120?m:Math.min(theories*target,Math.max(theories*40,Math.floor(m*(phase==='post'?(m>=300?.45:.60):.75)/5)*5));
   return {minutes:m,subjects,theories,blocks,target,theoryMinutes,
-   minimum:{theory:m<=60?25:40,practice:20,practiceHard:30,maintenance:20,diagnostic:15,consolidation:20,continuation:1},
+   minimum:{theory:m<=60?25:40,practice:20,practiceHard:30,maintenance:20,diagnostic:15,consolidation:20,continuation:minContinuation},
    pause:m>=90?10:5};
  }
  function theoryLimit(minutes,phase){return dayFit(minutes,phase).subjects}
@@ -538,10 +542,11 @@ function groupedEvidence(items,now){
     // Percentage is an envelope, not a second charge for the same commitments.
     const envelope=Math.max(0,Math.min(gross*(100-reserve)/100,gross-(specials.get(k)||0)));
     const phase=deadline?'post':'pre',room=projectedFit(total,phase,k,committedHigh,specialHigh).minutes;
-    r.net+=Math.min(envelope,dayFit(gross,phase).theoryMinutes,room)*100;
+    const usable=Math.min(envelope,dayFit(gross,phase).theoryMinutes,room);
+    if(usable>=minContinuation)r.net+=usable*100;
     if(work&&r.net>=work*100&&!r.finish)r.finish=k;
    }
-   if(!deadline&&(!work||!minutes.some(Boolean)||out[0].finish))break;
+   if(!deadline&&(!work||!minutes.some(m=>m*(100-reserve)/100>=minContinuation)||out[0].finish))break;
   }
   for(const r of out)r.net=Math.floor(r.net/100);
   return out
@@ -1662,6 +1667,6 @@ function automaticLesson(t,slot){
    catch{answer.textContent='Use Copiar no texto selecionado.'}
   }
  }
- return {rememberRoute,untouchedRoute,projectionCommit,projectionSpecials,dayFit,isTheorySlot,isHighSlot,activityLabel,slotActivity,manualPlan,plannedSubjects,priorities,rotation,groupRank,compareGroups,reviewBudget,planLogs,officialNovelty,earlyTopic,nextBlockAdvice,nextBlockPanel,decisionMatrix,priorEvidenceTotals,rowMaterial,setMaterial,nitLesson,studySelection,selectedFor,savedSelection,completionCarry,reuseCompletion,revenueConfig:()=>structuredClone(base26),isRfb26,mockReadiness,nitConfig:()=>structuredClone(nitPreset),isNit,nitPanel,correlate,coursePanel,courseUrl,courseAnchor,linkSummary,groupedEvidence,priorPanel,extract26,verify26,guideToday,sessionData,sessionFields,reviewList,cycle,phaseLabel,phaseText,records,update26,group26,evidence26,related26,entry,open,edit,link,valid,safe,projection,dayCapacity,theoryLimit,committedMinutes,facts,overdue,retainsRecovery}
+ return {minContinuation,rememberRoute,untouchedRoute,projectionCommit,projectionSpecials,dayFit,isTheorySlot,isHighSlot,activityLabel,slotActivity,manualPlan,plannedSubjects,priorities,rotation,groupRank,compareGroups,reviewBudget,planLogs,officialNovelty,earlyTopic,nextBlockAdvice,nextBlockPanel,decisionMatrix,priorEvidenceTotals,rowMaterial,setMaterial,nitLesson,studySelection,selectedFor,savedSelection,completionCarry,reuseCompletion,revenueConfig:()=>structuredClone(base26),isRfb26,mockReadiness,nitConfig:()=>structuredClone(nitPreset),isNit,nitPanel,correlate,coursePanel,courseUrl,courseAnchor,linkSummary,groupedEvidence,priorPanel,extract26,verify26,guideToday,sessionData,sessionFields,reviewList,cycle,phaseLabel,phaseText,records,update26,group26,evidence26,related26,entry,open,edit,link,valid,safe,projection,dayCapacity,theoryLimit,committedMinutes,facts,overdue,retainsRecovery}
 })();
 if(typeof module!=='undefined')module.exports=Mentor;

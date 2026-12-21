@@ -2910,7 +2910,7 @@ function planningContext(items,p=plan(),now=Date.now()){
   // practice sample from one topic cannot diagnose an entire exam block.
   const matchingRisk=postRisk?.[Mentor.group26(e.t.group)];
   const risk=cycle.phase==='post'&&Boolean(matchingRisk?.zero||matchingRisk?.danger);
-  e.decision=Mentor.decisionMatrix({relevance:e.relevance,performance:e.performance,target:p.minimums?.[e.t.group]||e.practiceTarget,risk,prerequisite:needed.has(e.t.id)});
+  e.decision=Mentor.decisionMatrix({relevance:e.relevance,performance:e.performance,target:Math.max(e.practiceTarget||70,p.minimums?.[e.t.group]||0),risk,prerequisite:needed.has(e.t.id)});
   const group=byGroup.get(e.t.group)||[],configured=p.incidence?.[e.t.id]?.prerequisites||[];
   const groupCorrect=group.reduce((n,t)=>n+scores.get(t.id).ok,0);
   e.measuredMinimumRisk=risk||atRisk.has(e.t.group);
@@ -3015,8 +3015,8 @@ function priorityReason(t,ctx){
 function priorityEditor(){
  const p=plan(),c=priorityConfig(),groups=Object.keys(p.weights);
  const modes=[['original','Original · equilíbrio de disciplinas'],['adaptive','Adaptativo · incidência e desempenho'],['intensive','Intensivo · maior incidência primeiro']];
- const fields=groups.map((g,i)=>'<div class="row"><strong>'+esc(g)+'</strong>'+input('min'+i,'Meta de acertos (%)','number','min="0" max="100" value="'+(p.minimums?.[g]||0)+'"')+'</div>').join('');
- modal('Estratégia de estudo','<label>Modo<select name="mode">'+modes.map(([v,l])=>'<option value="'+v+'" '+(c.mode===v?'selected':'')+'>'+l+'</option>').join('')+'</select></label><label>Data da prova (opcional)<input type="date" name="deadline" value="'+esc(c.deadline)+'"></label>'+input('coverage','Incidência acumulada prioritária por matéria (%)','number','min="1" max="100" value="'+c.coverage+'"')+input('unknownShare','Reserva para assuntos sem dados (%)','number','min="0" max="100" value="'+c.unknownShare+'"')+'<details><summary>Metas por matéria</summary>'+fields+'</details>',f=>{
+ const fields=groups.map((g,i)=>'<div class="row"><strong>'+esc(g)+'</strong>'+input('min'+i,'Mínimo de acertos (%)','number','min="0" max="100" value="'+(p.minimums?.[g]||0)+'"')+'</div>').join('');
+ modal('Estratégia de estudo','<label>Modo<select name="mode">'+modes.map(([v,l])=>'<option value="'+v+'" '+(c.mode===v?'selected':'')+'>'+l+'</option>').join('')+'</select></label><label>Data da prova (opcional)<input type="date" name="deadline" value="'+esc(c.deadline)+'"></label>'+input('coverage','Incidência acumulada prioritária por matéria (%)','number','min="1" max="100" value="'+c.coverage+'"')+input('unknownShare','Reserva para assuntos sem dados (%)','number','min="0" max="100" value="'+c.unknownShare+'"')+'<details><summary>Metas por matéria</summary><p>O mínimo pode elevar a meta de treino. Se for menor, vale a referência de treino da matéria. Use 0 para deixar o mínimo em branco.</p>'+fields+'</details>',f=>{
   p.priorityConfig={mode:f.get('mode'),deadline:f.get('deadline'),coverage:+f.get('coverage'),unknownShare:+f.get('unknownShare')};
   p.minimums=Object.fromEntries(groups.map((g,i)=>[g,+f.get('min'+i)]));
  });
@@ -4496,11 +4496,11 @@ function makeWeek(today=new Date(),previous=[],carry=null,options={}){
   for(let j=1;j<=366;j++){
    const next=dayPlus(localDay(change.date),j);
    if(dayKey(next)>dayKey(dates.at(-1)))break;
-   if(capacity(next)>0){explicit=dates.find(d=>dayKey(d)===dayKey(next));break}
+   if(capacity(next)>=Mentor.minContinuation){explicit=dates.find(d=>dayKey(d)===dayKey(next));break}
   }
  }
  const autoOrder=explicit||carry?[]:Mentor.untouchedRoute(p,previous,dayKey(today),cycle);
- const resumeDate=explicit||(autoOrder.length&&dates.find(d=>capacity(d)>0));
+ const resumeDate=explicit||(autoOrder.length&&dates.find(d=>capacity(d)>=Mentor.minContinuation));
  const order=!explicit?autoOrder:change.order.filter(id=>!p.focusHistory?.some(f=>f.id===id&&!f.review&&f.ms>=60000&&(f.date||dayKey(new Date(f.ended)))>change.date));
  const disc=after?null:ctx.rules.discursive,discTopic=disc?.points>0?adaptiveRank(items,load,count,cfg.block,ctx).find(t=>disc.groups?.includes(t.group)):null;
  const discDone=previous.some(d=>d.slots.some(s=>s.discursive&&(s.done||p.timer?.date===d.date&&p.timer.id===s.id||ctx.times.get(d.date)?.has(s.id))));
@@ -4508,7 +4508,10 @@ function makeWeek(today=new Date(),previous=[],carry=null,options={}){
  const recentKey=dayKey(dayPlus(today,-6));
  const mixedDone=previous.some(d=>d.date>=recentKey&&d.slots.some(s=>s.mixed&&(s.done||p.timer?.date===d.date&&p.timer.id===s.id||ctx.times.get(d.date)?.has(s.id))))||(p.focusHistory||[]).some(f=>f.mixed&&f.date>=recentKey&&f.ms>0);
  const mixedWindow=cycle.phase==='post'&&cycle.exam<=dayKey(dayPlus(today,28))&&!mixedDone;
- const practiceDate=mixedWindow&&dates.find(d=>capacity(d)-(d===discDate?30:0)>=60);
+ const practiceDate=mixedWindow&&dates.find(d=>{
+  const fit=Mentor.dayFit(capacity(d),cycle.phase),writing=d!==discDate?0:Mentor.isRfb26(p)?30:Math.min(30,Math.floor(capacity(d)/4));
+  return fit.theories>Number(!!writing)&&fit.theoryMinutes-writing>=60;
+ });
  const add=(slots,t,min,discursive=false,mixed=false)=>{
   represented.add(t.group);
   if(!discursive&&!mixed){
@@ -4550,6 +4553,7 @@ function makeWeek(today=new Date(),previous=[],carry=null,options={}){
   const distinct=new Set(slots.filter(s=>!s.discursive&&!s.mixed&&!s.review).map(matter).filter(Boolean));
   const allowed=t=>distinct.size<limit||distinct.has(t.subject);
   let heavy=slots.filter(Mentor.isHighSlot).length,heavyMinutes=slots.filter(s=>Mentor.isHighSlot(s)||s.activity==='continuation').reduce((n,s)=>n+s.min,0);
+  const floor=fit.minimum.continuation;
   const target=cfg.auto!==false?fit.target:Math.max(fit.minimum.theory,Math.min(90,cfg.block));
   const canTheory=()=>heavy<fit.theories&&heavyMinutes<fit.theoryMinutes;
   let available=capacity(date)-Mentor.committedMinutes(p,key,slots,today);
@@ -4557,13 +4561,18 @@ function makeWeek(today=new Date(),previous=[],carry=null,options={}){
    const t=ctx.entries.get(active.id);
    if(t){load.set(t.t.group,(load.get(t.t.group)||0)+active.min);if(t.unit!==t.t.group)load.set(t.unit,(load.get(t.unit)||0)+active.min)}
   }
-  const reserve=discDate===date&&available>=(Mentor.isRfb26(p)?30:60)?(Mentor.isRfb26(p)?30:Math.min(30,Math.floor(available/4))):0;
+  const writing=Mentor.isRfb26(p)?30:Math.min(30,Math.floor(available/4));
+  const reserve=discDate===date&&canTheory()&&fit.theoryMinutes-heavyMinutes>=writing&&available>=(Mentor.isRfb26(p)?30:60)?writing:0;
   available-=reserve;
   if(reserve){heavy++;heavyMinutes+=reserve}
-  if(date===practiceDate&&available>=60){
+  const mixedRoom=Math.min(90,available,fit.theoryMinutes-heavyMinutes);
+  if(date===practiceDate&&mixedRoom>=60&&heavy<fit.theories){
    const candidates=plannedItems.filter(t=>!ctx.balance.general.has(t.id)&&ctx.byGroup.get(t.group)?.filter(x=>!ctx.balance.general.has(x.id)).length>1);
    const t=adaptiveRank(candidates,load,count,60,ctx)[0];
-   if(t){const length=Math.min(queue.length?60:90,available);add(slots,t,length,false,true);slots.at(-1).mixed=true;available-=length;heavy++;heavyMinutes+=length}
+   if(t){
+    let length=queue.length?60:mixedRoom;
+    if(available>length&&available-length<floor)length=available===mixedRoom?available:Math.max(60,available-floor);
+    add(slots,t,length,false,true);slots.at(-1).mixed=true;available-=length;heavy++;heavyMinutes+=length}
   }
   const retainedReviews=slots.filter(s=>s.review);
   for(const s of retainedReviews)if(!s.done)reviewBooked.add(s.id);
@@ -4580,18 +4589,21 @@ function makeWeek(today=new Date(),previous=[],carry=null,options={}){
    while(queue.length&&!ctx.entries.has(queue[0].id))queue.shift();
    const q=queue.findIndex(task=>{
     const t=ctx.entries.get(task.id)?.t;
-    return t&&(task.discursive||task.review||allowed(t))&&(task.discursive||p.stages?.[t.id]===2||canTheory());
+    return t&&(task.discursive?canTheory():allowed(t)&&(p.stages?.[t.id]===2||canTheory()));
    });
    if(q<0)break;
    const task=queue[q],t=ctx.entries.get(task.id).t;
-   const take=Math.min(recovery,task.min,target,task.discursive||p.stages?.[t.id]===2?Infinity:fit.theoryMinutes-heavyMinutes);
-   if(take<=0||take<Math.min(task.min,15))break;
+   const minimum=p.stages?.[t.id]===2&&!task.discursive?fit.minimum.maintenance:floor;
+   // Include a few minutes for consolidation when the pending balance is tiny.
+   const take=Math.min(recovery,Math.max(minimum,task.min),target,!task.discursive&&p.stages?.[t.id]===2?Infinity:fit.theoryMinutes-heavyMinutes);
+   if(take<minimum)break;
    recovery-=take;
    add(slots,t,take,!!task.discursive);slots.at(-1).recovered=true;if(task.requested===true)slots.at(-1).requested=true;
-   if(!task.discursive&&!task.review){distinct.add(t.subject);slots.at(-1).activity=p.stages?.[t.id]===2?'maintenance':'continuation';if(p.stages?.[t.id]!==2)heavyMinutes+=take}
-   available-=take;task.min-=take;if(!task.min)queue.splice(q,1);
+   if(task.discursive){heavy++;heavyMinutes+=take}
+   else if(!task.review){distinct.add(t.subject);slots.at(-1).activity=p.stages?.[t.id]===2?'maintenance':'continuation';if(p.stages?.[t.id]!==2)heavyMinutes+=take}
+   available-=take;task.min=Math.max(0,task.min-take);if(!task.min)queue.splice(q,1);
   }
-  while(available>0&&plannedItems.length){
+  while(available>=floor&&plannedItems.length){
    let permitted=plannedItems.filter(allowed);
    if(!canTheory()&&slots.some(s=>s.activity==='diagnostic')){
     const known=permitted.filter(t=>p.stages?.[t.id]>0||ctx.entries.get(t.id)?.performance?.n>0||slots.some(s=>s.id===t.id&&Mentor.isTheorySlot(s)));
@@ -4623,14 +4635,18 @@ function makeWeek(today=new Date(),previous=[],carry=null,options={}){
    if(activity==='diagnostic'){
     if(slots.some(s=>s.id===t.id&&Mentor.isTheorySlot(s)))activity='consolidation';
     else if(slots.some(s=>s.activity==='diagnostic'))activity='continuation';
-    else size=available>25&&available<35?available:Math.min(size,25);
+    else {
+     size=Math.min(size,25);
+     if(available>size&&available-size<floor)size=available<35?available:available-floor;
+    }
    }
    if(activity==='consolidation'&&size<20)size=Math.min(target||available,available);
    if(activity!=='theory'&&size<fit.minimum[activity])activity='continuation';
-   if(size<1)break;
-   // Avoid a tiny tail: absorb it within a compatible block (max 90, and
-   // never overrun the theory budget). Otherwise leave a short continuation.
+   // A small remainder in the intensive budget cannot justify a tiny new block.
+   if(size<floor){size=Math.min(target||available,available);activity=size>=fit.minimum.consolidation?'consolidation':'continuation'}
+   // Absorb a tail when compatible, otherwise leave enough for a full continuation.
    if(available-size>0&&available-size<20&&available<=90&&activity!=='diagnostic'&&(!['theory','practiceHard'].includes(activity)||available<=fit.theoryMinutes-heavyMinutes))size=available;
+   if(size<available&&available-size<floor&&available-floor>=fit.minimum[activity])size=available-floor;
    const diagnostic=activity==='theory'&&size>=fit.minimum.theory+15&&noveltyCandidates.length?Mentor.earlyTopic(ctx,p,noveltyCandidates.filter(x=>allowed(x)&&!slots.some(s=>s.id===x.id)),t,{size,done:noveltyBooked,carried:!!carried||!!requested}):null;
    if(diagnostic&&diagnostic.id!==t.id){
     add(slots,diagnostic,15);slots.at(-1).activity='diagnostic';distinct.add(diagnostic.subject);
@@ -4655,7 +4671,7 @@ function makeWeek(today=new Date(),previous=[],carry=null,options={}){
  return days;
 }
 function weekSignature(p,cfg,pause){
- return JSON.stringify(['week15-global-roteiro',p.dayChange,...(Mentor.cycle(p).phase==='post'&&(Mentor.isRfb26(p)||Object.values(p.incidence||{}).some(v=>v?.novelty))?['novidade1']:[]),cfg,p.mentor,p.weights,p.unknown,p.ids,p.stages,p.priorityConfig,p.incidence,p.minimums,p.practiceOnly,p.restDays??1,Mentor.cycle(p).phase,Mentor.cycle(p).exam,p.examWeights,p.examRules,state.logs.length,p.focusHistory?.length,state.reviewDays?.length,p.studyReviewDays,...(pause?[pause]:[]),...(Mentor.isRfb26(p)?[p.externalMocks,dayKey(new Date())]:[])]);
+ return JSON.stringify(['week16-global-roteiro',p.dayChange,...(Mentor.cycle(p).phase==='post'&&(Mentor.isRfb26(p)||Object.values(p.incidence||{}).some(v=>v?.novelty))?['novidade1']:[]),cfg,p.mentor,p.weights,p.unknown,p.ids,p.stages,p.priorityConfig,p.incidence,p.minimums,p.practiceOnly,p.restDays??1,Mentor.cycle(p).phase,Mentor.cycle(p).exam,p.examWeights,p.examRules,state.logs.length,p.focusHistory?.length,state.reviewDays?.length,p.studyReviewDays,...(pause?[pause]:[]),...(Mentor.isRfb26(p)?[p.externalMocks,dayKey(new Date())]:[])]);
 }
 function weekly(){
  const p=plan(),cycle=Mentor.cycle(p),today=cycle.today,sig=weekSignature(p,scheduleConfig(),p.mentor?.pause);
@@ -4868,9 +4884,10 @@ function dayTools(p){
  const busy=state.freeTimer||state.plans.some(x=>x.timer);
  const pending=state.freeFocusHistory||[];
  const change=p.dayChange?.date===dayKey(new Date())?p.dayChange:null;
+ const resumed=change?.resume&&p.week?.days.find(d=>d.slots.some(s=>s.resumed&&!s.automatic))?.date;
  return '<div class="actions">'+btn('Registrar tempo estudado','manualStudy')+
   (busy?'':btn('Iniciar sem vínculo','startUnlinked')+btn('Reorganizar hoje','adjustToday'))+'</div>'+
-  (change?'<p class="sub">'+(change.resume?'Retomada em '+change.resume.split('-').reverse().join('/')+'.':'Horário ajustado só para hoje.')+'</p>':'')+
+  (change?'<p class="sub">'+(change.resume?(resumed?'Retomada em '+resumed.split('-').reverse().join('/')+'.':'Retomada solicitada para o próximo dia disponível.'):'Horário ajustado só para hoje.')+'</p>':'')+
   (pending.length?'<details><summary>Sessões sem vínculo · '+pending.length+'</summary>'+pending.slice().reverse().map(f=>'<div class="row">'+esc(new Date(f.ended).toLocaleString('pt-BR'))+' · '+clock(f.ms)+btn('Vincular','linkTime',f.id)+'</div>').join('')+'</details>':'');
 }
 function adjustToday(){
@@ -4894,7 +4911,7 @@ function adjustToday(){
     const cfg=scheduleConfig(),cycle=Mentor.cycle(p);
     for(let i=1;i<=366;i++){
      const next=dayPlus(localDay(date),i);
-     if(Mentor.dayCapacity(next,cfg.minutes,p.mentor?.pause,cycle)>0){resume=dayKey(next);break}
+     if(Mentor.dayCapacity(next,cfg.minutes,p.mentor?.pause,cycle)>=Mentor.minContinuation){resume=dayKey(next);break}
     }
     if(!resume){alert('Sem dia disponível. Confira os horários, a pausa e a data da prova.');return false}
    }
@@ -5144,7 +5161,7 @@ function homeLead(){
  const restart=context?.balance.resume&&!timer&&slot&&pending.length===slots.length;
  const weight=context?.weights.get(topic?.group);
  const share=weight&&context.total>0?fmt(Math.round(1000*weight.value/context.total)/10):null;
- const basis=timer?'Você iniciou esta sessão.':slot?(slot.automatic?'Retomada automática do roteiro sem estudo registrado.':slot.resumed?'Retomada escolhida por você.':slot.requested?'Reestudo solicitado por você.':slot.recovered?'Reposição de estudo anterior.':slot.review?'Revisão programada. Não é teoria nova.':'Próximo bloco do plano de hoje.'):'Este assunto está em primeiro lugar na sua ordem de prioridade.';
+ const basis=timer?'Você iniciou esta sessão.':slot?(slot.automatic?'Retomada automática de um assunto pendente.':slot.resumed?'Retomada escolhida por você.':slot.requested?'Reestudo solicitado por você.':slot.recovered?'Reposição de estudo anterior.':slot.review?'Revisão programada. Não é teoria nova.':'Próximo bloco do plano de hoje.'):'Este assunto está em primeiro lugar na sua ordem de prioridade.';
  const rationale=topic&&local&&share!==null&&!context.balance.fair?topic.group+' representa '+share+'% da base usada no planejamento.':'';
 
  const registered=!slots.length&&local?Math.floor((plan().focusHistory||[]).reduce((n,f)=>n+(f.manualId&&f.date===day.date&&f.ended<=Date.now()?f.ms:0),0)/60000):0;
@@ -5159,6 +5176,7 @@ function homeLead(){
   +(restart?'<p>Se estiver retomando, comece com até 30 minutos do primeiro bloco. O restante pode esperar.</p>':'')+(topic&&local?'<p class="focusReason"> '+esc(basis)+'</p>':'') +carryReview+(resume?'<p class="studyResumePoint"><strong>Continue de:</strong> '+esc(resume)+'</p>':'')+(timer?timerView():'')+(topic&&local?Mentor.link(topic,slot,true):'')+actions+(topic&&local&&context&&!timer&&!resume&&slot?Mentor.guideToday(topic,slot,context,plan()):'')+(reason?'<details class="studyReason"><summary>Como este assunto foi escolhido</summary>'+(rationale?'<p>'+esc(rationale)+'</p>':'')+(topic&&local&&context.entries.get(topic.id)?.inc!=null?'<p class="sub">Incidência do assunto: '+esc(pct(topic))+'</p>':'')+'<p>'+esc(reason)+'</p></details>':'')+'</div></section>'
   +'<p class="dayProgress">'+(slots.length?(slots.length-pending.length)+' de '+slots.length+' blocos feitos · '+pending.length+' restantes · '+total+' min no plano de hoje':registered?registered+' min registrados manualmente hoje':'Nenhum bloco planejado para hoje')+'</p>'
   +'<p class="sub">Disponibilidade: '+targetToday+' min · Registrados: '+actual+' min · Saldo líquido: '+Math.max(0,targetToday-actual)+' min</p>'
+  +(!timer&&targetToday>actual&&targetToday-actual<Mentor.minContinuation&&!pending.length?'<p class="sub">Saldo livre para finalizar o estudo. Um novo bloco principal precisa de pelo menos '+Mentor.minContinuation+' min.</p>':'')
   +(total>=90?'<p class="sub">Tempo líquido. Faça pausas de 5–10 min entre blocos longos; não entram no cronômetro.</p>':'')
   +optionalReviewView(route,!!owner||!!state.freeTimer)
   +resumePointOptions(plan(),reviewItems,isTheory?topic.id:null)+deckHome()+Mentor.entry()+'<section class="box"><h2>Próximos passos</h2><p class="studySequence"><strong>'+(journeyFlames(rhythm)?journeyFlames(rhythm)+' ':'')+studyRhythmLabel(rhythm)+'</strong><small>'+esc(studyRhythmMessage(rhythm))+'</small></p>'

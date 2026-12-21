@@ -74,3 +74,10 @@ São possibilidades e limites prudentes, não cotas. Revisões curtas de assunto
 - Semana permite antecipar pelo cronômetro com o tipo da atividade original. A confirmação manual fica restrita ao dia atual. Confirmar teoria guarda uma evidência por assunto e data, sem gerar tempo ou concluir o assunto. Desfazer remove a marca manual e conserva sessões reais.
 - O cronômetro soma parciais com identificador comum do mesmo bloco, assunto e data. O regressivo sugere o saldo. Registros antigos sem identificador permanecem no histórico sem associação presumida. Revisões continuam exigindo confirmação.
 - Se o diagnóstico de 25 minutos deixaria menos de 10 minutos avulsos, ele incorpora a sobra, até 34 minutos. A matriz, a fórmula V5 e o orçamento diário permanecem iguais.
+
+### Ajuste de metas, retomada parcial e encaixe (candidata de 21/12/2026)
+
+- A matriz usa o maior valor entre o mínimo da matéria e a referência de treino (88%, 85%, 80% ou 70% sem pesos comparáveis). Os mínimos cadastrados, módulos e regras de eliminação continuam independentes. Não há margem automática de dez pontos.
+- A preferência automática para desempate considera os assuntos ainda sem contato no roteiro exibido. Conclusão, questões ou estudo registrado a partir de um minuto tiram o respectivo assunto dessa preferência. Revisões, cartões e tempo livre não encerram o roteiro. Um novo simulado pode exigir recalcular a ordem. O registro local anterior com marca global de conclusão não permite reconstruir pendências já descartadas.
+- A continuação tem piso de 15 min. Os mínimos específicos maiores continuam valendo. A revisão de 10 min em dias curtos continua separada. O planejamento tenta redistribuir sobras. Se não couber um novo bloco, o saldo fica livre e não gera estudo fictício. A projeção não soma frações diárias menores que 15 min. Reposição inferior ao piso pode ser complementada com consolidação dentro do orçamento do dia.
+- Discursiva, simulado misto e teoria dividem o limite intenso. Se o misto de pelo menos 60 min não couber com a discursiva, a agenda preserva a discursiva e respeita o teto do dia.

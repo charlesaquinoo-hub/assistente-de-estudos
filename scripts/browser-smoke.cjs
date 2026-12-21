@@ -621,6 +621,22 @@ async function checkGlobalRoute(origin){
   const p=plan(),w=weekly();
   return dailyReviewRoute(p,studyItems(),w,w[0].date,null).first.some(x=>x.topic.id===id)&&!p.focusHistory?.length&&!driveToken
  },sundayId));
+ await create('Metas e sequência','Aritmética\nGeometria\nHistória\nDesenho');
+ await page.evaluate(()=>{
+  const p=plan();p.weights={Aritmética:125,Geometria:100,História:75,Desenho:100};p.unknown=[];
+  p.priorityConfig={...priorityConfig(),mode:'adaptive'};p.minimums={Aritmética:50};
+  p.capacity={auto:false,block:90,minutes:Array(7).fill(95)};delete p.week;persist()
+ });
+ await saved(page);await page.reload();await ready(page);await navigate(page,'Semana',true);
+ assert.ok(await page.evaluate(()=>{
+  const p=plan(),ctx=planningContext(studyItems()),row=weekly()[0];
+  return [...ctx.entries.values()].some(e=>e.t.group==='Aritmética'&&e.decision.goal===88)&&p.minimums.Aritmética===50&&
+   row.slots.every(s=>s.min>=15)&&row.slots.reduce((n,s)=>n+s.min,0)===95&&!driveToken
+ }));
+ await page.locator('[data-act=priorityEdit]').first().click();
+ assert.match(await page.locator('#fields').textContent(),/O mínimo pode elevar a meta de treino/);
+ await page.locator('#cancel').click();
+ checks.push('Meta de treino preservada acima do mínimo e dia de 95 minutos sem bloco de cinco');
  checks.push('Bloco confirmado na Semana sobrevive à virada do dia sem inventar tempo');
  checks.push('Domingo sem registro, reabertura segunda e retomada sem dívida em Hoje e Semana');
  assert.deepEqual(errors,[]);await context.close();
