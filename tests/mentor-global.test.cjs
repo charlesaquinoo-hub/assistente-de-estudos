@@ -168,7 +168,8 @@ test('unificado — revisão avulsa por questão ou cartão não quita, confirma
 });
 test('unificado — 3h, duas matérias de teoria e possibilidade de terceira leve',()=>{
  const r=setup('A | A1\nB | B1\nC | C1\nD | D1');
- assert.ok(r(`cfg.minutes.fill(180);var ss=week()[0].slots;
+ assert.ok(r(`cfg.minutes.fill(180);var ss=week()[0].slots;new Set(ss.map(s=>s.id)).size===2&&ss.filter(Mentor.isHighSlot).length===2`));
+ assert.ok(r(`cfg.thirdLight=true;ss=week()[0].slots;
  ss.filter(s=>s.activity==='theory').length===2&&new Set(ss.map(s=>s.id)).size===3&&ss.some(s=>s.activity==='diagnostic'||s.activity==='practice')`));
 });
 test('unificado — projeção usa o mesmo limite de teoria da capacidade de 30min a 8h',()=>{
@@ -363,7 +364,7 @@ test('Domingo sem estudo: conserva a ordem real, ignora prévias e respeita segu
  var snap=JSON.stringify(state);var row=makeWeek(d,old,null,{cfg})[0];
  row.slots.length===1&&row.slots[0].automatic&&row.slots[0].id===items[3].id&&row.slots[0].min===30&&
  !row.slots[0].done&&!row.slots[0].review&&!row.slots[0].recovered&&JSON.stringify(state)===snap`));
- assert.ok(r(`cfg.minutes.fill(180);var slots=makeWeek(d,old,null,{cfg})[0].slots;
+ assert.ok(r(`cfg.minutes.fill(180);cfg.thirdLight=true;var slots=makeWeek(d,old,null,{cfg})[0].slots;
  slots.slice(0,3).map(s=>s.id).join()===old[0].slots.map(s=>s.id).join()&&slots.reduce((n,s)=>n+s.min,0)===180`));
 });
 test('Roteiro local atravessa dia livre e vários dias sem registros sem virar dívida',()=>{
@@ -497,4 +498,222 @@ test('Véspera da Receita respeita o teto intenso do dia com discursiva e simula
  [35,60,95,125,130,150,155,160,180].every(m=>{cfg.minutes.fill(m);const ss=week()[0].slots,fit=Mentor.dayFit(m,'post');
  return ss.every(s=>s.min>=15)&&ss.some(s=>s.discursive)&&ss.reduce((n,s)=>n+s.min,0)<=m&&
  ss.filter(Mentor.isHighSlot).reduce((n,s)=>n+s.min,0)<=fit.theoryMinutes&&ss.filter(Mentor.isHighSlot).length<=fit.theories})`));
+});
+
+function timerDevice(){
+ const r=routeApp();
+ r(`var memory=new Map();smallGet=k=>memory.get(k)||'';smallSet=(k,v)=>memory.set(k,v);
+ function switchDevice(){localTimerKey='';memory.clear()}
+ function answer(m,s=0,after='pause'){return onSave({get:k=>({minutes:String(m),seconds:String(s),after})[k]})}
+ var id=items[0].id,alerts=[];globalThis.alert=msg=>alerts.push(msg);`);
+ return r
+}
+test('Troca de aparelho: três horas estimadas não entram nas métricas e são corrigidas para 45 minutos',()=>{
+ const r=timerDevice();
+ assert.ok(r(`cfg.minutes.fill(60);var day=weekly()[0],slot=day.slots[0];startFocus(slot.id,false,{date:day.date,index:0});
+ var original=JSON.stringify(p.timer);clockNow+=180*60000;switchDevice();
+ var held=timerPending(p.timer)&&!timerView().includes('id="focusClock"')&&Mentor.committedMinutes(p,day.date,[],new Date())===0;
+ timerAction('timerFinish');held&&JSON.stringify(p.timer)===original&&!p.focusHistory?.length&&answer('')===false`));
+ assert.ok(r(`answer(45)==='timerChecked'&&!p.timer.since&&p.timer.ms===2700000&&!timerPending(p.timer)&&validate(state)`));
+ assert.ok(r(`clockNow+=3600000;timerAction('timerFinish');timerAction('timerFinish');
+ !slot.done&&p.focusHistory.length===1&&p.focusHistory[0].ms===2700000&&blockLeft(p,slot,day.date)===15&&validate(state)`));
+});
+test('Aparelho original reabre sem bloqueio, outro recebe pausa e continua apenas após confirmar',()=>{
+ const r=timerDevice();
+ assert.ok(r(`startFocus(id);clockNow+=2700000;localTimerKey='';var local=!timerPending(p.timer);
+ timerAction('timerToggle');switchDevice();clockNow+=7200000;var remote=timerPending(p.timer);
+ timerAction('timerToggle');local&&remote&&!p.timer.since&&p.timer.ms===2700000&&answer(45,0,'resume')==='timerChecked'`));
+ assert.ok(r(`clockNow+=5*60000;timerAction('timerFinish');p.focusHistory[0].ms===3000000`));
+});
+test('Revisão longa e clique acidental exigem conferência e nunca confirmam revisão',()=>{
+ const r=timerDevice();
+ assert.ok(r(`startFocus(id,true,null,0,true);clockNow+=7200000;timerAction('timerFinish');
+ !p.focusHistory?.length&&answer(120)==='timerChecked'`));
+ assert.ok(r(`timerAction('timerFinish');startFocus(id);clockNow+=2000;timerAction('timerFinish');
+ p.focusHistory.length===1&&!p.focusHistory[0].reviewDone&&!p.studyReviewDays&&!!p.timer`));
+});
+test('Cronômetro livre corrigido só aparece uma vez no histórico sem vínculo',()=>{
+ const r=timerDevice();
+ assert.ok(r(`state.freeTimer={id:crypto.randomUUID(),ms:0,since:Date.now(),date:dayKey(d)};claimTimer(state.freeTimer);
+ clockNow+=10800000;switchDevice();timerAction('timerAdjust');answer(45,12);timerAction('timerFinish');
+ state.freeFocusHistory.length===1&&state.freeFocusHistory[0].ms===2712000&&!state.freeTimer&&!p.focusHistory?.length&&validate(state)`));
+});
+test('Pausa que chega durante a correção invalida o formulário antigo',()=>{
+ const r=timerDevice();
+ assert.ok(r(`startFocus(id);switchDevice();timerAction('timerAdjust');p.timer={...p.timer,since:0,ms:2700000};render=()=>{};
+ answer(180)===false&&alerts.length===1&&p.timer.ms===2700000&&!p.focusHistory?.length`));
+});
+test('Drive recusa duas durações da mesma sessão vinculada sem duplicar o estudo',()=>{
+ const r=timerDevice();
+ assert.throws(()=>r(`var sid=crypto.randomUUID(),a={id,ms:2700000,ended:+d,sessionId:sid},b={...a,ended:+d+1,ms:10800000};
+ driveMerge([],[a],[b],'estudos.data.plans[0].focusHistory')`),/Conflito/);
+ assert.ok(r(`driveMerge([],[a],[structuredClone(a)],'estudos.data.plans[0].focusHistory').length===1`));
+});
+test('Sessão antiga sem origem exige confirmação e ganha identificação local ao retomar',()=>{
+ const r=timerDevice();
+ assert.ok(r(`p.timer={id,ms:0,since:+d,date:dayKey(d)};clockNow+=10800000;timerAction('timerFinish');
+ var held=timerPending(p.timer)&&!p.focusHistory?.length;answer(45);timerAction('timerToggle');
+ held&&!timerPending(p.timer)&&elapsed(p.timer)===2700000`));
+});
+test('Pausa e finalização solicitam sincronização prioritária depois da gravação',()=>{
+ const r=timerDevice();
+ assert.ok(r(`var saves=[];persist=async urgent=>saves.push(urgent);startFocus(id);clockNow+=2700000;
+ timerAction('timerToggle');timerAction('timerFinish');saves.length===3&&saves[1]===true&&saves[2]===true`));
+ assert.ok(r(`var syncs=0;driveToken='ficticio';driveRecoveryBlocked=()=>false;driveStatus=()=>{};driveSync=()=>syncs++;
+ driveBusy=true;queueDrive(true);var queued=driveSync.timerPending&&syncs===0;driveBusy=false;queueDrive(true);queued&&syncs===1`));
+});
+
+test('Módulo parcial não transfere risco e só a disciplina crítica interrompe retomada',()=>{
+ const r=setup('A | a1\nB | b1\nC | c1');
+ assert.equal(true,r(`p.weights={A:55,B:25,C:20};p.unknown=[];p.priorityConfig={mode:'adaptive',deadline:'2027-02-21'};
+ p.examRules={modules:[{minimum:50,groups:['B','C']}]};p.examWeights={B:{questions:10},C:{questions:10}};
+ p.dayChange={date:'2026-12-20',resume:dayKey(d),minutes:0,order:[items[0].id],at:+dayPlus(d,-1)};
+ function sample(i,ok,days){return {id:items[i].id,n:10,ok,time:+dayPlus(d,-days),fresh:true}}
+ state.logs=[sample(1,4,1),sample(1,4,1)];cfg.minutes.fill(60);
+ function first(){return week()[0].slots[0].id}
+ function risks(){return [...ctx().balance.rows].filter(([,x])=>x.risk).map(([g])=>g).join()}
+ !risks()&&ctx().entries.get(items[1].id).moduleAttention&&first()===items[0].id`));
+ assert.equal(true,r(`state.logs=[sample(1,1,1),sample(1,1,2),sample(2,7,1),sample(2,7,2)];
+ risks()==='B'&&first()===items[0].id`));
+ assert.equal(true,r(`state.logs.forEach(l=>l.time-=8*86400000);risks()==='B'&&first()===items[1].id`));
+ assert.equal(true,r(`p.examWeights.C.questions=30;!risks()&&first()===items[0].id`));
+ assert.equal(true,r(`p.examWeights.C.questions=10;state.logs=[sample(1,4,1),sample(1,4,2),sample(2,5,1),sample(2,5,2)];!risks()`));
+});
+test('Simulado alinhado protege a matéria afetada por 28 dias de calendário, sem apagar histórico',()=>{
+ const r=setup();
+ assert.equal(true,r(`state=legacyInitial();p=Mentor.update26(state);items=studyItems();
+ var mock={id:'simulado1',name:'Teste',date:dayKey(dayPlus(d,-27)),penalty:0,weighted:true,
+ rows:Object.keys(p.weights).map((subject,i)=>({subject,total:p.examWeights[subject].questions,weight:i<7?1:2,correct:i===0?0:i<6?1:p.examWeights[subject].questions,wrong:0}))};
+ p.externalMocks={simulado1:mock};var a=Mentor.evidence26(p,+d);
+ a[0].zero&&a[0].danger&&a[6].moduleBelow&&!a[6].danger&&a[6].factor===1&&ctx().balance.rows.get('Português').risk`));
+ assert.equal(true,r(`[28,142].every(days=>{mock.date=dayKey(dayPlus(d,-days));const x=Mentor.evidence26(p,+d)[0];
+ return x.stale&&x.exam===mock.date&&!x.zero&&!x.danger&&x.factor===1&&!ctx().balance.rows.get('Português').risk})`));
+});
+test('Acerto observado não promove domínio sem evidência suficiente',()=>{
+ const r=setup();
+ assert.equal(true,r(`function check(n){return Mentor.decisionMatrix({relevance:'Alta',target:88,performance:{recentN:n,recentOK:n,recentDates:new Set([1,2])}})}
+ var a=check(20);a.observed===100&&a.band==='Médio'&&Mentor.evidenceLabel(a).includes('Confirme em outra sessão')&&check(29).band==='Alto'&&check(10).band==='A medir'`));
+});
+test('Pendência longa suspende previsão e incentivo, sem apagar tempo',()=>{
+ const r=setup('A | a1\nA | a2\nA | a3\nA | a4\nA | a5\nB | b');
+ assert.equal(true,r(`p.weights={A:60,B:40};p.unknown=[];p.priorityConfig={mode:'adaptive',deadline:'2027-02-10'};
+ p.incidence=Object.fromEntries(items.slice(0,5).map(t=>[t.id,{value:20,source:'Banco',scope:'materia',priority:1}]));
+ p.stages=Object.fromEntries(items.slice(0,3).map(t=>[t.id,2]));p.focusHistory=items.slice(0,3).map((t,i)=>({id:t.id,ended:+dayPlus(d,-10),ms:[20,25,30][i]*60000}));
+ function row(){return ctx().balance.rows.get('A')}var before=row();p.focusHistory.push({id:items[3].id,ended:+dayPlus(d,-1),ms:200*60000});
+ before.cost===50&&row().cost===null&&row().overrun&&row().factor<before.factor&&p.focusHistory.length===4`));
+});
+test('Flashcards manuais e livres abatem o teto, sem quitar ou duplicar revisões',()=>{
+ const r=routeApp();
+ assert.equal(true,r(`cfg.minutes.fill(180);var id=items[0].id,todayKey=dayKey(d);
+ p.focusHistory=items.map(t=>({id:t.id,ended:+dayPlus(d,-6),ms:1800000}));
+ p.studyReviewDays=Object.fromEntries(items.map(t=>[t.id,{'2026-12-16':true}]));
+ function reviews(){return week()[0].slots.filter(s=>s.review).reduce((n,s)=>n+s.min,0)}
+ var original=reviews();openManualStudy();onSave({get:k=>({topic:id,minutes:'20',activity:'cards',date:todayKey})[k]});
+ original===45&&reviews()===20&&p.focusHistory.at(-1).cardsOnly&&!p.focusHistory.at(-1).reviewDone`));
+ assert.equal(true,r(`state.freeFocusHistory=[{id:'livre',date:todayKey,ended:+d,ms:1500000}];openTimeLink('livre');onSave({get:k=>({topic:id,activity:'cards'})[k]});
+ !reviews()&&Mentor.reviewUsed(p,todayKey,[],d)===45&&activeReviewQueue(p,items,[],todayKey).some(t=>t.id===id)&&!state.freeFocusHistory.length`));
+ assert.equal(true,r(`p.focusHistory.push({id,review:true,ms:900000,ended:+d});var saved=[{id,review:true,min:15,done:true}];
+ Mentor.reviewUsed(p,todayKey,saved,d)===60&&Mentor.committedMinutes(p,todayKey,saved,d)===60`));
+});
+test('Terceira leve depende da escolha nos dois regimes e preserva a faixa de 4h',()=>{
+ const r=setup('A\nB\nC\nD');
+ assert.ok(r(`['','2027-01-30'].every(deadline=>{
+ p.priorityConfig={mode:'adaptive',deadline};return [179,180,210,239,240].every(m=>[false,true].every(opt=>{
+ cfg.minutes.fill(m);cfg.thirdLight=opt;const slots=week()[0].slots,ids=[...new Set(slots.map(s=>s.id))];
+ return ids.length===(m>=240||m>=180&&opt?3:2)&&slots.reduce((n,s)=>n+s.min,0)<=m&&
+ (m>=240||slots.filter(s=>s.id===ids[2]).every(s=>!Mentor.isHighSlot(s)))
+ }))})`));
+});
+
+test('Custo desconhecido é conservador e uma previsão invalidada não melhora o fator',()=>{
+ const r=setup('A | a1\nA | a2\nA | a3\nA | a4\nB | b');
+ assert.ok(r(`p.weights={A:53,B:47};p.unknown=[];p.priorityConfig={mode:'adaptive',deadline:'2027-02-10'};
+ p.incidence=Object.fromEntries(items.slice(0,4).map((t,i)=>[t.id,{value:i===3?85:5,source:'Banco',scope:'materia',priority:1}]));
+ function row(){return ctx().balance.rows.get('A')}
+ var initial=row();p.stages=Object.fromEntries(items.slice(0,3).map(t=>[t.id,2]));
+ p.focusHistory=items.slice(0,3).map(t=>({id:t.id,ms:960*60000,ended:+dayPlus(d,-3)}));
+ var before=row();p.focusHistory.push({id:items[3].id,ms:961*60000,ended:+dayPlus(d,-1)});
+ initial.efficiency===.8&&before.efficiency===.5&&row().cost===null&&row().overrun&&row().efficiency===.5&&row().factor<before.factor`));
+});
+test('Risco possível e disciplina sem medição usam apenas oportunidade leve, sem monopolizar o saldo',()=>{
+ const r=setup('A\nB\nC\nD\nE');
+ assert.ok(r(`p.weights={A:40,B:25,C:20,D:10,E:5};p.unknown=[];p.priorityConfig={mode:'adaptive',deadline:'2027-02-21'};
+ p.examRules={modules:[{minimum:50,groups:['D','E']}]};state.logs=[{id:items[3].id,n:20,ok:8,time:+dayPlus(d,-1),fresh:true}];
+ cfg.minutes.fill(240);var days=week(),ss=days[0].slots;
+ ss[0].id===items[0].id&&ss[2].id===items[3].id&&ss[2].activity==='diagnostic'&&ss[2].min===25&&
+ ss.filter(s=>s.id===items[3].id).length===1&&ss.reduce((n,s)=>n+s.min,0)===240&&
+ days[1].slots.some(s=>s.id===items[4].id&&s.activity==='diagnostic')&&!ctx().balance.rows.get('E').risk`));
+ assert.ok(r(`cfg.minutes.fill(30);week()[0].slots[0].id===items[0].id&&week()[0].slots.length===1`));
+});
+test('As duas teorias têm prática integrada no mesmo tempo, inclusive no estudo livre',()=>{
+ const r=routeApp();
+ assert.ok(r(`cfg.minutes.fill(180);var ss=week()[0].slots,heavy=ss.filter(Mentor.isTheorySlot),c=ctx();
+ heavy.length===2&&heavy.every(s=>Mentor.practicePlan(s).includes('40 min para teoria e 20 min para questões e correção')&&
+ Mentor.guideToday(items.find(t=>t.id===s.id),s,c,p).includes('mesmo cronômetro'))&&
+ ss.reduce((n,s)=>n+s.min,0)===180&&!Mentor.practicePlan({review:true,min:60})&&!Mentor.practicePlan({activity:'practice',min:60})&&
+ Mentor.practicePlan({activity:'theory',min:25}).includes('sem consulta')`));
+});
+test('Zero recente só reconhece recuperação com inéditas posteriores em duas datas',()=>{
+ const r=setup();
+ assert.ok(r(`state=legacyInitial();p=Mentor.update26(state);items=studyItems();
+ var mock={id:'simulado1',name:'Teste',date:dayKey(dayPlus(d,-14)),penalty:0,weighted:true,
+ rows:Object.keys(p.weights).map((subject,i)=>({subject,total:p.examWeights[subject].questions,weight:i<7?1:2,correct:i<7?i:10,wrong:0}))};
+ p.externalMocks={simulado1:mock};function zero(){return Mentor.evidence26(p,+d)[0]}
+ function series(days,ok,fresh=true){return {id:items.find(t=>t.group==='Português').id,n:10,ok,time:+dayPlus(d,-days),fresh}}
+ state.logs=[series(15,10),series(14,10),series(2,10,false),series(1,10)];
+ !zero().recovered&&Math.abs(zero().zeroFactor-5/3)<1e-8`));
+ assert.ok(r(`state.logs=[series(2,10),series(1,10)];zero().recovered&&!zero().danger&&zero().factor===1.15&&!ctx().balance.rows.get('Português').risk`));
+ assert.ok(r(`state.logs=[series(2,5),series(1,5)];zero().zeroFactor===1.5&&!zero().recovered&&zero().danger`));
+ assert.ok(r(`state.logs=[series(2,1),series(1,1)];zero().confirmed&&zero().zeroFactor===2&&zero().factor===3`));
+ assert.ok(r(`state.logs=[];[7,8,14,21,27,28].map(n=>{mock.date=dayKey(dayPlus(d,-n));return zero().zeroFactor}).every((x,i,a)=>i===0?x===2:x<a[i-1])`));
+});
+
+test('Piloto · a quarta leve é opcional de 5h a 5h59 sem alterar os demais limites',()=>{
+ const r=setup('A\nB\nC\nD\nE\nF');
+ assert.ok(r(`p.stages=Object.fromEntries(items.map(t=>[t.id,1]));
+ var returnTest=[299,300,330,359,360].every(m=>[false,true].every(opt=>{
+  cfg.minutes.fill(m);cfg.fourthLight=opt;
+  const ss=week()[0].slots,ids=[...new Set(ss.map(s=>s.id))];
+  return ids.length===(m>=360||m>=300&&opt?4:3)&&ss.reduce((n,s)=>n+s.min,0)===m&&
+   (m>=360||ss.filter(s=>s.id===ids[3]).every(s=>!Mentor.isHighSlot(s)))
+ }));returnTest`));
+});
+test('Piloto · estagnação só suspende o incentivo depois de correção comparável e reteste',()=>{
+ const r=setup('A | a1\nA | a2\nA | a3\nA | a4\nB | b');
+ assert.ok(r(`p.weights={A:53,B:47};p.unknown=[];p.priorityConfig={mode:'adaptive',deadline:'2027-02-10'};
+ p.incidence=Object.fromEntries(items.slice(0,4).map((t,i)=>[t.id,{value:25,source:'Banco',scope:'materia',priority:1}]));
+ p.stages=Object.fromEntries(items.slice(0,3).map(t=>[t.id,2]));
+ p.focusHistory=items.slice(0,3).map(t=>({id:t.id,ms:60*60000,ended:+dayPlus(d,-25)}));
+ var id=items[3].id,sid=crypto.randomUUID();
+ p.focusHistory.push({id,ms:600000,ended:+dayPlus(d,-19)},{id,ms:600000,ended:+dayPlus(d,-4),sessionId:sid});
+ state.logs=[17,16,3,1].map(j=>({id,n:10,ok:2,time:+dayPlus(d,-j),fresh:true}));
+ function row(){return ctx().balance.rows.get('A')}
+ var before=row();p.sessionChecks={[sid]:{corrected:true}};
+ before.finish>0&&!row().holdFinish`));
+ assert.ok(r(`p.sessionChecks[sid].comparable=true;var held=row();held.holdFinish&&held.finish===0&&
+ Math.abs(before.factor-held.factor-before.finish)<1e-8&&held.efficiency===before.efficiency&&held.coverage===before.coverage`));
+ assert.ok(r(`p.focusHistory.at(-1).ended=+d;!row().holdFinish`));
+ assert.ok(r(`p.focusHistory.at(-1).ended=+dayPlus(d,-4);state.logs.at(-1).ok=4;!row().holdFinish&&row().finish>0`));
+ assert.ok(r(`state.logs.at(-1).ok=2;p.examRules={discursive:{groups:['A'],points:30,minimum:50}};!row().holdFinish`));
+});
+test('Piloto · registro opcional não duplica questões, minutos ou revisão e sobrevive ao merge',()=>{
+ const r=routeApp();
+ assert.ok(r(`var id=items[0].id;state.logs=[{id,n:10,ok:6,time:+d,fresh:true}];
+ openManualStudy();onSave({get:k=>({topic:id,date:dayKey(d),minutes:'45',activity:'theory',check_theory:'on',check_practice:'on'})[k]});
+ var f=p.focusHistory.at(-1),sid=f.manualId,base=structuredClone(state);editCheck(sid);
+ onSave({get:k=>({check_corrected:'on',check_practice:'on'})[k]});validate(state);
+ p.sessionChecks[sid].corrected&&p.focusHistory.length===1&&p.focusHistory[0].ms===2700000&&state.logs.length===1&&!f.reviewDone&&
+ !p.studyReviewDays?.[id]&&!p.stages?.[id]`));
+ assert.ok(r(`var other=structuredClone(base),sid2=crypto.randomUUID();
+ other.plans[other.active].sessionChecks[sid2]={theory:true};
+ var combined=driveMerge(base,state,other);validate(combined);
+ combined.plans[combined.active].sessionChecks[sid].corrected&&combined.plans[combined.active].sessionChecks[sid2].theory`));
+});
+test('Piloto · filtro e subdivisão pedagógica preservam o grupo oficial e a meta',()=>{
+ const r=setup('A | a1\nA | a2\nB | b\nC | c\nD | d\nE | e\nF | f');
+ assert.ok(r(`p.weights={A:30,B:20,C:18,D:15,E:10,F:7};p.unknown=[];p.priorityConfig={mode:'adaptive',deadline:'2027-02-21'};
+ p.edital={bindings:Object.fromEntries(items.map(t=>[t.id,{group:t.group,subject:t.subject,name:t.name}]))};
+ var t=items.find(x=>x.group==='D'),full=ctx(),single=planningContext([t],p,+d);
+ p.edital.bindings[items[0].id].subject='Parte 1';p.edital.bindings[items[1].id].subject='Parte 2';
+ [full,single,ctx()].every(c=>c.total===100&&c.entries.get(t.id).relevance==='Baixa'&&c.entries.get(t.id).practiceTarget===85)`));
 });
