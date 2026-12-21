@@ -498,3 +498,66 @@ test('Véspera da Receita respeita o teto intenso do dia com discursiva e simula
  return ss.every(s=>s.min>=15)&&ss.some(s=>s.discursive)&&ss.reduce((n,s)=>n+s.min,0)<=m&&
  ss.filter(Mentor.isHighSlot).reduce((n,s)=>n+s.min,0)<=fit.theoryMinutes&&ss.filter(Mentor.isHighSlot).length<=fit.theories})`));
 });
+
+function timerDevice(){
+ const r=routeApp();
+ r(`var memory=new Map();smallGet=k=>memory.get(k)||'';smallSet=(k,v)=>memory.set(k,v);
+ function switchDevice(){localTimerKey='';memory.clear()}
+ function answer(m,s=0,after='pause'){return onSave({get:k=>({minutes:String(m),seconds:String(s),after})[k]})}
+ var id=items[0].id,alerts=[];globalThis.alert=msg=>alerts.push(msg);`);
+ return r
+}
+test('Troca de aparelho: três horas estimadas não entram nas métricas e são corrigidas para 45 minutos',()=>{
+ const r=timerDevice();
+ assert.ok(r(`cfg.minutes.fill(60);var day=weekly()[0],slot=day.slots[0];startFocus(slot.id,false,{date:day.date,index:0});
+ var original=JSON.stringify(p.timer);clockNow+=180*60000;switchDevice();
+ var held=timerPending(p.timer)&&!timerView().includes('id="focusClock"')&&Mentor.committedMinutes(p,day.date,[],new Date())===0;
+ timerAction('timerFinish');held&&JSON.stringify(p.timer)===original&&!p.focusHistory?.length&&answer('')===false`));
+ assert.ok(r(`answer(45)==='timerChecked'&&!p.timer.since&&p.timer.ms===2700000&&!timerPending(p.timer)&&validate(state)`));
+ assert.ok(r(`clockNow+=3600000;timerAction('timerFinish');timerAction('timerFinish');
+ !slot.done&&p.focusHistory.length===1&&p.focusHistory[0].ms===2700000&&blockLeft(p,slot,day.date)===15&&validate(state)`));
+});
+test('Aparelho original reabre sem bloqueio, outro recebe pausa e continua apenas após confirmar',()=>{
+ const r=timerDevice();
+ assert.ok(r(`startFocus(id);clockNow+=2700000;localTimerKey='';var local=!timerPending(p.timer);
+ timerAction('timerToggle');switchDevice();clockNow+=7200000;var remote=timerPending(p.timer);
+ timerAction('timerToggle');local&&remote&&!p.timer.since&&p.timer.ms===2700000&&answer(45,0,'resume')==='timerChecked'`));
+ assert.ok(r(`clockNow+=5*60000;timerAction('timerFinish');p.focusHistory[0].ms===3000000`));
+});
+test('Revisão longa e clique acidental exigem conferência e nunca confirmam revisão',()=>{
+ const r=timerDevice();
+ assert.ok(r(`startFocus(id,true,null,0,true);clockNow+=7200000;timerAction('timerFinish');
+ !p.focusHistory?.length&&answer(120)==='timerChecked'`));
+ assert.ok(r(`timerAction('timerFinish');startFocus(id);clockNow+=2000;timerAction('timerFinish');
+ p.focusHistory.length===1&&!p.focusHistory[0].reviewDone&&!p.studyReviewDays&&!!p.timer`));
+});
+test('Cronômetro livre corrigido só aparece uma vez no histórico sem vínculo',()=>{
+ const r=timerDevice();
+ assert.ok(r(`state.freeTimer={id:crypto.randomUUID(),ms:0,since:Date.now(),date:dayKey(d)};claimTimer(state.freeTimer);
+ clockNow+=10800000;switchDevice();timerAction('timerAdjust');answer(45,12);timerAction('timerFinish');
+ state.freeFocusHistory.length===1&&state.freeFocusHistory[0].ms===2712000&&!state.freeTimer&&!p.focusHistory?.length&&validate(state)`));
+});
+test('Pausa que chega durante a correção invalida o formulário antigo',()=>{
+ const r=timerDevice();
+ assert.ok(r(`startFocus(id);switchDevice();timerAction('timerAdjust');p.timer={...p.timer,since:0,ms:2700000};render=()=>{};
+ answer(180)===false&&alerts.length===1&&p.timer.ms===2700000&&!p.focusHistory?.length`));
+});
+test('Drive recusa duas durações da mesma sessão vinculada sem duplicar o estudo',()=>{
+ const r=timerDevice();
+ assert.throws(()=>r(`var sid=crypto.randomUUID(),a={id,ms:2700000,ended:+d,sessionId:sid},b={...a,ended:+d+1,ms:10800000};
+ driveMerge([],[a],[b],'estudos.data.plans[0].focusHistory')`),/Conflito/);
+ assert.ok(r(`driveMerge([],[a],[structuredClone(a)],'estudos.data.plans[0].focusHistory').length===1`));
+});
+test('Sessão antiga sem origem exige confirmação e ganha identificação local ao retomar',()=>{
+ const r=timerDevice();
+ assert.ok(r(`p.timer={id,ms:0,since:+d,date:dayKey(d)};clockNow+=10800000;timerAction('timerFinish');
+ var held=timerPending(p.timer)&&!p.focusHistory?.length;answer(45);timerAction('timerToggle');
+ held&&!timerPending(p.timer)&&elapsed(p.timer)===2700000`));
+});
+test('Pausa e finalização solicitam sincronização prioritária depois da gravação',()=>{
+ const r=timerDevice();
+ assert.ok(r(`var saves=[];persist=async urgent=>saves.push(urgent);startFocus(id);clockNow+=2700000;
+ timerAction('timerToggle');timerAction('timerFinish');saves.length===3&&saves[1]===true&&saves[2]===true`));
+ assert.ok(r(`var syncs=0;driveToken='ficticio';driveRecoveryBlocked=()=>false;driveStatus=()=>{};driveSync=()=>syncs++;
+ driveBusy=true;queueDrive(true);var queued=driveSync.timerPending&&syncs===0;driveBusy=false;queueDrive(true);queued&&syncs===1`));
+});

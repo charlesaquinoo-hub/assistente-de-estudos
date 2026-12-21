@@ -434,8 +434,14 @@ async function checkCountdownRelease(origin){
  await page.locator('#screen').getByRole('button',{name:'Iniciar',exact:true}).click();
  assert.ok(await page.getByText('Mudar para regressivo',{exact:true}).count());
  await page.getByRole('button',{name:'Parar e salvar',exact:true}).click();
+ await page.locator('#fields [name=minutes]').fill('5');
+ assert.equal(await page.evaluate(()=>(plan().focusHistory||[]).length),before.history);
+ await page.locator('#fields [name=seconds]').fill('0');
+ await page.locator('#form button.primary').click();await saved(page);
+ await page.getByRole('button',{name:'Parar e salvar',exact:true}).click();
  await saved(page);
  assert.equal(await page.evaluate(()=>plan().focusHistory.length),before.history+1);
+ assert.equal(await page.evaluate(()=>plan().focusHistory.at(-1).ms),300000);
  assert.deepEqual(errors,[]);
  await context.close();
  checks.push('cronômetro no layout móvel: regressivo direto, descarte e crescente padrão');
@@ -644,6 +650,43 @@ async function checkGlobalRoute(origin){
  console.log('PASSOU: Mentor unificado no Chromium isolado');
 }
 
+async function checkTimerTransfer(origin){
+ const home=await startContext(origin,{width:1365,height:900});
+ const mobile=await startContext(origin,{width:390,height:844}),page=mobile.page;
+ // Only fictitious states cross the two browser contexts. Use the real merge worker.
+ const running=await home.page.evaluate(async()=>{
+  startFocus('t1');plan().timer.since=Date.now()-3*3600000;
+  await persist();return structuredClone(plan().timer)
+ });
+ await home.page.evaluate(async()=>{
+  plan().timer.since=Date.now()-45*60000;timerAction('timerToggle');await studyQueue
+ });
+ await home.page.reload();await ready(home.page);
+ assert.ok(await home.page.evaluate(()=>!plan().timer.since&&!timerPending(plan().timer)&&Math.floor(plan().timer.ms/60000)===45));
+ await navigate(page,'Hoje',true);
+ await page.evaluate(async timer=>{
+  const remote=structuredClone(state);remote.plans[remote.active].timer=timer;
+  const worker=openDriveWorker();
+  try{state=validate((await worker.run('mergeLocal',structuredClone(state),state,remote)).merged)}
+  finally{worker.close()}
+  await persist();
+ },running);
+ await saved(page);await page.reload();await ready(page);await navigate(page,'Hoje',true);
+ assert.equal(await page.locator('#focusClock').count(),0);
+ await page.locator('[data-act=timerAdjust]').click();
+ assert.equal(await page.locator('#fields [name=minutes]').inputValue(),'');
+ await page.locator('#cancel').click();
+ assert.ok(await page.evaluate(()=>timerPending(plan().timer)&&!plan().focusHistory?.length));
+ await page.locator('[data-act=timerAdjust]').click();
+ await page.locator('#fields [name=minutes]').fill('45');
+ await page.locator('#form button.primary').click();await saved(page);
+ assert.equal(await page.locator('#focusClock').innerText(),'00:45:00');
+ await page.locator('[data-act=timerFinish]').click();await saved(page);
+ assert.ok(await page.evaluate(()=>!plan().timer&&plan().focusHistory.length===1&&plan().focusHistory[0].ms===2700000&&!driveToken));
+ assert.deepEqual([...home.errors,...mobile.errors],[]);
+ await home.context.close();await mobile.context.close();
+ checks.push('Dois aparelhos isolados: pausa local e cópia antiga de 3h conferida e salva uma vez com 45 min');
+}
 async function checkStaleDriveDevice(origin){
  const {context,page,errors}=await startContext(origin,{width:1365,height:900});
  await navigate(page,'Objetivos');
@@ -692,6 +735,7 @@ async function run(){
  const origin='http://127.0.0.1:'+server.address().port;
  browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{})});
  await checkGlobalRoute(origin);
+ await checkTimerTransfer(origin);
  await checkStaleDriveDevice(origin);
  await checkCountdownRelease(origin);
  await checkIndependentGoal(origin);

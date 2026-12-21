@@ -454,7 +454,7 @@ function groupedEvidence(items,now){
    if((f.date||dayKey(new Date(f.ended)))===key)add(used,activityKey(f),f.ms/60000);
   }
   const t=p.timer;
-  if(t?.date===key&&ids.has(t.id)){
+  if(t?.date===key&&ids.has(t.id)&&!(typeof timerPending==='function'&&timerPending(t))){
    const ms=t.duration===undefined?(t.ms||0)+(t.since?Math.max(0,+now-t.since):0):
     t.duration-(t.end?Math.max(0,t.end-+now):t.left);
    if(ms>0)add(used,activityKey(t),ms/60000);

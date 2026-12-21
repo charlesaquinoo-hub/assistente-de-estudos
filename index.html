@@ -4749,10 +4749,49 @@ function startCountdown(id,review,slotRef){
   return startFocus(id,review,slotRef,m)
  })
 }
+// The token is per transfer, not a persistent identifier for the person or device.
+let localTimerKey='';
+function claimTimer(t){
+ localTimerKey=t.runKey=crypto.randomUUID();
+ smallSet('estudos.timer.local',localTimerKey);
+}
+function timerPending(t){
+ if(!t.runKey)return !!t.since&&typeof smallGet==='function';
+ return t.runKey!==(smallGet('estudos.timer.local')||localTimerKey);
+}
+function checkTimerTime(t,owner){
+ const pending=timerPending(t),running=!!t.since,estimate=elapsed(t);
+ const uncertain=pending&&running,stamp=JSON.stringify(t);
+ const hint=uncertain?'O relógio poderia indicar '+clock(estimate)+'. Uma pausa pode não ter sincronizado. Informe o tempo que realmente estudou.':
+  (estimate>=7200000?'Sessão longa. ':estimate<60000?'Sessão com menos de um minuto. ':'')+'Tempo ao abrir esta janela: '+clock(estimate)+'. Confira os minutos líquidos antes de salvar.';
+ const warning=pending?'Se puder, sincronize primeiro no aparelho de origem. Confirmar aqui assume a sessão. Evite salvá-la nos dois aparelhos.':'Ao cancelar, o cronômetro volta ao estado anterior.';
+ const minutes=uncertain?'':Math.floor(estimate/60000),seconds=uncertain?0:Math.floor(estimate/1000)%60;
+ modal('Conferir tempo da sessão','<p>'+esc(hint)+'</p><p>'+warning+'</p>'+
+  input('minutes','Minutos totais','number','min="0" step="1" placeholder="Ex.: 45" value="'+minutes+'"')+
+  input('seconds','Segundos','number','min="0" max="59" step="1" value="'+seconds+'"')+
+  '<label>Após confirmar<select name="after"><option value="pause">Manter pausado até eu parar e salvar</option><option value="resume">Continuar neste aparelho agora</option></select></label>',f=>{
+   if(studyReplacementBusy||storageBlocked||t!==(owner?owner.timer:state.freeTimer)||owner&&!state.plans.includes(owner)||JSON.stringify(t)!==stamp){
+    alert('A sessão mudou. Confira o cronômetro atualizado.');$('dialog').close();render();return false
+   }
+   const m=Number(f.get('minutes')),s=Number(f.get('seconds')),ms=(m*60+s)*1000;
+   if(!String(f.get('minutes')??'').trim()||!Number.isSafeInteger(m)||m<0||!Number.isInteger(s)||s<0||s>59||!Number.isSafeInteger(ms)||ms<=0&&f.get('after')!=='resume'){
+    alert('Informe o tempo estudado em minutos e segundos.');return false
+   }
+   claimTimer(t);t.ms=ms;t.since=f.get('after')==='resume'?Date.now():0;
+   if(!t.since)t.checkedMs=ms;else delete t.checkedMs;
+   return 'timerChecked';
+  });
+}
 function timerView(){
  const owner=state.plans.find(p=>p.timer),t=state.freeTimer||(owner&&watch(owner));if(!t)return '';
  const topic=owner&&state.topics.find(x=>x.id===t.id);
- return '<section class="timerBox'+(t.countdown?' timerCountdown':'')+'"><div><small>'+esc(owner?(t.countdown?'Regressivo':'Crescente')+' · '+(topic?.name||owner.name):'Sessão sem vínculo')+'</small><strong id="focusClock">'+focusClockText(t)+'</strong></div><div class="actions">'+btn(t.since?'Pausar':'Retomar','timerToggle','',!t.since)+btn('Parar e salvar','timerFinish')+btn('Descartar sessão','timerDiscard')+(owner?btn(t.countdown?'Mudar para crescente':'Mudar para regressivo','timerMode'):'')+(t.goalMs?btn('Editar meta','timerGoal'):'')+'</div></section>'
+ if(timerPending(t)){
+  const title=t.runKey?'Sessão de outro aparelho ou navegador':'Sessão anterior sem origem confirmada';
+  return '<section class="timerBox"><div><small>'+esc(title)+'</small><strong>'+esc(topic?.name||'Sessão sem vínculo')+'</strong><p>'+
+   (t.since?'O tempo está em conferência. A contagem não foi retomada aqui.':'Pausada em '+clock(t.ms)+'.')+
+   '</p></div><div class="actions">'+btn('Conferir tempo e assumir','timerAdjust','',true)+'</div></section>'
+ }
+ return '<section class="timerBox'+(t.countdown?' timerCountdown':'')+'"><div><small>'+esc(owner?(t.countdown?'Regressivo':'Crescente')+' · '+(topic?.name||owner.name):'Sessão sem vínculo')+'</small><strong id="focusClock">'+focusClockText(t)+'</strong></div><div class="actions">'+btn(t.since?'Pausar':'Retomar','timerToggle','',!t.since)+btn('Parar e salvar','timerFinish')+btn('Corrigir tempo','timerAdjust')+btn('Descartar sessão','timerDiscard')+(owner?btn(t.countdown?'Mudar para crescente':'Mudar para regressivo','timerMode'):'')+(t.goalMs?btn('Editar meta','timerGoal'):'')+'</div></section>'
 }
 function startFocus(id,review=false,slotRef,goalMinutes=0,reviewReminder=false){
  if(state.freeTimer||state.plans.some(p=>p.timer)||storageBlocked||studyReplacementBusy)return false;
@@ -4766,24 +4805,27 @@ function startFocus(id,review=false,slotRef,goalMinutes=0,reviewReminder=false){
  if(slotRef?.date&&slotRef.date!==date&&(!ahead||ahead.id!==id||ahead.done||ahead.review||review))return false;
  const index=slotRef?.date===date?slotRef.index:-1,s=day?.slots[index];
  const block=s&&!s.done&&s.id===id&&!!s.review===review?{index,key:focusSlotKey(s),sig:p.week.sig,mixed:!!s.mixed,discursive:!!s.discursive,...(s.activity?{activity:s.activity}:{})}:null;
- p.timer={id,date,ms:0,since:Date.now(),block,...(ahead?{ahead:{activity:ahead.activity||'theory',mixed:!!ahead.mixed,discursive:!!ahead.discursive}}:{}),...(review?{review:true}:{}),...(reviewReminder?{reviewReminder:true}:{}),...(goalMinutes?{goalMs:goalMinutes*60000,countdown:true}:{})};if(!goalMinutes)persist();return true
+ p.timer={id,date,sessionId:crypto.randomUUID(),ms:0,since:Date.now(),block,...(ahead?{ahead:{activity:ahead.activity||'theory',mixed:!!ahead.mixed,discursive:!!ahead.discursive}}:{}),...(review?{review:true}:{}),...(reviewReminder?{reviewReminder:true}:{}),...(goalMinutes?{goalMs:goalMinutes*60000,countdown:true}:{})};claimTimer(p.timer);if(!goalMinutes)persist();return true
 }
 let latestReceipt=0;
 function timerAction(action){
  const owner=state.plans.find(p=>p.timer),free=state.freeTimer,t=free||(owner&&watch(owner));if(!t||studyReplacementBusy)return;const now=Date.now(),ms=elapsed(t,now);
+ if(timerPending(t)||action==='timerAdjust'||action==='timerFinish'&&(ms>=120*60000||ms<60000)&&(t.since||t.checkedMs!==ms)){
+  checkTimerTime(t,owner);return
+ }
  if(action==='timerDiscard'){
   if(!confirm('Descartar esta sessão sem registrar o tempo?'))return;
   if(free)delete state.freeTimer;else delete owner.timer;
-  ++latestReceipt;persist();return
+  ++latestReceipt;persist(true);return
  }
  if(action==='timerMode'){if(free)return;if(!t.goalMs){focusGoal();return}t.countdown=!t.countdown;persist();return}
- if(action==='timerToggle'){const running=!!t.since;t.ms=ms;t.since=running?0:now;persist();return}
+ if(action==='timerToggle'){const running=!!t.since;t.ms=ms;t.since=running?0:now;delete t.checkedMs;if(!running&&typeof claimTimer==='function')claimTimer(t);persist(true);return}
  if(free){
   if(ms>0&&!(state.freeFocusHistory||[]).some(f=>f.id===free.id))
    (state.freeFocusHistory??=[]).push({id:free.id,ms,ended:now,...(free.date?{date:free.date}:{})});
   delete state.freeTimer;
   const receiptId=++latestReceipt,viewTab=tab;
-  persist().then(()=>{
+  persist(true).then(()=>{
    if(storageBlocked||receiptId!==latestReceipt||viewTab!==tab||state.freeTimer||state.plans.some(p=>p.timer))return;
    const notice=document.querySelector('#sessionReceipt');if(!notice)return;
    notice.textContent=ms>0?'Tempo livre registrado: '+clock(ms):'Nenhum tempo registrado.';
@@ -4801,12 +4843,12 @@ function timerAction(action){
  const prior=part?blockSpent(owner,exact,t.date):0;
  const slot=pending.find(s=>s.min*60000<=ms+prior&&!!s.mixed===!!pending[0]?.mixed);
  const kind=t.block||t.ahead||pending[0];
- if(!t.reviewReminder||ms>0)(owner.focusHistory??=[]).push({id:t.id,ms,date:t.date,ended:now,...(part?{partId:part}:{}),...(kind?.mixed?{mixed:true}:kind?.discursive?{discursive:true}:{}),...(kind?.activity?{activity:kind.activity}:{}),
+ if(!t.reviewReminder||ms>0)(owner.focusHistory??=[]).push({id:t.id,ms,date:t.date,ended:now,...(t.sessionId?{sessionId:t.sessionId}:{}),...(part?{partId:part}:{}),...(kind?.mixed?{mixed:true}:kind?.discursive?{discursive:true}:{}),...(kind?.activity?{activity:kind.activity}:{}),
   ...(t.review?{review:true,reviewDone:false}:{})});
  if(slot&&!t.review)slot.done=true;
  delete owner.timer;
  const viewPlan=plan(),viewTab=tab,receiptId=++latestReceipt;
- const saved=persist();
+ const saved=persist(true);
  const message=t.review?'Tempo salvo · confirme a revisão somente se terminou.':slot?'Bloco feito':pending.length?'Sessão parcial · '+Math.ceil((pending[0].min*60000-ms-prior)/60000)+' min abaixo da duração do bloco':'Sessão registrada';
  saved.then(()=>{
   if(storageBlocked||receiptId!==latestReceipt||viewPlan!==plan()||viewTab!==tab||(state.freeTimer||state.plans.some(p=>p.timer))||!state.plans.includes(owner))return;
@@ -5805,6 +5847,7 @@ function driveMerge(base,left,right,path='estudos'){
    const extra=left.slice(base.length),incoming=right.slice(base.length);
    if(!incoming.length)return result.concat(extra);
    const exact=new Set(extra.map(item=>JSON.stringify(item)));
+   const sessionIds=new Set(path.endsWith('.focusHistory')?extra.map(x=>x.sessionId).filter(Boolean):[]);
    const manualIds=new Set(path.endsWith('.focusHistory')?extra.map(x=>x.manualId).filter(Boolean):[]);
    const cards=path.endsWith('.cards'),uniqueIds=!/\.(cards|logs|focusHistory)$/.test(path);
    const ankiKeys=new Set(cards?extra.map(item=>item?.ankiKey):[]);
@@ -5812,6 +5855,10 @@ function driveMerge(base,left,right,path='estudos'){
    for(const item of incoming){
     const key=JSON.stringify(item);
     if(exact.has(key))continue;
+    if(path.endsWith('.focusHistory')&&item?.sessionId){
+     if(sessionIds.has(item.sessionId))throw Error('Conflito em '+path+'.sessionId');
+     sessionIds.add(item.sessionId);
+    }
     if(path.endsWith('.focusHistory')&&item?.manualId&&manualIds.has(item.manualId))throw Error('Registro de tempo divergente; as duas versões foram preservadas.');
     if(cards&&item?.ankiKey&&ankiKeys.has(item.ankiKey))throw Error('Importações simultâneas do mesmo cartão. Sincronize os lotes em um aparelho por vez.');
     if(uniqueIds&&item?.id&&ids.has(item.id))throw Error('Conflito em '+path);
@@ -6491,9 +6538,23 @@ async function driveSync(){
   let message=e.name==='TimeoutError'?'O Drive demorou para responder. Tente sincronizar novamente.':e.message||'Não foi possível sincronizar o histórico.';
   if(conflict){driveConflict=true;try{drivePauseSync(true)}catch{}message=conflict+' A sincronização está pausada. Use “Conferir e resolver” para revisar a cópia que deseja manter.'}
   driveStatus((navigator.onLine?'':'Sem internet. ')+message);
- }finally{processor?.close();driveBusy=false;updateDriveRecovery()}
+ }finally{
+  processor?.close();driveBusy=false;updateDriveRecovery();
+  if(driveSync.timerPending){driveSync.timerPending=false;if(connection===driveToken)queueDrive(true)}
+ }
 }
-function queueDrive(){clearTimeout(driveClock);if(!driveToken)return;if(driveRecoveryBlocked()){updateDriveRecovery();return}driveStatus('Alterações pendentes');driveClock=setTimeout(driveSync,4000)}
+function queueDrive(urgent=false){
+ clearTimeout(driveClock);
+ if(!driveToken)return;
+ if(driveRecoveryBlocked()){updateDriveRecovery();return}
+ driveStatus('Alterações pendentes');
+ if(urgent===true){
+  if(driveBusy)driveSync.timerPending=true;
+  else void driveSync();
+  return
+ }
+ driveClock=setTimeout(driveSync,4000)
+}
 window.addEventListener('storage',event=>{if(event.key===drivePauseKey&&event.newValue!==null){driveSyncPaused=true;clearTimeout(driveClock);followReady='';driveStatus('Sincronização pausada por outra aba. Confira o histórico deste aparelho antes de continuar.')}});
 window.addEventListener('online',driveSync);
 window.addEventListener('focus',()=>{if(!document.querySelector('dialog[open]'))driveSync()});
@@ -6719,6 +6780,9 @@ function validate(x){
   linkedTimes.set(f.manualId,f.id);
  }
  if(x.freeFocusHistory?.some(f=>linkedTimes.has(f.id)))throw Error('Tempo já vinculado a um assunto.');
+ for(const t of [x.freeTimer,...x.plans.map(p=>p?.timer)])if(t&&(
+  t.runKey!==undefined&&!validFreeId(t.runKey)||t.sessionId!==undefined&&!validFreeId(t.sessionId)||
+  t.checkedMs!==undefined&&!num(t.checkedMs)))throw Error('Identificação de sessão inválida.');
  if(x.freeTimer!==undefined&&(!x.freeTimer||!validFreeId(x.freeTimer.id)||!num(x.freeTimer.ms)||!num(x.freeTimer.since)||x.plans.some(p=>p?.timer)||(x.freeFocusHistory||[]).some(f=>f.id===x.freeTimer.id)))throw Error('Cronômetro livre inválido.');
  const ids=new Set(x.topics.map(t=>t.id));
  if(ids.size!==x.topics.length||!x.topics.every(t=>[t.id,t.name,t.group,t.subject,t.source].every(str)&&(t.inc===null||num(t.inc)&&t.inc<=100))||!x.plans.every(p=>str(p.name)&&str(p.ref)&&Array.isArray(p.ids)&&p.ids.every(id=>ids.has(id))&&p.weights&&Object.values(p.weights).every(num))||!x.logs.every(l=>ids.has(l.id)&&num(l.n)&&num(l.ok)&&l.n>=l.ok&&num(l.time)&&typeof l.fresh==='boolean')||!x.cards.every(c=>ids.has(c.id)&&[c.q,c.a].every(str)&&num(c.due)&&num(c.step)))throw Error();
@@ -6756,7 +6820,7 @@ function validate(x){
   return value!==true||pair.length!==2||pair[0]>=pair[1]||pair.some(d=>!/^\d{4}-\d{2}-\d{2}$/.test(d)||!Number.isFinite(+localDay(d))||dayKey(localDay(d))!==d)
  }))))throw Error('Adiamentos de revisão inválidos.');
  for(const marks of [p.studyReviewDays,p.theoryDays]) if(marks!==undefined&&(!marks||typeof marks!=='object'||Array.isArray(marks)||Object.entries(marks).some(([id,days])=>!p.ids.includes(id)||!days||typeof days!=='object'||Array.isArray(days)||Object.entries(days).some(([date,value])=>value!==true||!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(+localDay(date))||dayKey(localDay(date))!==date))))throw Error('Revisões registradas inválidas.');
- if(p.focusHistory&&(!Array.isArray(p.focusHistory)||!p.focusHistory.every(s=>s&&ids.has(s.id)&&num(s.ms)&&num(s.ended)&&(s.manualId===undefined||validFreeId(s.manualId)))))throw Error();
+ if(p.focusHistory&&(!Array.isArray(p.focusHistory)||!p.focusHistory.every(s=>s&&ids.has(s.id)&&num(s.ms)&&num(s.ended)&&(s.sessionId===undefined||validFreeId(s.sessionId))&&(s.manualId===undefined||validFreeId(s.manualId)))))throw Error();
  if(p.journey!==undefined){
   const j=p.journey;
   if(!j||!['legacy','new','continue','clean'].includes(j.mode)||j.from!==undefined&&(!num(j.from)||j.from>8640000000000000)||
@@ -6771,7 +6835,7 @@ function validate(x){
  }
  return installOfficialProgram(preserveReviewDays(x))
 }
-function persist(){if(studyReplacementBusy){const blocked=Promise.reject(Error('Aguarde a gravação da alteração atual.'));blocked.catch(()=>{});return blocked}driveEdit++;const saved=scheduleSave(state);saved.then(()=>{if(!storageBlocked){if(storageMode==='IndexedDB')showStorage('');queueDrive()}}).catch(()=>{});render();return saved}
+function persist(){const urgent=arguments[0]===true;if(studyReplacementBusy){const blocked=Promise.reject(Error('Aguarde a gravação da alteração atual.'));blocked.catch(()=>{});return blocked}driveEdit++;const saved=scheduleSave(state);saved.then(()=>{if(!storageBlocked){if(storageMode==='IndexedDB')showStorage('');queueDrive(urgent)}}).catch(()=>{});render();return saved}
 const plan=()=>state.plans[state.active],topics=()=>state.topics.filter(t=>plan().ids.includes(t.id)).map(t=>plan().edital?.bindings?.[t.id]?{...t,...plan().edital.bindings[t.id]}:plan().own&&!(plan().localIds||[]).includes(t.id)?{...t,inc:null,source:'Sem referência de incidência para este objetivo'}:t),fmt=n=>Number(n).toLocaleString('pt-BR'),pct=t=>effectiveInc(t)===null?'Incidência desconhecida':fmt(effectiveInc(t))+'% na amostra',btn=(label,act,id='',primary=false)=>'<button type="button" data-act="'+act+'" data-id="'+esc(id)+'" class="'+(primary?'primary':'')+'">'+esc(label)+'</button>';
 function sums(rows){return rows.reduce((a,l)=>({n:a.n+l.n,ok:a.ok+l.ok}),{n:0,ok:0})}
 function stats(id){return sums(Mentor.planLogs(plan()).filter(l=>l.id===id&&l.fresh))}
@@ -7066,7 +7130,7 @@ function modal(title,html,save){journeyCancel();$('#dialogTitle').textContent=ti
 const input=(name,label,type='text',extra='')=>'<label>'+esc(label)+'<input required name="'+name+'" type="'+type+'" '+extra+'></label>';
 const opts=arr=>arr.map(t=>'<option value="'+esc(t.id)+'">'+esc(t.subject+' · '+t.name)+'</option>').join('');
 $('#cancel').onclick=()=>$('dialog').close();
-$('#form').onsubmit=e=>{e.preventDefault();const f=new FormData(e.target);if(onSave(f)===false)return;$('dialog').close();persist()};
+$('#form').onsubmit=e=>{e.preventDefault();const f=new FormData(e.target);const outcome=onSave(f);if(outcome===false)return;$('dialog').close();persist(outcome==='timerChecked')};
 function study(id){const t=topics().find(t=>t.id===id),s=stats(id);modal(t.name,Mentor.link(t,null,true)+'<p>'+esc(t.source)+((plan().incidence?.[id]?.source||t.incSource)?' · Incidência: '+esc(plan().incidence?.[id]?.source||t.incSource):'')+' · '+pct(t)+'</p><small>Histórico em inéditas: '+s.ok+' acertos em '+s.n+'.</small><p>'+(plan().officialATRFB?'<a target="_blank" rel="noopener" href="https://www.tecconcursos.com.br/guias/srfb-2022/analista-tributario-da-receita-federal-do-brasil/-/-">Abrir guia de Analista no TEC</a>':'')+'</p><label>Tipo de sessão<select name="kind"><option>Inéditas</option><option>Revisão</option></select></label>'+input('n','Questões resolvidas','number','min="1" max="10000"')+input('ok','Acertos','number','min="0" max="10000"')+Mentor.sessionFields()+'<label>Guardar um erro como flashcard (opcional)<input name="q" placeholder="Pergunta curta"></label><label>Resposta curta<input name="a"></label><label>Explicação (opcional)<textarea name="why"></textarea></label>',f=>{const n=+f.get('n'),ok=+f.get('ok'),q=f.get('q').trim(),a=f.get('a').trim();if(ok>n||!!q!==!!a){alert('Confira o total de acertos e preencha os dois campos do cartão, se utilizado.');return false}let details;try{details=Mentor.sessionData(f,n,ok)}catch(e){alert(e.message);return false}state.logs.push({id,n,ok,fresh:f.get('kind')==='Inéditas',time:Date.now(),...(plan().journey?.evidenceId?{journeyEvidence:plan().journey.evidenceId}:{}),...details});if(plan().stages?.[id]===0)plan().stages[id]=1;if(q)rememberCard({id,q,a,why:String(f.get('why')||'').trim()},'erro')})}
 function manualMatch(name,group){
  const key=v=>normal(v).replace(/^lingua (portuguesa|inglesa)$/,(_,lang)=>lang.slice(0,-1));
@@ -7207,7 +7271,7 @@ document.onclick=e=>{const b=e.target.closest('[data-act]');if(!b)return;const i
  case 'linkTime':openTimeLink(id);return;
  case 'startUnlinked':
   if(storageBlocked||studyReplacementBusy||state.freeTimer||state.plans.some(x=>x.timer))return;
-  state.freeTimer={id:crypto.randomUUID(),date:dayKey(new Date()),ms:0,since:Date.now()};
+  state.freeTimer={id:crypto.randomUUID(),date:dayKey(new Date()),ms:0,since:Date.now()};claimTimer(state.freeTimer);
   ++latestReceipt;$('#sessionReceipt').hidden=true;persist();return;
  case 'readingExternal':readingExternal();return;
  case 'closeReading':case 'showReadingNotes':case 'readPrev':case 'readNext':case 'readNote':case 'readCard':case 'editNote':case 'noteCard':case 'printBook':case 'deleteNote':case 'sourcePage':readerAction(b.dataset.act,id);return;
@@ -7226,7 +7290,7 @@ document.onclick=e=>{const b=e.target.closest('[data-act]');if(!b)return;const i
   return
  }
  case 'studyResumePoint':editStudyResumePoint(id);return;
- case 'resetJourneyTime':resetJourneyTime();return;case 'timerGoal':focusGoal();return;case 'timerMode':case 'timerToggle':case 'timerDiscard':case 'timerFinish':timerAction(b.dataset.act);return;
+ case 'resetJourneyTime':resetJourneyTime();return;case 'timerGoal':focusGoal();return;case 'timerAdjust':case 'timerMode':case 'timerToggle':case 'timerDiscard':case 'timerFinish':timerAction(b.dataset.act);return;
  case 'weekEdit':weekEditor();return;
  case 'weekDone':{const [d,i]=id.split(',').map(Number),day=weekly()[d],slot=day?.slots[i];if(slot){
  if(day.date!==dayKey(new Date()))return;
