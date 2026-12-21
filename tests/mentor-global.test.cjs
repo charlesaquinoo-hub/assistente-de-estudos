@@ -385,3 +385,13 @@ test('Tempo parcial, questões, bloco feito e encerramento intencional impedem r
  p.dayChange={date,minutes:0,order:[],resume:'',at:+dayPlus(d,-1)};
  yes&&!partial&&!questions&&!done&&!auto()`));
 });
+
+test('Desempate de retomada não sobrepõe pesos novos nem o pré-requisito do assunto',()=>{
+ const r=setup('A | Base\nA | Avançado\nB | Outro');
+ assert.ok(r(`p.ref='Curso';p.unknown=[];p.weights={A:1,B:10};
+ var old=[{date:'2026-12-20',slots:[{id:items[1].id,min:30,done:false}]}];
+ function next(){return makeWeek(d,old,null,{cfg})[0].slots[0]}
+ next().id===items[2].id&&!next().automatic`));
+ assert.ok(r(`p.weights={A:10,B:1};p.incidence={[items[1].id]:{priority:2,value:90,source:'Curso',prerequisites:['Base']}};
+ next().id===items[0].id&&!next().automatic`));
+});

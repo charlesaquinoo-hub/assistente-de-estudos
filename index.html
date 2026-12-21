@@ -2949,7 +2949,7 @@ function studyTopicOrder(entries,p,ctx){
  for(const [key,n] of samples)if(n>1)replacements.set(key,base.filter(e=>e.sample===key).sort((a,b)=>b.inc*need(b)*manual(b)-a.inc*need(a)*manual(a)||a.index-b.index));
  return base.map(e=>shared(e)?replacements.get(e.sample).shift():e);
 }
-function adaptiveRank(items,load,count,block=30,ctx=planningContext(items)){
+function adaptiveRank(items,load,count,block=30,ctx=planningContext(items),resumeOrder=null){
  const p=plan(),cfg=priorityConfig(p),bands=cfg.mode==='intensive'&&!Mentor.isRfb26(p)&&!(ctx.cycle?.exam&&ctx.cycle.phase!=='post')?priorityBands(items,p):null,available=new Set(items.map(t=>t.id));
  load=load??ctx.load;count=count??ctx.counts;
  const choices=[];
@@ -2983,7 +2983,23 @@ function adaptiveRank(items,load,count,block=30,ctx=planningContext(items)){
   const protection=!Mentor.isRfb26(p)&&ctx.rules.nonZero&&!ctx.load.get(group)&&!entries.some(e=>ctx.scores.get(e.t.id).ok>0)?1.1:1;
   choices.push({pool,...Mentor.groupRank(ctx,group,first.effectiveWeight*protection,load.get(group)||0,block),tie:topicPriority(first,ctx,p)});
  }
- return choices.sort(Mentor.compareGroups).flatMap(g=>g.pool.map(e=>e.t));
+ // Automatic continuity only breaks a tie between eligible group leaders.
+ // Preserve the matrix's stable order across different protection levels.
+ choices.sort(Mentor.compareGroups);
+ if(resumeOrder?.length&&choices.length>1){
+  const first=choices[0],leader=first.pool[0];
+  const preference=new Map(resumeOrder.map((id,i)=>[id,i]));
+  let best=0;
+  for(let i=1;i<choices.length;i++){
+   const next=choices[i],entry=next.pool[0];
+   if(Mentor.compareGroups(first,next)||first.risk!==next.risk||
+      leader.blockAdviceProtected!==entry.blockAdviceProtected||
+      leader.decision?.action!==entry.decision?.action)break;
+   if((preference.get(entry.t.id)??Infinity)<(preference.get(choices[best].pool[0].t.id)??Infinity))best=i;
+  }
+  if(best)choices.unshift(...choices.splice(best,1));
+ }
+ return choices.flatMap(g=>g.pool.map(e=>e.t));
 }
 function priorityReason(t,ctx){
  const row=ctx.weights.get(t.group),e=ctx.entries.get(t.id);
@@ -4577,9 +4593,10 @@ function makeWeek(today=new Date(),previous=[],carry=null,options={}){
    const candidates=ready.length?ready:pool;
    const varied=allEqual&&!ctx.balance.manual&&lastCategory?candidates.filter(t=>ctx.entries.get(t.id).category&&ctx.entries.get(t.id).category!==lastCategory):[];
    const carried=i===0&&carry&&!slots.some(s=>!s.done)&&permitted.find(x=>x.id===carry.id&&ctx.weights.get(x.group)?.value>0);
-   const resumed=date===resumeDate&&order.map(id=>permitted.find(x=>x.id===id&&(explicit||ctx.weights.get(x.group)?.value>0)&&!slots.some(s=>s.id===id)&&
-    (canTheory()||p.stages?.[id]===2||p.stages?.[id]===1||!explicit&&!slots.some(s=>s.activity==='diagnostic')))).find(Boolean);
-   const t=resumed||carried||adaptiveRank(varied.length?varied:candidates,load,count,size,ctx)[0]||adaptiveRank(permitted,load,count,size,ctx)[0];
+   const requested=explicit&&date===resumeDate&&order.map(id=>permitted.find(x=>x.id===id&&!slots.some(s=>s.id===id)&&
+    (canTheory()||p.stages?.[id]===2||p.stages?.[id]===1))).find(Boolean);
+   const preference=!explicit&&date===resumeDate?autoOrder.filter(id=>!slots.some(s=>s.id===id)):null;
+   const t=requested||carried||adaptiveRank(varied.length?varied:candidates,load,count,size,ctx,preference)[0]||adaptiveRank(permitted,load,count,size,ctx,preference)[0];
    if(!t)break;
    let activity=Mentor.slotActivity(t,p,ctx,cycle.phase,canTheory());
    if(activity==='theory'||activity==='practiceHard'){
@@ -4598,14 +4615,16 @@ function makeWeek(today=new Date(),previous=[],carry=null,options={}){
    // Avoid a tiny tail: absorb it within a compatible block (max 90, and
    // never overrun the theory budget). Otherwise leave a short continuation.
    if(available-size>0&&available-size<20&&available<=90&&activity!=='diagnostic'&&(!['theory','practiceHard'].includes(activity)||available<=fit.theoryMinutes-heavyMinutes))size=available;
-   const diagnostic=activity==='theory'&&size>=fit.minimum.theory+15&&noveltyCandidates.length?Mentor.earlyTopic(ctx,p,noveltyCandidates.filter(x=>allowed(x)&&!slots.some(s=>s.id===x.id)),t,{size,done:noveltyBooked,carried:!!carried||!!resumed}):null;
+   const diagnostic=activity==='theory'&&size>=fit.minimum.theory+15&&noveltyCandidates.length?Mentor.earlyTopic(ctx,p,noveltyCandidates.filter(x=>allowed(x)&&!slots.some(s=>s.id===x.id)),t,{size,done:noveltyBooked,carried:!!carried||!!requested}):null;
    if(diagnostic&&diagnostic.id!==t.id){
     add(slots,diagnostic,15);slots.at(-1).activity='diagnostic';distinct.add(diagnostic.subject);
     add(slots,t,size-15);slots.at(-1).activity=activity;heavy++;heavyMinutes+=size-15;
    }else {
-    add(slots,t,size);slots.at(-1).activity=activity;if(resumed){slots.at(-1).resumed=true;if(!explicit)slots.at(-1).automatic=true}
+    add(slots,t,size);slots.at(-1).activity=activity;
     if(activity==='theory'||activity==='practiceHard'){heavy++;heavyMinutes+=size}
    }
+   if(requested)slots.at(-1).resumed=true;
+   else if(preference?.includes(t.id))Object.assign(slots.at(-1),{resumed:true,automatic:true});
    if(diagnostic||ctx.entries.get(t.id)?.earlyNovelty&&!ctx.entries.get(t.id)?.noveltySeen)noveltyBooked=true;
    distinct.add(t.subject);
    lastCategory=ctx.entries.get(t.id).category||lastCategory;
@@ -4620,7 +4639,7 @@ function makeWeek(today=new Date(),previous=[],carry=null,options={}){
  return days;
 }
 function weekSignature(p,cfg,pause){
- return JSON.stringify(['week13-global-roteiro',p.dayChange,...(Mentor.cycle(p).phase==='post'&&(Mentor.isRfb26(p)||Object.values(p.incidence||{}).some(v=>v?.novelty))?['novidade1']:[]),cfg,p.mentor,p.weights,p.unknown,p.ids,p.stages,p.priorityConfig,p.incidence,p.minimums,p.practiceOnly,p.restDays??1,Mentor.cycle(p).phase,Mentor.cycle(p).exam,p.examWeights,p.examRules,state.logs.length,p.focusHistory?.length,state.reviewDays?.length,p.studyReviewDays,...(pause?[pause]:[]),...(Mentor.isRfb26(p)?[p.externalMocks,dayKey(new Date())]:[])]);
+ return JSON.stringify(['week14-global-roteiro',p.dayChange,...(Mentor.cycle(p).phase==='post'&&(Mentor.isRfb26(p)||Object.values(p.incidence||{}).some(v=>v?.novelty))?['novidade1']:[]),cfg,p.mentor,p.weights,p.unknown,p.ids,p.stages,p.priorityConfig,p.incidence,p.minimums,p.practiceOnly,p.restDays??1,Mentor.cycle(p).phase,Mentor.cycle(p).exam,p.examWeights,p.examRules,state.logs.length,p.focusHistory?.length,state.reviewDays?.length,p.studyReviewDays,...(pause?[pause]:[]),...(Mentor.isRfb26(p)?[p.externalMocks,dayKey(new Date())]:[])]);
 }
 function weekly(){
  const p=plan(),cycle=Mentor.cycle(p),today=cycle.today,sig=weekSignature(p,scheduleConfig(),p.mentor?.pause);

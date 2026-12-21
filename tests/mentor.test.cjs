@@ -411,3 +411,15 @@ test('Receita com 4 conclusões e nenhuma questão inédita separa os dois indic
  assert.ok(r(`var p=Mentor.update26(state),items=syllabusTopics();p.stages=Object.fromEntries(items.slice(0,4).map(t=>[t.id,2]));
  const m=Mentor.facts(p,items,new Date());m.current.complete===4&&m.current.total===766&&m.pending===762&&m.current.questions===0&&syllabusProgress(items,questionActivity()).done===4`));
 });
+
+test('Retomada da Receita respeita risco eliminatório de simulado registrado retroativamente',()=>{
+ const r=app();
+ const result=JSON.parse(r(`var p=Mentor.update26(state),items=studyItems(),d=localDay('2026-12-21'),cfg={auto:true,minutes:Array(7).fill(60),block:30};
+ function group(w){return items.find(t=>t.id===w[0].slots[0].id).group}
+ var old=makeWeek(dayPlus(d,-1),[],null,{cfg}),same=makeWeek(d,old,null,{cfg});
+ var mock={id:'simulado1',name:'Teste',date:'2026-12-18',penalty:0,weighted:true,rows:Object.keys(p.weights).map((subject,i)=>({subject,total:p.examWeights[subject].questions,weight:i<7?1:2,correct:i===0?0:p.examWeights[subject].questions,wrong:0}))};
+ p.externalMocks={simulado1:mock};
+ var fresh=makeWeek(d,[],null,{cfg}),resume=makeWeek(d,old,null,{cfg}),ctx=planningContext(items,p,+d);
+ JSON.stringify([group(old),group(same),group(fresh),group(resume),ctx.entries.get(fresh[0].slots[0].id).measuredMinimumRisk,!!resume[0].slots[0].automatic])`));
+ assert.deepEqual(result,['Legislação Aduaneira','Legislação Aduaneira','Português','Português',true,false]);
+});
