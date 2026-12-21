@@ -667,3 +667,53 @@ test('Zero recente só reconhece recuperação com inéditas posteriores em duas
  assert.ok(r(`state.logs=[series(2,1),series(1,1)];zero().confirmed&&zero().zeroFactor===2&&zero().factor===3`));
  assert.ok(r(`state.logs=[];[7,8,14,21,27,28].map(n=>{mock.date=dayKey(dayPlus(d,-n));return zero().zeroFactor}).every((x,i,a)=>i===0?x===2:x<a[i-1])`));
 });
+
+test('Piloto · a quarta leve é opcional de 5h a 5h59 sem alterar os demais limites',()=>{
+ const r=setup('A\nB\nC\nD\nE\nF');
+ assert.ok(r(`p.stages=Object.fromEntries(items.map(t=>[t.id,1]));
+ var returnTest=[299,300,330,359,360].every(m=>[false,true].every(opt=>{
+  cfg.minutes.fill(m);cfg.fourthLight=opt;
+  const ss=week()[0].slots,ids=[...new Set(ss.map(s=>s.id))];
+  return ids.length===(m>=360||m>=300&&opt?4:3)&&ss.reduce((n,s)=>n+s.min,0)===m&&
+   (m>=360||ss.filter(s=>s.id===ids[3]).every(s=>!Mentor.isHighSlot(s)))
+ }));returnTest`));
+});
+test('Piloto · estagnação só suspende o incentivo depois de correção comparável e reteste',()=>{
+ const r=setup('A | a1\nA | a2\nA | a3\nA | a4\nB | b');
+ assert.ok(r(`p.weights={A:53,B:47};p.unknown=[];p.priorityConfig={mode:'adaptive',deadline:'2027-02-10'};
+ p.incidence=Object.fromEntries(items.slice(0,4).map((t,i)=>[t.id,{value:25,source:'Banco',scope:'materia',priority:1}]));
+ p.stages=Object.fromEntries(items.slice(0,3).map(t=>[t.id,2]));
+ p.focusHistory=items.slice(0,3).map(t=>({id:t.id,ms:60*60000,ended:+dayPlus(d,-25)}));
+ var id=items[3].id,sid=crypto.randomUUID();
+ p.focusHistory.push({id,ms:600000,ended:+dayPlus(d,-19)},{id,ms:600000,ended:+dayPlus(d,-4),sessionId:sid});
+ state.logs=[17,16,3,1].map(j=>({id,n:10,ok:2,time:+dayPlus(d,-j),fresh:true}));
+ function row(){return ctx().balance.rows.get('A')}
+ var before=row();p.sessionChecks={[sid]:{corrected:true}};
+ before.finish>0&&!row().holdFinish`));
+ assert.ok(r(`p.sessionChecks[sid].comparable=true;var held=row();held.holdFinish&&held.finish===0&&
+ Math.abs(before.factor-held.factor-before.finish)<1e-8&&held.efficiency===before.efficiency&&held.coverage===before.coverage`));
+ assert.ok(r(`p.focusHistory.at(-1).ended=+d;!row().holdFinish`));
+ assert.ok(r(`p.focusHistory.at(-1).ended=+dayPlus(d,-4);state.logs.at(-1).ok=4;!row().holdFinish&&row().finish>0`));
+ assert.ok(r(`state.logs.at(-1).ok=2;p.examRules={discursive:{groups:['A'],points:30,minimum:50}};!row().holdFinish`));
+});
+test('Piloto · registro opcional não duplica questões, minutos ou revisão e sobrevive ao merge',()=>{
+ const r=routeApp();
+ assert.ok(r(`var id=items[0].id;state.logs=[{id,n:10,ok:6,time:+d,fresh:true}];
+ openManualStudy();onSave({get:k=>({topic:id,date:dayKey(d),minutes:'45',activity:'theory',check_theory:'on',check_practice:'on'})[k]});
+ var f=p.focusHistory.at(-1),sid=f.manualId,base=structuredClone(state);editCheck(sid);
+ onSave({get:k=>({check_corrected:'on',check_practice:'on'})[k]});validate(state);
+ p.sessionChecks[sid].corrected&&p.focusHistory.length===1&&p.focusHistory[0].ms===2700000&&state.logs.length===1&&!f.reviewDone&&
+ !p.studyReviewDays?.[id]&&!p.stages?.[id]`));
+ assert.ok(r(`var other=structuredClone(base),sid2=crypto.randomUUID();
+ other.plans[other.active].sessionChecks[sid2]={theory:true};
+ var combined=driveMerge(base,state,other);validate(combined);
+ combined.plans[combined.active].sessionChecks[sid].corrected&&combined.plans[combined.active].sessionChecks[sid2].theory`));
+});
+test('Piloto · filtro e subdivisão pedagógica preservam o grupo oficial e a meta',()=>{
+ const r=setup('A | a1\nA | a2\nB | b\nC | c\nD | d\nE | e\nF | f');
+ assert.ok(r(`p.weights={A:30,B:20,C:18,D:15,E:10,F:7};p.unknown=[];p.priorityConfig={mode:'adaptive',deadline:'2027-02-21'};
+ p.edital={bindings:Object.fromEntries(items.map(t=>[t.id,{group:t.group,subject:t.subject,name:t.name}]))};
+ var t=items.find(x=>x.group==='D'),full=ctx(),single=planningContext([t],p,+d);
+ p.edital.bindings[items[0].id].subject='Parte 1';p.edital.bindings[items[1].id].subject='Parte 2';
+ [full,single,ctx()].every(c=>c.total===100&&c.entries.get(t.id).relevance==='Baixa'&&c.entries.get(t.id).practiceTarget===85)`));
+});

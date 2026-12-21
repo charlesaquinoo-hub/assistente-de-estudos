@@ -478,10 +478,11 @@ async function checkGlobalRoute(origin){
  assert.ok((await page.locator('.weekDay').first().innerText()).split('20 min para questões e correção').length>=3);
  await page.locator('[data-act=weekEdit]').first().click();
  await page.locator('#fields [name=thirdLight]').check();
+ await page.locator('#fields [name=fourthLight]').check();
  await page.getByRole('button',{name:'Salvar',exact:true}).click();await saved(page);
  assert.ok(await page.evaluate(()=>{
   const slots=weekly()[0].slots;
-  return scheduleConfig().thirdLight&&new Set(slots.map(s=>studyItems().find(t=>t.id===s.id).subject)).size===3&&slots.filter(Mentor.isHighSlot).length<=2;
+  return scheduleConfig().thirdLight&&scheduleConfig().fourthLight&&new Set(slots.map(s=>studyItems().find(t=>t.id===s.id).subject)).size===3&&slots.filter(Mentor.isHighSlot).length<=2;
  }));
  // First-spaced reminder on an otherwise free day. A one-question attempt and
  // a flashcard are evidence, not the student's explicit confirmation.
@@ -821,10 +822,15 @@ async function run(){
   await mobile.page.locator('select[name=topic]').selectOption('t1');
   await mobile.page.locator('input[name=date]').fill(manualBefore.date);
   await mobile.page.locator('input[name=minutes]').fill(minutes);
+  if(minutes==='45'){
+   await mobile.page.locator('#fields .sessionCheck summary').click();
+   await mobile.page.locator('#fields [name=check_corrected]').check();
+  }
   await mobile.page.locator('#form button.primary').click();
   await saved(mobile.page);
  }
  const manualAfter=await mobile.page.evaluate(()=>({total:generalFocusSummary().total,today:generalFocusSummary().today,journey:journeyTime(plan()).total,stages:structuredClone(plan().stages),manual:plan().focusHistory.filter(f=>f.manualId)}));
+ assert.ok(await mobile.page.evaluate(()=>plan().sessionChecks[plan().focusHistory.filter(f=>f.manualId).at(-2).manualId].corrected));
  assert.equal(manualAfter.total-manualBefore.total,3600000);
  assert.equal(manualAfter.today,manualBefore.today);
  assert.equal(manualAfter.journey-manualBefore.journey,3600000);

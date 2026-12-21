@@ -33,6 +33,19 @@ function plannedSubjects(items,p){
   for(const l of planLogs(p))if(l.n>0)touch(l.id,l.time);
   const days=ctx.cycle.phase==='post'?calendarGap(ctx.cycle.exam,today):Infinity;
   const end=Math.max(0,Math.min(1,(120-days)/60));
+  const stalled=new Set();
+  if(end&&p.sessionChecks){
+   const sessions=p.focusHistory||[],proof=new Map();
+   for(const f of sessions){
+    const mark=p.sessionChecks[f.sessionId||f.manualId];
+    if(!mark?.corrected||!mark.comparable||f.review||f.mixed||f.discursive||f.ms<60000||f.ended>+now)continue;
+    const age=calendarGap(today,f.date||dayKey(new Date(f.ended)));
+    if(age>=0&&age<14)proof.set(f.id,Math.min(proof.get(f.id)??Infinity,f.ended));
+   }
+   if(proof.size)for(const x of progressWindows(ctx,planLogs(p),sessions,now)){
+    if(x.stalled&&proof.has(x.entry.t.id)&&proof.get(x.entry.t.id)<x.after.last)stalled.add(x.entry.t.id);
+   }
+  }
   for(const [g,list] of ctx.byGroup){
    const es=list.map(t=>ctx.entries.get(t.id)),w=ctx.weights.get(g);
    const done=e=>p.stages?.[e.t.id]===2;
@@ -66,16 +79,17 @@ function plannedSubjects(items,p){
    // failed, retain its discount (or a stricter one) without quoting a cost.
    const efficiency=cost?Math.min(1,Math.sqrt(240/cost)):
     overrun?Math.min(.8,Math.sqrt(240/(unit*remaining))):.8;
-   const finish=comparable&&weighted&&cost&&remaining?end*.15*coverage*efficiency:0;
+   const holdFinish=!risk&&basis.some(e=>!done(e)&&stalled.has(e.t.id));
+   const finish=comparable&&weighted&&cost&&remaining&&!holdFinish?end*.15*coverage*efficiency:0;
    const factor=1+Math.min(.30,need*efficiency*.4+finish);
-   rows.set(g,{coverage,weighted,cost,overrun,efficiency,active,risk,last:last.get(g)||0,factor,weight:w.value*factor});
+   rows.set(g,{coverage,weighted,cost,overrun,efficiency,holdFinish,finish,active,risk,last:last.get(g)||0,factor,weight:w.value*factor});
   }
   const latest=Math.max(0,...last.values());
   const resume=latest>0&&calendarGap(today,dayKey(new Date(latest)))>=3&&!p.mentor?.pause;
   return {manual,fair,rows,topicLast,today,general,resume};
  }
- function rotation(ctx,minutes,phase,thirdLight=false){
-  const seats=minutes.reduce((n,m)=>n+(m>0?theoryLimit(m,phase,thirdLight):0),0);
+ function rotation(ctx,minutes,phase,thirdLight=false,fourthLight=false){
+  const seats=minutes.reduce((n,m)=>n+(m>0?theoryLimit(m,phase,thirdLight,fourthLight):0),0);
   const live=[...ctx.balance.rows].filter(([g,r])=>r.active&&ctx.weights.get(g).value>0);
   return {today:ctx.balance.today,interval:seats?Math.max(3,Math.ceil((ctx.balance.fair?7:14)*live.length/seats)):Infinity,
    last:new Map([...ctx.balance.rows].map(([g,r])=>[g,r.last])),topics:new Map(ctx.balance.topicLast)};
@@ -460,9 +474,9 @@ function groupedEvidence(items,now){
  // Common capability/envelope for daily agenda and horizon. Minutes are liquid;
  // pauses are separate recommendations, not deductions from recorded study.
  const minContinuation=15;
- function dayFit(minutes,phase='pre',thirdLight=false){
+ function dayFit(minutes,phase='pre',thirdLight=false,fourthLight=false){
   const m=minutes<minContinuation?0:Math.max(0,Math.min(720,Math.floor(minutes)||0));
-  const subjects=!m?0:m<90?1:(m<180||(m<240&&!thirdLight))?2:m<300?3:4;
+  const subjects=!m?0:m<90?1:(m<180||(m<240&&!thirdLight))?2:(m<300||(m<360&&!fourthLight))?3:4;
   const theories=!m?0:m<90?1:m<360?2:3;
   const blocks=!m?0:m<90?1:m<=120?2:m<210?3:m<300?4:m<360?5:m<=420?5:Math.ceil(m/80);
   const target=blocks?Math.min(90,Math.ceil(m/blocks)):0;
@@ -471,7 +485,7 @@ function groupedEvidence(items,now){
    minimum:{theory:m<=60?25:40,practice:20,practiceHard:30,maintenance:20,diagnostic:15,consolidation:20,continuation:minContinuation},
    pause:m>=90?10:5};
  }
- function theoryLimit(minutes,phase,thirdLight=false){return dayFit(minutes,phase,thirdLight).subjects}
+ function theoryLimit(minutes,phase,thirdLight=false,fourthLight=false){return dayFit(minutes,phase,thirdLight,fourthLight).subjects}
  function isTheorySlot(s){return !s.review&&!s.mixed&&!s.discursive&&(!s.activity||s.activity==='theory'||s.activity==='continuation')}
  function isHighSlot(s){return !!(s.mixed||s.discursive||s.activity==='practiceHard'||isTheorySlot(s)&&s.activity!=='continuation')}
  const activityLabels={practiceHard:'Questões complexas / recuperação',theory:'Teoria / aprofundamento',practice:'Questões dirigidas',maintenance:'Manutenção',diagnostic:'Diagnóstico',consolidation:'Consolidação ativa',continuation:'Estudo breve / continuidade'};
@@ -1489,8 +1503,8 @@ function automaticLesson(t,slot){
   }
  }
  // Advice only: no writes, no agenda changes, no forecast of exam points.
- function nextBlockAdvice(ctx,logs,sessions,now){
-  if(!['pre','post'].includes(ctx?.cycle?.phase))return null;
+ function progressWindows(ctx,logs,sessions,now){
+  if(!['pre','post'].includes(ctx?.cycle?.phase))return [];
   const from=+dayPlus(localDay(dayKey(new Date(now))),-27);
   const split=+dayPlus(localDay(dayKey(new Date(now))),-13);
   const rows=new Map(),newWindow=()=>({n:0,ok:0,uncertain:0,ms:0,last:0,days:new Set(),focusDays:new Set()});
@@ -1501,7 +1515,7 @@ function automaticLesson(t,slot){
    r.n+=l.n;r.ok+=l.ok;r.uncertain+=Math.min(l.ok,Math.max(0,l.uncertain||0));r.days.add(dayKey(new Date(l.time)));r.last=Math.max(r.last,l.time);
   }
   for(const f of sessions){
-   if(f.mixed||f.discursive||!Number.isFinite(f.ms)||f.ms<=0||!Number.isFinite(f.ended)||f.ended<from||f.ended>+now||!rows.has(f.id))continue;
+   if(f.mixed||f.discursive||f.review||!Number.isFinite(f.ms)||f.ms<=0||!Number.isFinite(f.ended)||f.ended<from||f.ended>+now||!rows.has(f.id))continue;
    const r=rows.get(f.id)[f.ended>=split?1:0];
    const start=f.ended-f.ms;
    if(f.ended<=r.last&&start>=(f.ended>=split?split:from)){r.ms+=f.ms;r.focusDays.add(dayKey(new Date(f.ended)))}
@@ -1517,6 +1531,10 @@ function automaticLesson(t,slot){
     stalled:rule.band==='Baixo'&&before.focusDays.size+after.focusDays.size>=2&&raw.upper<target&&recent.upper<target&&recent.value<=raw.value,
     improving:secure.lower>raw.upper&&recent.value<target});
   }
+  return candidates;
+ }
+ function nextBlockAdvice(ctx,logs,sessions,now){
+  const candidates=progressWindows(ctx,logs,sessions,now);
   // Same discipline and incidence sample, or a shared exam denominator with
   // sourced inputs and no estimated split. Unknown or proxy data stay unknown.
   function comparison(a,b){
