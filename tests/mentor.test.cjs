@@ -52,7 +52,7 @@ test('domingo e segunda não misturam as semanas',()=>{
  assert.equal(r("Mentor.facts(plan(),syllabusTopics(),localDay('2026-12-20')).current.questions"),25)
 })
 test('aplicar, reabrir e aplicar de novo mantém a distribuição',async()=>{
- const r=app();r("scheduleSave=async()=>{};queueDrive=()=>{};createStudyCheckpoint=async()=>{};render=()=>{};var id=studyItems()[0].id;plan().week={days:[{date:'2020-01-01',slots:[{id,min:30,done:false}]}]};Mentor.open()");
+ const r=app();r("scheduleSave=async()=>{};queueDrive=()=>{};createStudyCheckpoint=async()=>{};render=()=>{};var id=studyItems()[0].id;plan().week={days:[{date:'2020-01-01',slots:[{id,min:30,done:false,requested:true}]}]};Mentor.open()");
  await r('document.onclick()');assert.ok(r("!!plan().mentor"),r('document.textContent')+'');
  const saved=r("JSON.stringify(plan().week.days)");assert.equal(saved,r('JSON.stringify(weekly())'));
  r('Mentor.open()');await r('document.onclick()');assert.equal(saved,r('JSON.stringify(weekly())'));assert.equal(r('weekly().flatMap(d=>d.slots).filter(s=>s.recovered).length'),1)
@@ -126,7 +126,7 @@ test('descanso zero, personalizado e virada de ano',()=>{
  assert.throws(()=>r("p.restDays=-1;validate(state)"))
 })
 test('edital antigo é só referência e sua data não apaga pendências atuais',()=>{
- const r=app();r("var p=plan(),id=p.ids[0];p.priorityConfig={deadline:'2025-12-01'};p.edital={examDay:'2025-12-01'};p.week={start:'2026-12-14',days:[{date:'2026-12-16',slots:[{id,min:30,done:false}]}],backlog:[{id,min:30}]}");
+ const r=app();r("var p=plan(),id=p.ids[0];p.priorityConfig={deadline:'2025-12-01'};p.edital={examDay:'2025-12-01'};p.week={start:'2026-12-14',days:[{date:'2026-12-16',slots:[{id,min:30,done:false,requested:true}]}],backlog:[{id,min:30}]}");
  assert.equal(r("Mentor.overdue(p,'2026-12-18').length"),2);
  assert.ok(r("var c=Mentor.cycle(p,localDay('2026-12-18'));c.phase==='pre'&&c.reference&&!c.exam"));
  assert.ok(r("weekly().some(d=>d.slots.length)&&priorityConfig().deadline==='2025-12-01'"))
@@ -242,7 +242,7 @@ test('RFB provisório: links das aulas antigas no assunto, sem gravar ou ativar 
 
 test('RFB provisório informa 21/03/2027 e não inicia descanso nem descarta atraso em 01/03',()=>{
  const r=app();
- r("var p=plan(),id=p.ids[0];p.name='Receita Federal · Analista-Tributário · provisório 2026';p.ref='RFB · programa provisório Analista-Tributário 2026';p.officialATRFB=false;p.priorityConfig={mode:'intensive',deadline:'2027-02-28',coverage:85,unknownShare:50};p.week={days:[{date:'2027-02-26',slots:[{id,min:30}]}]};");
+ r("var p=plan(),id=p.ids[0];p.name='Receita Federal · Analista-Tributário · provisório 2026';p.ref='RFB · programa provisório Analista-Tributário 2026';p.officialATRFB=false;p.priorityConfig={mode:'intensive',deadline:'2027-02-28',coverage:85,unknownShare:50};p.week={days:[{date:'2027-02-26',slots:[{id,min:30,requested:true}]}]};");
  assert.ok(r("var z=Mentor.cycle(p,localDay('2027-03-01'));z.phase==='pre'&&!z.exam&&z.announced==='2027-03-21'"));
  assert.match(r('Mentor.phaseText(z)'),/21\/03\/2027/);
  assert.doesNotMatch(r('Mentor.phaseText(z)'),/28\/02\/2027/);
@@ -282,7 +282,7 @@ test('pós-edital reaproveita somente conclusões com correspondência exata e n
  assert.ok(r("p.edital.bindings[old].name+=' Conteúdo diferente';p.stages={[old]:2};Mentor.reuseCompletion(p)===0"));
 });
 test('retomada depois da prova usa o mesmo objetivo e mantém pendências de estudo',()=>{
- const r=app();r("var p=Mentor.update26(state),id=studyItems()[0].id;p.capacity={minutes:Array(7).fill(90),block:30};p.week={start:'2027-03-15',days:[{date:'2027-03-19',slots:[{id,min:25},{id,min:30,discursive:true}]}]};var before=JSON.stringify(state)");
+ const r=app();r("var p=Mentor.update26(state),id=studyItems()[0].id;p.capacity={minutes:Array(7).fill(90),block:30};p.week={start:'2027-03-15',days:[{date:'2027-03-19',slots:[{id,min:25,requested:true},{id,min:30,discursive:true,requested:true}]}]};var before=JSON.stringify(state)");
  assert.ok(r("var c=Mentor.cycle(p,localDay('2027-03-23'));c.phase==='pre'&&Mentor.phaseText(c).includes('sem aquele prazo')&&makeWeek(localDay('2027-03-23'))[0].slots.length>0"));
  assert.ok(r("Mentor.overdue(p,'2027-03-23').some(x=>x.id===id&&x.min===25)&&!Mentor.overdue(p,'2027-03-23').some(x=>x.discursive)&&JSON.stringify(state)===before"));
 });
@@ -405,4 +405,9 @@ test('novidade oficial usa parte de um bloco real sem aumentar tempo nem duplica
  assert.ok(r('priorityReason(newN,fullN).includes("Novo no edital")'));
  r('(np.stages??={})[newN.id]=1;weekN=makeWeek(nowN,[],null,{cfg:cfgN})');
  assert.ok(r('!weekN.some(d=>d.slots.some(s=>s.id===newN.id))'));
+});
+test('Receita com 4 conclusões e nenhuma questão inédita separa os dois indicadores',()=>{
+ const r=app();
+ assert.ok(r(`var p=Mentor.update26(state),items=syllabusTopics();p.stages=Object.fromEntries(items.slice(0,4).map(t=>[t.id,2]));
+ const m=Mentor.facts(p,items,new Date());m.current.complete===4&&m.current.total===766&&m.pending===762&&m.current.questions===0&&syllabusProgress(items,questionActivity()).done===4`));
 });

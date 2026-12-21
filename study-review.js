@@ -81,21 +81,22 @@
   * existing review slot); a normal theory block alone is not retrieval.
   */
  function reserveForDay(queue,{date,minutes,planned,occupied,subjects,maxBlocks=3,maxMinutes=25,budget}={}){
-  if(ordinal(date)===null||!Number.isFinite(minutes)||minutes<5)return {minutes:0,slots:[]};
+  if(ordinal(date)===null||!Number.isFinite(minutes)||minutes<30)return {minutes:0,slots:[]};
   const booked=planned&&typeof planned.has==='function'&&typeof planned.add==='function'?planned:new Set(planned||[]);
   const reused=occupied&&typeof occupied.has==='function'?occupied:new Set(occupied||[]);
   const current=subjects&&typeof subjects.has==='function'?subjects:new Set(subjects||[]);
   // Reserve review first without allowing an old backlog to consume the day.
-  const max=validCount(budget)?Math.min(Math.floor(minutes),budget):Math.max(0,Math.min(Math.floor(minutes),Math.floor(minutes*.2),Math.floor(maxMinutes)));
-  if(validCount(budget))maxBlocks=Math.max(maxBlocks,Math.floor(max/5));
+  const max=validCount(budget)?Math.min(Math.floor(minutes),budget):Math.max(0,Math.min(Math.floor(minutes),Math.max(minutes<60?10:15,Math.floor(minutes*.2)),Math.floor(maxMinutes)));
+  const minimum=minutes<60?10:15, ceiling=minutes<120?minimum:minutes<180?20:minutes<240?25:30;
   const limit=validCount(maxBlocks)?maxBlocks:3;
   const eligible=queue.filter(t=>t.due<=date&&t.lastStudy<date&&t.lastReview!==date&&!reused.has(t.id)&&!booked.has(t.id))
    .sort((a,b)=>a.due.localeCompare(b.due)||Number(b.weak)-Number(a.weak)||
     b.priority-a.priority||Number(current.has(b.subject))-Number(current.has(a.subject))||unique(a.id,b.id));
   const slots=[];let used=0;
   for(const t of eligible){
-   if(slots.length>=limit||max-used<5)break;
-   const min=Math.min(t.weak&&max-used>=10?10:5,max-used);
+   if(slots.length>=limit||max-used<minimum)break;
+   const left=max-used;
+   const min=Math.min(ceiling,left>=2*minimum&&slots.length+1<Math.min(limit,eligible.length)?minimum:left);
    slots.push({id:t.id,min,done:false,review:true,reviewReason:t.reason});
    used+=min;booked.add(t.id);
   }

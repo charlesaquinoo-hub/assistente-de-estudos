@@ -11,7 +11,7 @@ test('revisa o que foi realmente estudado no próximo dia disponível',()=>{
  assert.equal(reserveForDay(q,{date:'2026-12-19',minutes:90}).minutes,0);
  assert.equal(reserveForDay(q,{date:'2026-12-20',minutes:0}).minutes,0);
  assert.deepEqual(reserveForDay(q,{date:'2026-12-21',minutes:30}).slots,
-  [{id:'a',min:5,done:false,review:true,reviewReason:'primeira revisão'}]);
+  [{id:'a',min:10,done:false,review:true,reviewReason:'primeira revisão'}]);
 });
 
 test('erro ou acerto inseguro adianta a volta; acertos seguros espaçam',()=>{
@@ -35,7 +35,7 @@ test('reserva só minutos que cabem e não duplica teoria+revisão ou revisão p
  const planned=new Set();
  const first=reserveForDay(q,{date:'2026-12-20',minutes:30,planned,occupied:new Set(['a']),subjects:new Set(['Tributário'])});
  assert.deepEqual(first.slots.map(t=>t.id),['b']);
- assert.equal(first.minutes,5);
+ assert.equal(first.minutes,10);
  const second=reserveForDay(q,{date:'2026-12-21',minutes:30,planned});
  assert.deepEqual(second.slots.map(t=>t.id),['a']);
  assert.equal(reserveForDay(q,{date:'2026-12-22',minutes:20,planned}).minutes,0);

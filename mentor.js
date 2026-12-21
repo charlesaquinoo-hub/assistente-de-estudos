@@ -89,7 +89,9 @@ function plannedSubjects(items,p){
  function reviewBudget(minutes,date,cycle){
   const left=cycle.phase==='post'?calendarGap(cycle.exam,date):Infinity;
   const ratio=.25+.10*Math.max(0,Math.min(1,(90-left)/60));
-  return Math.max(0,Math.floor(Math.min(45,minutes*ratio,minutes-25)/5)*5);
+  if(minutes<30)return 0;
+  if(minutes<60)return 10;
+  return Math.floor(Math.min(45,minutes*ratio,minutes-25)/5)*5;
  }
  function cycle(p,now=new Date(),days=p.restDays??1,exam=priorityConfig(p).deadline){
   const today=dayKey(now);
@@ -231,7 +233,7 @@ function groupedEvidence(items,now){
  function report(items,now){
   const rows=[...records(items,+now).values()],measured=rows.filter(a=>a.n),retested=measured.filter(a=>a.dates.size>1);
   const ranked=measured.sort((a,b)=>b.factor-a.factor||a.last-b.last);
-  return '<section><h3>Desempenho acumulado</h3><p>'+measured.length+' de '+rows.length+' assuntos com inéditas · '+retested.length+' avaliados em mais de um dia.</p><p>'+(rows.length-measured.length)+' sem amostra individual. Comece com questões para descobrir o que precisa rever.</p>'+
+  return '<section><h3>Desempenho acumulado</h3><p>'+measured.length+' de '+rows.length+' assuntos com questões inéditas registradas · '+retested.length+' avaliados em mais de um dia.</p><p>'+(rows.length-measured.length)+' sem amostra individual. Comece com questões para descobrir o que precisa rever.</p>'+
    reviewList(new Map(items.map(t=>[t.id,t])),now)+(ranked.length?'<details><summary>Resultados por assunto</summary>'+ranked.map(a=>'<p><strong>'+esc(a.t.subject+' · '+a.t.name)+'</strong><br>'+a.ok+'/'+a.n+' no histórico · '+a.dates.size+' dia(s) · '+(a.recentN?a.recentOK+'/'+a.recentN:'sem amostra')+' nos últimos 28 dias<br>'+a.action+'</p>').join('')+'</details>':'')+
    '<small>Inéditas do mesmo assunto contam uma vez, mesmo em objetivos diferentes. Revisões e simulados ficam separados. Concluir a teoria não atesta domínio. O ajuste recente usa 28 dias e reduz o efeito de amostras pequenas. É uma regra de planejamento.</small></section>'
  }
@@ -297,15 +299,24 @@ function groupedEvidence(items,now){
    if(m.parts!=null&&(!Array.isArray(m.parts)||m.parts.length!==3||!m.parts.every(x=>Number.isInteger(x)&&x>=0&&x<=2000)||!sum(m.parts)))return false;
    if(m.pause&&(!date(m.pause.start)||!date(m.pause.end)||m.pause.start>m.pause.end))return false;
   }
+  const change=p.dayChange;
+  if(change!==undefined&&(!obj(change)||!date(change.date)||!Number.isInteger(change.minutes)||change.minutes<0||change.minutes>720||
+    (!Number.isFinite(change.at)||change.resume!==''&&(!date(change.resume)||change.resume<=change.date))||!Array.isArray(change.order)||!change.order.every(id=>typeof id==='string')))return false;
   const b=p.week?.backlog;return b===undefined||Array.isArray(b)&&b.every(x=>obj(x)&&p.ids.includes(x.id)&&Number.isInteger(x.min)&&x.min>0&&x.min<=720)
  }
  // Study-free schedules are suggestions, not an obligation carried to the next
  // day. An explicitly requested re-study is different and keeps its own queue.
- function retainsRecovery(c,slot){return !c.manual||slot.requested===true}
+ function retainsRecovery(c,slot,p){
+  if(slot.requested===true)return true;
+  if(c.manual)return false;
+  // Old schedules also carried untouched suggestions as debt.
+  if(p?.week?.sig?.startsWith?.('["week12-global-roteiro'))return !!p.focusHistory?.some(f=>f.id===slot.id&&f.ms>=60000&&!f.review&&!f.mixed);
+  return true;
+ }
  function overdue(p,today){
   const active=new Set(p.ids.filter(id=>!p.practiceOnly?.includes(id)));
   const c=cycle(p,localDay(today)),keep=x=>active.has(x.id)&&!x.review&&(c.phase==='post'||!x.discursive);
-  const pending=(p.week?.backlog||[]).filter(x=>keep(x)&&retainsRecovery(c,x)).map(x=>({...x}));
+  const pending=(p.week?.backlog||[]).filter(x=>keep(x)&&retainsRecovery(c,x,p)).map(x=>({...x}));
   const spent=new Map();
   for(const f of p.focusHistory||[]){
    if(f.mixed||f.review)continue;
@@ -319,7 +330,7 @@ function groupedEvidence(items,now){
     const k=JSON.stringify([d.date,s.id]),ms=spent.get(k)||0;
     spent.set(k,Math.max(0,ms-60000*s.min));
     const min=Math.ceil(s.min-ms/60000);
-    if(!s.done&&min>0&&retainsRecovery(c,s))pending.push({id:s.id,min,discursive:!!s.discursive,...(s.requested===true?{requested:true}:{})})
+    if(!s.done&&min>0&&(ms>=60000||s.requested||s.recovered)&&retainsRecovery(c,s,p))pending.push({id:s.id,min,discursive:!!s.discursive,...(s.requested===true?{requested:true}:{})})
    }
   }
   return pending;
@@ -369,7 +380,8 @@ function groupedEvidence(items,now){
   const key=dayKey(day);
   if(pause&&key>=pause.start&&key<=pause.end)return 0;
   if(cycle?.exam&&(cycle.phase==='post'?key>=cycle.exam:key<cycle.resume))return 0;
-  return minutes[day.getDay()]||0;
+  const regular=minutes[day.getDay()]||0;
+  return cycle?.change?.date===key?Math.min(regular,cycle.change.minutes):regular;
  }
  // Common capability/envelope for daily agenda and horizon. Minutes are liquid;
  // pauses are separate recommendations, not deductions from recorded study.
@@ -459,11 +471,11 @@ function groupedEvidence(items,now){
   if(!(unit>0)||!deadline||deadline<=dayKey(today))return null;
   const used=projectionCommit(p,today,previous);
   const specials=known??projectionSpecials(makeWeek(today,previous,null,{cfg,strategy:{deadline},pause:pause||false,selection:{}}),p,false);
-  const slots=projection(today,deadline,cfg.minutes,pause,1,reserve,used.minutes,specials.minutes,used.high,specials.high)[0].net;
+  const slots=projection(today,deadline,cfg.minutes,pause,1,reserve,used.minutes,specials.minutes,used.high,specials.high,p.dayChange)[0].net;
   const subjects=new Map(items.map(t=>[t.id,t.subject]));
   let groupSeats=0;
   for(let day=today;dayKey(day)<deadline;day=dayPlus(day,1)){
-   const key=dayKey(day),min=dayCapacity(day,cfg.minutes,pause);
+   const key=dayKey(day),min=dayCapacity(day,cfg.minutes,pause,{change:p.dayChange});
    if(min<=(used.minutes.get(key)||0))continue;
    const oldSlots=previous.find(d=>d.date===key)?.slots||[];
    const started=p.timer?.date===key?oldSlots.find(s=>!s.done&&s.id===p.timer.id):null;
@@ -481,13 +493,13 @@ function groupedEvidence(items,now){
   const current=new Set(items.map(t=>t.id));
   return {allow:new Set(m.cut.ids.filter(id=>current.has(id)))};
  }
- function projection(start,deadline,minutes,pause,work,reserve,used=new Map(),specials=new Map(),committedHigh=new Map(),specialHigh=new Map()){
+ function projection(start,deadline,minutes,pause,work,reserve,used=new Map(),specials=new Map(),committedHigh=new Map(),specialHigh=new Map(),change){
   const out=[0,30,60].map(extra=>({extra,capacity:0,net:0,finish:null}));
   const stop=deadline?localDay(deadline):dayPlus(start,3653);
   for(let i=0;i<3653;i++){
    const d=dayPlus(start,i),k=dayKey(d);
    if(k>=dayKey(stop))break;
-   const min=dayCapacity(d,minutes,pause);if(!min)continue;
+   const min=dayCapacity(d,minutes,pause,{change});if(!min)continue;
    for(const r of out){
     const total=Math.min(720,min+r.extra),gross=Math.max(0,total-(used.get(k)||0));
     r.capacity+=gross;
@@ -1496,7 +1508,7 @@ function automaticLesson(t,slot){
    ${isRfb26(p)?(live?postInfo(p,now):''):today<'2027-03-21'&&isRevenueAnalyst(p)?'<section><p class="tag">EDITAL RFB 1/2026 · ANALISTA</p><h3>Prova prevista para 21/03/2027</h3><button type="button" id="post26" class="primary">Revisar e ativar pós-edital</button><p>Confira os vínculos antes de atualizar os pesos e a agenda neste objetivo. Os números abaixo ainda usam o objetivo anterior.</p></section>':''}
    <p>${esc(p.name)} · ${br(c.start)} até ${br(today)}</p>
    ${phase.announced?'<p><small>Base provisória: '+items.length+' entradas de planejamento. O Anexo I oficial tem 766 entradas numeradas; assuntos de prática complementar ficam fora dessa contagem.</small></p>':''}
-   <div class="mg"><div>Tempo cronometrado<b>${time(c.minutes)}</b>Disponibilidade semanal atual de ${time(c.weeklyGoal)}</div><div>Questões inéditas<b>${q(c)}</b>${c.days.filter(v=>v.min>0).length} dias com tempo registrado</div><div>Assuntos concluídos<b>${c.complete} de ${c.total}</b>${data.due} cartões na fila do objetivo</div></div>
+   <div class="mg"><div>Tempo registrado na semana<b>${time(c.minutes)}</b>Disponibilidade semanal atual de ${time(c.weeklyGoal)}</div><div>Questões inéditas<b>${q(c)}</b>${c.days.filter(v=>v.min>0).length} dias com tempo registrado</div><div>${subjectsOnly(p,items)?'Matérias encerradas':'Assuntos concluídos'}<b>${c.complete} de ${c.total}</b>${data.due} cartões na fila do objetivo</div></div>
    <p>Semana anterior até o mesmo horário · ${time(last.minutes)} · ${q(last)}</p>
    ${data.weaknesses.length?'<details><summary>Assuntos com erros · amostra de 20 ou mais inéditas</summary>'+data.weaknesses.map(r=>'<p>'+esc(r.name)+' · '+r.ok+'/'+r.n+' acertos</p>').join('')+'</details>':'<small>Sem assunto com erros e pelo menos 20 inéditas nesta semana. O corte de 20 é uma regra de triagem.</small>'}
    ${isRfb26(p)?'<p><small>Área antiga do Estratégia: '+items.filter(t=>legacyLessonRows(t,p).length).length+' de '+items.length+' entradas têm ao menos uma aula relacionada. Um item amplo pode ter cobertura parcial no curso pré-edital.</small></p>':''}
@@ -1537,13 +1549,13 @@ function automaticLesson(t,slot){
    const start=off&&phase.resume>today?localDay(phase.resume):now;
    const blocks=overdue(p,today),old=p.week?.days||[];
    const queue=structuredClone(blocks);
-   for(const day of old)if(day.date>=today)for(const s of day.slots)if((!phase.exam||live||day.date>=phase.resume)&&s.recovered&&retainsRecovery(phase,s)&&!s.done&&!p.practiceOnly?.includes(s.id)&&!p.focusHistory?.some(f=>(f.date||dayKey(new Date(f.ended)))===day.date&&f.id===s.id))queue.push({...s});
+   for(const day of old)if(day.date>=today)for(const s of day.slots)if((!phase.exam||live||day.date>=phase.resume)&&s.recovered&&retainsRecovery(phase,s,p)&&!s.done&&!p.practiceOnly?.includes(s.id)&&!p.focusHistory?.some(f=>(f.date||dayKey(new Date(f.ended)))===day.date&&f.id===s.id))queue.push({...s});
    const repeat=done.find(t=>t.id===v.again);
    if(repeat&&!queue.some(row=>row.id===repeat.id))queue.push({id:repeat.id,min:30,discursive:false,requested:true});
    const baseline=makeWeek(now,old,null,{cfg:proposed,strategy:{deadline:v.deadline||phase.exam},pause:pause||false,queue:structuredClone(queue),rebuild:true,selection:{}});
    const known=projectionSpecials(baseline,p,!!parts);
    const committed=projectionCommit(p,now,old);
-   const scenarios=projection(start,v.deadline,minutes,pause,work,reserve,committed.minutes,known.minutes,committed.high,known.high);
+   const scenarios=projection(start,v.deadline,minutes,pause,work,reserve,committed.minutes,known.minutes,committed.high,known.high,p.dayChange);
    const postContext=verifiedCycle(p,phase)?planningContext(items,p,+now):null;
    const selection=postContext?selectedFor(items,p,now,proposed,pause,postContext,{unit,reserve,deadline:v.deadline,previous:old,known}):null;
    const useCut=v.prioritize==='yes'&&selection?.fits&&v.deadline===deadline;
@@ -1574,8 +1586,8 @@ function automaticLesson(t,slot){
    out.innerHTML=range+coverage+(parts?'<p>Teoria '+time(parts[0]*data.pending)+' · questões '+time(parts[1]*data.pending)+' · revisão '+time(parts[2]*data.pending)+'. Sem reserva adicional.</p>':'')+'<p>'+(work?'Esforço estimado de '+time(work):data.pending?'Esforço desconhecido. Informe os minutos por assunto.':'Teoria concluída segundo as marcações. Mantenha a prática.')+'</p>'+
     '<div class="mg">'+scenarios.map(r=>'<div>'+(r.extra?'+'+r.extra+' min por dia ativo':'Ritmo planejado')+'<b>'+(work?(r.finish?br(r.finish):v.deadline?'Faltam '+time(Math.max(0,work-r.net)):'Além de 10 anos'):'Sem projeção')+'</b>'+(v.deadline?time(r.net)+' úteis até a véspera':'Sem prazo definido')+'</div>').join('')+'</div>'+
     '<small>Limite de 12h por dia. Estes cenários não alteram sua disponibilidade nem representam chance de aprovação.</small>'+
-    cut+'<h3>Prévia dos próximos sete dias</h3><p>'+(phase.manual?'Estudo livre: faltas não acumulam horas. '+extra+' min de reestudo solicitado fora desta semana.':pending+' min de atrasos registrados · '+extra+' min de reposição fora desta semana.')+'</p>'+
-    days.map(day=>'<details><summary>'+br(day.date)+' · '+sum(day.slots.map(s=>s.min))+' min</summary>'+day.slots.map(s=>'<p>'+esc(names.get(s.id)||'Atividade')+' · '+s.min+' min'+(s.done?' · feito':s.requested?' · reestudo solicitado':s.recovered?' · reposição':s.mixed?' · simulado misto':s.discursive?' · discursiva':'')+'</p>').join('')+'</details>').join('')+
+    cut+'<h3>Prévia dos próximos sete dias</h3><p>'+(phase.manual?'Estudo livre: faltas não acumulam horas. '+extra+' min de reestudo solicitado fora desta semana.':pending+' min de reposições registradas · '+extra+' min de reposição fora desta semana.')+'</p>'+
+    days.map(day=>'<details><summary>'+br(day.date)+' · '+sum(day.slots.map(s=>s.min))+' min</summary>'+day.slots.map(s=>'<p>'+esc(names.get(s.id)||'Atividade')+' · '+s.min+' min'+(s.done?' · feito':s.review?' · revisão':s.resumed?' · retomada':s.requested?' · reestudo solicitado':s.recovered?' · reposição':s.mixed?' · simulado misto':s.discursive?' · discursiva':'')+'</p>').join('')+'</details>').join('')+
     (missing.length?'<details><summary>'+missing.length+' assuntos pendentes sem bloco nesta semana</summary>'+missing.map(t=>'<p>'+esc(names.get(t.id))+'</p>').join('')+'</details>':'')+
     '<p>A agenda respeita os horários e os dias de descanso. Blocos feitos e já iniciados ficam preservados. '+(phase.manual?'O rodízio é recalculado pelo estudo registrado; só reestudos solicitados ficam pendentes.':'As reposições ficam no fim e só entram depois de preservar o primeiro bloco prioritário. O excedente fica pendente para o próximo replanejamento.')+'</p>'+
     (frozen?(deadline!==v.deadline?'A data é só para simulação. A prévia usa a data simulada. Para aplicar, use a mesma data configurada no objetivo.':'Conclua o cronômetro antes de aplicar.'):'<button type="button" class="primary">Aplicar semana, horários, pausa e estimativas</button>');

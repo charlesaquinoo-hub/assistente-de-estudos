@@ -94,7 +94,7 @@ test('Pesos, incidência comparável, custo observado e mínimo do módulo em ob
 });
 test('Revisão progressiva preserva bloco curto e não cria revisão sem demanda',()=>{
  const r=setup('Inglês');
- assert.ok(r(`var c={phase:'post',exam:'2027-01-01'};Mentor.reviewBudget(30,dayKey(d),c)===5&&Mentor.reviewBudget(60,dayKey(d),c)===20&&Mentor.reviewBudget(240,dayKey(d),c)===45&&Mentor.reviewBudget(60,dayKey(d),ctx().cycle)===15&&week().every(x=>x.slots.every(s=>!s.review))`));
+ assert.ok(r(`var c={phase:'post',exam:'2027-01-01'};Mentor.reviewBudget(30,dayKey(d),c)===10&&Mentor.reviewBudget(60,dayKey(d),c)===20&&Mentor.reviewBudget(240,dayKey(d),c)===45&&Mentor.reviewBudget(60,dayKey(d),ctx().cycle)===15&&week().every(x=>x.slots.every(s=>!s.review))`));
 });
 test('Lançamento manual consome minutos sem manter um bloco fantasma nem concluir a teoria',()=>{
  const r=setup('Matemática\nBiologia');
@@ -308,7 +308,7 @@ test('estudo livre — pedido explícito de reestudo sobrevive à virada e volta
  first===30&&second===30&&onlyExplicit&&!!found&&requested()===0&&p.stages[id]===2&&validate(state)`));
 });
 
-test('objetivo com prazo conserva reposição de falta, sem recriar horas de ausência anterior do estudo livre',()=>{
+test('objetivo com prazo ignora sugestões nunca iniciadas, sem recriar horas de ausência anterior do estudo livre',()=>{
  const r=setup('A\nB\nC');
  assert.ok(r(`var RealDate=Date,clock=+d;
  Date=class extends RealDate{constructor(...a){super(...(a.length?a:[clock]))}static now(){return clock}};
@@ -317,6 +317,42 @@ test('objetivo com prazo conserva reposição de falta, sem recriar horas de aus
  var free=p.week.backlog.length===0;
  p.priorityConfig={...priorityConfig(p),deadline:'2027-10-01'};weekly();
  clock+=86400000;weekly();
- free&&!Mentor.cycle(p).manual&&p.week.backlog.reduce((n,s)=>n+s.min,0)===30
+ free&&!Mentor.cycle(p).manual&&p.week.backlog.length===0
  &&p.focusHistory.length===0&&validate(state)`));
+});
+
+test('Domingo reduzido, retomada na terça, sem mudar a semana nem repetir na quarta',()=>{
+ const r=setup('Português\nDireito\nBiologia');
+ assert.ok(r(`d=localDay('2026-12-20');cfg.minutes=[180,0,60,60,60,60,60];
+ var id=items[2].id;p.dayChange={date:dayKey(d),minutes:0,resume:'2026-12-22',order:[id],at:+d};
+ var w=week();validate(state);
+ !w[0].slots.length&&!w[1].slots.length&&w[2].slots[0].id===id&&w[2].slots[0].resumed&&
+ !w[3].slots.some(s=>s.resumed)&&cfg.minutes[0]===180&&
+ Mentor.projection(d,'2026-12-23',cfg.minutes,null,100,0,undefined,undefined,undefined,undefined,p.dayChange)[0].net===60`));
+ assert.ok(r(`p.dayChange.minutes=30;week()[0].slots.reduce((n,s)=>n+s.min,0)===30`));
+});
+test('Falta sem contato não gera dívida de Português, parcial e pedido são mantidos',()=>{
+ const r=setup('Português\nDireito');
+ assert.ok(r(`p.priorityConfig={...priorityConfig(),deadline:'2027-01-01'};
+ var id=items[0].id;p.week={sig:'["week12-global-roteiro"]',backlog:[{id,min:30}],days:[{date:'2026-12-20',slots:[{id,min:40,done:false}]}]};
+ !Mentor.overdue(p,dayKey(d)).length&&!activeReviewQueue(p,items,p.week.days,dayKey(d)).length`));
+ assert.ok(r(`p.week.backlog=[];p.focusHistory=[{id,date:'2026-12-20',ended:+dayPlus(d,-1),ms:600000}];
+ Mentor.overdue(p,dayKey(d))[0].min===30`));
+});
+test('Indicadores usam o mesmo programa, inclusive matéria geral e virada da semana',()=>{
+ const r=setup('História\nInglês');
+ assert.ok(r(`addTopic();onSave({get:k=>({name:'Brasil',group:'História',inc:'',source:''})[k]});
+ var id=syllabusTopics()[0].id;p.stages={[id]:2};p.focusHistory=[{id,ms:3600000,date:'2026-12-20',ended:+d}];
+ var m=followMetrics(d);m.total===2&&m.complete===1&&m.minutes===0&&generalFocusSummary(state,d).thisWeek===0&&
+ Mentor.committedMinutes(p,'2026-12-20',[],d)===60`));
+});
+test('Revisões entre 30 min e 8h respeitam o saldo e não se fragmentam',()=>{
+ const r=setup('A\nB\nC\nD');
+ assert.ok(r(`p.focusHistory=items.map(t=>({id:t.id,ms:1800000,ended:+dayPlus(d,-6)}));
+ p.studyReviewDays=Object.fromEntries(items.map(t=>[t.id,{'2026-12-16':true}]));
+ [30,60,120,180,240,360,480].every(m=>{
+ cfg.minutes.fill(m);const slots=week()[0].slots,reviews=slots.filter(s=>s.review);
+ return reviews.length&&reviews.every(s=>s.min>=(m<60?10:15)&&s.min<=30)&&
+ reviews.reduce((n,s)=>n+s.min,0)<=45&&slots.reduce((n,s)=>n+s.min,0)<=m
+ })`));
 });
