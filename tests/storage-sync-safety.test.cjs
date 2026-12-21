@@ -251,3 +251,40 @@ test('bases comuns independentes não são escolhidas arbitrariamente e não cri
  await h.ctx.driveSync();assert.equal(h.uploads.length,0);assert.equal(h.ctx.driveSyncPaused,true);assert.equal(h.ctx.driveConflict,true);assert.equal(h.ctx.driveBase,'B');
  assert.equal(h.ctx.commonDriveAncestor('unrelated-left','unrelated-right',new Map()),'','Independent roots retain the existing initial-base behavior');
 });
+
+test('Painel local preserva a identidade por objetivo e não importa consentimento da cópia',async()=>{
+ function panel(opts){
+  const h=harness(opts);
+  h.run('const pilotIds=new WeakMap();const plan=()=>state.plans[state.active]');
+  h.load('pilotBind','pilotNextIds','pilotKey','pilotRead','pilotStart','pilotStop','pilotLegacyKeys','pilotClearLegacy','drivePauseSync','restoreStudyBackup');
+  Object.defineProperty(h.ctx.localStorage,'length',{get:()=>h.local.size});
+  h.ctx.localStorage.key=i=>[...h.local.keys()][i];
+  return h;
+ }
+ const state=fixture(['preservado']);state.plans[0].ids.push('t2');
+ state.topics.push({...state.topics[0],id:'t2',name:'Segundo'});state.plans.push(clone(state.plans[0]));
+ const h=panel({state}),{ctx:c,db,local}=h,[a,b]=c.state.plans;
+ const legacy='mentor-piloto-v1:'+JSON.stringify(['t',null,a.name,a.ref]);
+ local.set(legacy,'{"days":[]}');local.set('mentor-distribuicao','anterior');
+ assert.equal(c.pilotRead(a),null);await c.pilotStart(a);
+ const key=c.pilotKey(a);assert.ok(key);assert.equal(c.pilotRead(b),null);
+ const value='{"days":[{"date":"2026-12-21","route":[]}]}';local.set(key,value);
+ assert.deepEqual(json(db.data.get('history').state),state);
+ assert.equal(db.data.get('history').rev,7);
+ c.state.active=1;await c.pilotStart(b);assert.notEqual(c.pilotKey(b),key);
+ a.name='Novo';a.ref='Edital B';a.ids.reverse();c.state.active=0;
+ await c.scheduleSave(c.state);await h.idle();
+ const fresh=panel({db,local}),f=fresh.ctx;await f.initStorage();await fresh.idle();
+ const [first,second]=f.state.plans;
+ assert.equal(f.pilotKey(first),key);assert.equal(f.pilotRead(first).days.length,1);
+ f.pilotStop(first);first.ref=b.ref;first.name=b.name;first.ids.reverse();
+ await f.scheduleSave(f.state);await fresh.idle();
+ const reload=panel({db,local}),r=reload.ctx;await r.initStorage();await reload.idle();
+ assert.equal(r.pilotRead(r.state.plans[0]),null);assert.equal(local.has(key),false);
+ assert.equal(r.pilotKey(r.state.plans[1]),f.pilotKey(second));
+ assert.ok(r.pilotRead(r.state.plans[1]));assert.ok(local.has(legacy));
+ r.pilotClearLegacy();assert.equal(local.has(legacy),false);
+ assert.equal(local.get('mentor-distribuicao'),'anterior');assert.ok(r.pilotRead(r.state.plans[1]));
+ await r.restoreStudyBackup(clone(state));await reload.idle();
+ assert.equal(r.pilotRead(r.state.plans[1]),null);assert.deepEqual(json(r.state),state);
+});
