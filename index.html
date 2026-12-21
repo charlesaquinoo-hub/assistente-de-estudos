@@ -4867,17 +4867,28 @@ function pilotCloudDay(d){
 async function pilotCloudToggle(p,enable){
  const current=mergeMentor28(p.mentor28),rev=(current?.rev||0)+1;
  if(enable&&current&&!current.off||!enable&&(!current||current.off))return;
- const next=enable?{rev,uid:crypto.randomUUID(),days:{}}:{rev,off:true};
- if(enable&&!current){
+ // Reactivation is a new decision, never an offline increment of the previous revision.
+ if(enable&&current){
+  const token=driveToken,slot=state.active;
+  if(!token||!navigator.onLine||driveBusy||!await driveSync()||token!==driveToken||slot!==state.active)return false;
+  const checked=mergeMentor28(plan().mentor28);
+  if(!checked?.off||!equalStudy(checked,current))return false;
+  p=plan();
+ }
+ const next=enable?{rev,uid:crypto.randomUUID(),days:{},...(current?{after:current.stop||String(current.rev)}:{})}:{rev,off:true,stop:crypto.randomUUID()};
+ if(enable&&(!current||current.conflict)){
   // Only the consented local v2 summary for this exact objective can be imported.
-  for(const d of pilotRead(p)?.days||[]){
+  for(const d of pilotLocalRead(p)?.days||[]){
    if(!/^\d{4}-\d\d-\d\d$/.test(d.date))continue;
    const route=d.route;
    next.days[d.date]={first:0,last:0,original:route,capacity:d.capacity,route,currentCapacity:d.currentCapacity??d.capacity,initialCount:d.planned,importedDone:d.done,importedChanges:d.changes,marks:route.map(()=>0),edits:[]};
   }
  }
  if(!await pilotSave28(p,mergeMentor28(next)))throw Error();
- try{pilotStop(p)}catch{}
+ // Keep the original local copy dormant even after the first upload: another
+ // disconnected device can still submit an incompatible activation later.
+ if(!enable)pilotStop(p);
+ return true;
 }
 const pilotUndos=new WeakSet();
 let pilotReceiving28=false;
@@ -4970,6 +4981,9 @@ function pilotRead(p){
   const synced=mergeMentor28(p.mentor28);
   return synced&&!synced.off?{days:Object.entries(synced.days).map(([date,d])=>pilotCloudDay({...d,date})),synced:true}:null;
  }
+ return pilotLocalRead(p);
+}
+function pilotLocalRead(p){
  try{
   const key=pilotKey(p);if(!key)return null;
   const x=JSON.parse(smallGet(key));
@@ -5024,8 +5038,12 @@ function pilotPanel(p){
   if(pilotLegacyKeys().length)body+='<p>Resumos antigos estão inativos. Não é possível identificar com segurança a qual objetivo pertencem. A exclusão desses resumos é opcional e vale para todos os objetivos neste navegador.</p>'+btn('Apagar resumos antigos de todos os objetivos','pilotClearLegacy');
  }catch{}
  if(!x?.synced){
+  if(p.mentor28){
+   const conflict=p.mentor28.conflict,local=conflict&&pilotLocalRead(p);
+   const reason=conflict?'Ativações conflitantes em aparelhos diferentes. O acompanhamento está pausado. '+(local?'O resumo local deste aparelho foi preservado e será aproveitado ao reativar.':'Escolha o aparelho com o resumo local que deseja aproveitar.'):'Acompanhamento sincronizado desativado. A reativação começa um novo resumo.';
+   return '<details class="box"><summary>'+(conflict?'Acompanhamento pausado por conflito':'Distribuição e acompanhamento opcional')+'</summary>'+body+'<p>'+reason+' Conecte o Drive e reative em um único aparelho. Depois sincronize os demais.</p>'+btn('Conferir Drive e reativar','pilotSync')+'</details>';
+  }
   body+='<p>Com o Drive, este objetivo reúne os últimos 28 dias nos aparelhos sincronizados. Ative uma vez e sincronize antes de abrir nos outros aparelhos. O resumo local deste objetivo, se houver, será incluído na cópia dos estudos.</p>'+btn('Ativar acompanhamento sincronizado','pilotSync');
-  if(p.mentor28)return '<details class="box"><summary>Distribuição e acompanhamento opcional</summary>'+body+'<p>Acompanhamento sincronizado desativado. Resumos locais anteriores permanecem inativos.</p></details>';
  }
  if(!x)return '<details class="box"><summary>Distribuição e acompanhamento opcional</summary>'+body+'<p>Na opção local, este navegador mantém uma janela de 28 dias, atualizada ao abrir o objetivo, com a agenda de Hoje, minutos previstos, blocos e alterações. Usa os registros de estudo existentes. Sem envio. Desativar apaga as observações locais.</p>'+btn('Ativar acompanhamento local','pilotStart')+'</details>';
  const r=pilotReport(p,x),missing=r.materias.filter(m=>!m.minutos).length;
@@ -6301,14 +6319,25 @@ function mergeMentor28(a,b){
  const clean=x=>{
   if(!x)return null;
   if(!validInt(x.rev)||x.rev>1e12)return {rev:0,off:true};
-  if(x.off||typeof x.uid!=='string'||!/^[0-9a-f-]{36}$/i.test(x.uid)||!x.days||typeof x.days!=='object')return {rev:x.rev,off:true};
-  return {rev:x.rev,uid:x.uid,days:x.days};
+  if(x.off)return {rev:x.rev,off:true,...(typeof x.stop==='string'&&/^[0-9a-f-]{36}$/i.test(x.stop)?{stop:x.stop}:{}),...(x.conflict===true?{conflict:true}:{})};
+  if(typeof x.uid!=='string'||!/^[0-9a-f-]{36}$/i.test(x.uid)||!x.days||typeof x.days!=='object')return {rev:x.rev,off:true};
+  return {rev:x.rev,uid:x.uid,days:x.days,...(typeof x.after==='string'&&x.after.length<=36?{after:x.after}:{})};
  };
  const left=clean(a),right=clean(b);
  if(!left&&!right)return;
  const latest=(!right||left&&left.rev>=right.rev)?left:right;
- if(left&&right&&left.rev===right.rev&&(left.off||right.off||left.uid!==right.uid))return {rev:latest.rev,off:true};
+ if(left&&right&&left.rev===right.rev){
+  if(left.off&&right.off){
+   if(left.conflict!==right.conflict)return left.conflict?right:left;
+   return (left.stop||'')>(right.stop||'')?left:right;
+  }
+  if(left.off||right.off)return left.off?left:right;
+  if(left.uid!==right.uid)return {rev:latest.rev,off:true,conflict:true};
+ }
  if(latest.off)return latest;
+ const older=latest===left?right:left;
+ // A stale client may send a larger number without ever seeing this stop.
+ if(older?.off&&(!latest.after||latest.rev===older.rev+1&&latest.after!==(older.stop||String(older.rev))))return {rev:latest.rev,off:true};
  const days={},sources=[left,right].filter(x=>x&&x.rev===latest.rev&&x.uid===latest.uid);
  const dates=[...new Set(sources.flatMap(x=>Object.keys(x.days)))].filter(k=>/^\d{4}-\d\d-\d\d$/.test(k)&&k>=from&&k<=today).sort().slice(-28);
  for(const date of dates){
@@ -6326,7 +6355,7 @@ function mergeMentor28(a,b){
   if(validInt(first.importedChanges))days[date].importedChanges=first.importedChanges;
   if(!last.last&&validInt(last.importedDone))days[date].importedDone=last.importedDone;
  }
- return {rev:latest.rev,uid:latest.uid,days};
+ return {rev:latest.rev,uid:latest.uid,days,...(latest.after?{after:latest.after}:{})};
 }
 // A previous app merges plans by name. Keep the optional payload outside that
 // collection on the wire so changing consent cannot conflict with a rename.
@@ -7010,6 +7039,7 @@ async function driveSync(){
   const label=document.querySelector('#driveHistoryMeasure');if(label)label.textContent=driveHistoryLabel();
  }
  if(connection===driveToken&&committedEdit!==driveEdit)queueDrive();
+ return connection===driveToken&&committedEdit===driveEdit&&driveBase===head;
  }catch(e){
   const conflict=driveConflictMessage(e);
   let message=e.name==='TimeoutError'?'O Drive demorou para responder. Tente sincronizar novamente.':e.message||'Não foi possível sincronizar o histórico.';
@@ -7794,7 +7824,11 @@ document.onclick=e=>{const b=e.target.closest('[data-act]');if(!b)return;const i
   const enable=b.dataset.act==='pilotSync',p=plan();
   if(!enable&&!confirm('Desativar e apagar o resumo deste objetivo nos aparelhos sincronizados? Os estudos serão preservados.'))return;
   b.disabled=true;
-  void pilotCloudToggle(p,enable).then(()=>{if(p===plan())render()},()=>{b.disabled=false;alert('Não foi possível gravar a alteração do painel. Recarregue e confira o resumo.')});
+  void pilotCloudToggle(p,enable).then(ok=>{
+   b.disabled=false;
+   if(ok===false)alert('Reativação não realizada. Conecte o Drive, aguarde a sincronização e confira o objetivo antes de tentar novamente.');
+   render();
+  },()=>{b.disabled=false;alert('Não foi possível concluir a alteração do painel. Recarregue e confira o resumo.')});
   return
  }
  case 'pilotStart':{

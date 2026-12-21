@@ -323,7 +323,7 @@ test('28 dias • três aparelhos, edições simultâneas, base rotacionada e re
  assert.equal(drive.count(),8);
 });
 test('28 dias • revogação, nova autorização, choque de identidade e versão antiga',()=>{
- const a=sample28(1,[1,0]),b=sample28(2,[0,2]),off={rev:2,off:true},next={...b,uid:crypto.randomUUID(),rev:3};
+ const a=sample28(1,[1,0]),b=sample28(2,[0,2]),off={rev:2,off:true},next={...b,uid:crypto.randomUUID(),rev:3,after:'2'};
  assert.deepEqual(reduce28(a,b),reduce28(b,a));assert.deepEqual(reduce28(off,b),off);
  assert.deepEqual(reduce28(next,a),next);assert.deepEqual(reduce28(next,off),next);
  assert.equal(reduce28(a,{...next,rev:1}).off,true);
@@ -358,4 +358,18 @@ test('28 dias • transporte isolado da ficha, renomeação antiga, ordem e arqu
  archived.plans.forEach(p=>p.archived=true);archived.plans.unshift({name:'Novo',setupOnly:true,ids:[]});
  const both=driveMerge(a,archived,disabled);
  assert.ok(!both.plans[0].mentor28);assert.equal(both.plans[1].mentor28.off,true);
+});
+
+test('28 dias • reativação não confirmada perde para a desativação nas duas ordens',()=>{
+ const off={rev:2,off:true,stop:crypto.randomUUID()},stale={...sample28(9,[0,0]),rev:3};
+ for(const attempt of [stale,{...stale,rev:5},{...stale,after:crypto.randomUUID()}]){
+  const blocked=reduce28(off,attempt);
+  assert.equal(blocked.off,true);assert.deepEqual(blocked,reduce28(attempt,off));
+  assert.equal(reduce28(blocked,attempt).off,true);
+ }
+ const valid={...stale,after:off.stop};
+ assert.deepEqual(reduce28(off,valid),valid);assert.deepEqual(reduce28(valid,off),valid);
+ const conflict=reduce28(sample28(1,[0,0]),{...sample28(2,[0,0]),uid:crypto.randomUUID()});
+ assert.equal(conflict.conflict,true);assert.deepEqual(reduce28(conflict,conflict),conflict);
+ assert.equal(reduce28(conflict,off).conflict,undefined);
 });

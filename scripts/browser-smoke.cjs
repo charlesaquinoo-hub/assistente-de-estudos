@@ -859,11 +859,53 @@ async function checkMentor28(origin){
   await phone.locator('[data-act="pilotSyncStop"]').locator('xpath=ancestor::details[1]/summary').click();
   await phone.locator('[data-act="pilotSyncStop"]').click();await phone.waitForFunction(()=>plan().mentor28.off);
   await saved(phone);await sync(phone);
+  assert.equal(await notebook.evaluate(async()=>{
+   driveToken='ficticio';
+   try{
+    if(!await pilotCloudToggle(plan(),false))return 'stop failed';
+    const result=await pilotCloudToggle(plan(),true);
+    return result===false&&plan().mentor28.off&&navigator.onLine===false;
+   }finally{driveToken=''}
+  }),true);
   await notebook.evaluate(async()=>{state.logs.push({id:'t1',time:Date.now(),n:10,ok:7,fresh:true});await scheduleSave(state)});
   await agents[1].context.setOffline(false);await sync(notebook);await sync(pc);
   assert.equal(await pc.evaluate(()=>pilotRead(plan())),null);
   assert.equal(await pc.evaluate(()=>state.logs.length),1);
   assert.equal(await pc.evaluate(()=>plan().focusHistory.length),3);
+  // Concurrent activations from the same base must retain each browser's local copy.
+  versions.clear();
+  versions.set('restart',{file:{id:'restart',appProperties:{}},snapshot:base});
+  const originals=[];
+  for(const page of [pc,notebook]){
+   const local=await page.evaluate(async s=>{
+    state=s;await scheduleSave(state,'restart');
+    await pilotStart(plan());pilotObserve(plan(),weekly()[0]);
+    const before=localStorage.getItem(pilotKey(plan()));
+    await pilotCloudToggle(plan(),true);
+    return before;
+   },base);
+   assert.ok(JSON.parse(local).days.length);
+   originals.push(local);
+  }
+  await sync(pc);await sync(notebook);await sync(pc);
+  for(const [i,page] of [pc,notebook].entries()){
+   assert.equal(await page.evaluate(()=>plan().mentor28.conflict),true);
+   assert.equal(await page.evaluate(()=>localStorage.getItem(pilotKey(plan()))),originals[i]);
+   assert.equal(await page.evaluate(()=>pilotRead(plan())),null);
+  }
+  await pc.reload();await ready(pc);await sync(pc);
+  await navigate(pc,'Semana');
+  await pc.getByText('Acompanhamento pausado por conflito',{exact:true}).click();
+  await pc.getByText(/O resumo local deste aparelho foi preservado/).waitFor();
+  await pc.evaluate(()=>{driveToken='ficticio'});
+  await pc.getByRole('button',{name:'Conferir Drive e reativar'}).click();
+  await pc.waitForFunction(()=>pilotRead(plan())?.synced===true);
+  await saved(pc);await sync(pc);await sync(notebook);
+  assert.equal(await notebook.evaluate(()=>pilotRead(plan()).days.length),1);
+  assert.equal(await pc.evaluate(()=>plan().mentor28.uid),await notebook.evaluate(()=>plan().mentor28.uid));
+  assert.equal(await pc.evaluate(()=>localStorage.getItem(pilotKey(plan()))),originals[0]);
+  assert.equal(await notebook.evaluate(()=>localStorage.getItem(pilotKey(plan()))),originals[1]);
+  checks.push('Mentor 28 dias: conflito de duas ativações, cópias locais intactas, recarga e recuperação guiada pelo Drive simulado');
   for(const {errors} of agents)assert.deepEqual(errors,[]);
   checks.push('Mentor 28 dias: três perfis Chromium, recarga offline, 60+45+15=120 min, 4.415 cartões, repetição e revogação após reconexão');
  }finally{for(const {context} of agents)await context.close()}

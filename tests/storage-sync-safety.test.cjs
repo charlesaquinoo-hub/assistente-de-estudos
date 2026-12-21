@@ -256,7 +256,7 @@ test('Painel local preserva a identidade por objetivo e não importa consentimen
  function panel(opts){
   const h=harness(opts);
   h.run('const pilotIds=new WeakMap();const plan=()=>state.plans[state.active]');
-  h.load('pilotBind','pilotNextIds','pilotKey','pilotRead','pilotStart','pilotStop','pilotLegacyKeys','pilotClearLegacy','drivePauseSync','restoreStudyBackup');
+  h.load('pilotBind','pilotNextIds','pilotKey','pilotRead','pilotLocalRead','pilotStart','pilotStop','pilotLegacyKeys','pilotClearLegacy','drivePauseSync','restoreStudyBackup');
   Object.defineProperty(h.ctx.localStorage,'length',{get:()=>h.local.size});
   h.ctx.localStorage.key=i=>[...h.local.keys()][i];
   return h;
@@ -301,4 +301,22 @@ test('28 dias • falha opcional em IndexedDB mantém os estudos graváveis e n�
  await c.scheduleSave(c.state);await h.idle();
  assert.equal(h.db.data.get('history').state.logs.length,1);
  assert.equal(h.db.data.get('history').state.plans[0].mentor28,undefined);
+});
+
+test('28 dias • falha de envio ou troca de objetivo não autoriza reativação e preserva o resumo local',async()=>{
+ const h=harness(),c=h.ctx,p=c.state.plans[0];
+ h.run('const pilotIds=new WeakMap();const plan=()=>state.plans[state.active]');
+ h.load('pilotBind','pilotKey','pilotLocalRead','pilotRead','pilotStart','pilotStop','pilotCloudToggle','pilotSave28','mergeMentor28');
+ await c.pilotStart(p);
+ const k=c.pilotKey(p),raw=JSON.stringify({days:[{date:'2026-12-21',route:[]}]});
+ h.local.set(k,raw);
+ assert.equal(await c.pilotCloudToggle(p,true),true);
+ assert.equal(h.local.get(k),raw);
+ p.mentor28={rev:1,off:true,conflict:true};
+ c.driveSync=async()=>false;
+ assert.equal(await c.pilotCloudToggle(p,true),false);
+ assert.equal(h.local.get(k),raw);assert.equal(p.mentor28.off,true);
+ c.driveSync=async()=>{c.state.plans.push(clone(p));c.state.active=1;return true};
+ assert.equal(await c.pilotCloudToggle(p,true),false);
+ assert.equal(h.local.get(k),raw);assert.equal(c.state.plans[1].mentor28.off,true);
 });
