@@ -794,11 +794,86 @@ async function checkPilotConsent(origin){
   checks.push('Painel local: consentimento isolado, renomeação, referência, ordem, recarga e limpeza seletiva');
  }finally{await context.close()}
 }
+async function checkMentor28(origin){
+ // Exercise the real worker, storage, service worker and driveSync. Replace only the remote Drive I/O.
+ const agents=[],versions=new Map();
+ const sync=async page=>{
+  const result=await page.evaluate(async()=>{
+   driveToken='ficticio';driveOfflineAccount=async()=> 'perfil-sintetico';
+   driveRotationView={connection:driveToken,indexFiles:[],files:[],previous:new Map(),links:new Map()};
+   driveFiles=async()=>window.fixture28List();
+   readRevision=async id=>window.fixture28Read(id);
+   writeRevision=async(s,parents)=>window.fixture28Write(s,parents);
+   driveRequest=async()=>{throw Error('Nenhuma rede externa neste teste')};
+   await driveSync();driveToken='';return driveMessage;
+  });
+  assert.match(result,/^Sincronizado/);
+ };
+ const report=page=>page.evaluate(()=>pilotReport(plan(),pilotRead(plan())));
+ try{
+  for(const [width,height] of [[1365,900],[1024,768],[390,844]]){
+   const device=await startContext(origin,{width,height});agents.push(device);
+   const {page}=device;
+   await page.exposeFunction('fixture28List',()=>[...versions.values()].map(x=>x.file));
+   await page.exposeFunction('fixture28Read',id=>versions.get(id).snapshot);
+   await page.exposeFunction('fixture28Write',(snapshot,parents)=>{
+    const id='fixture-'+versions.size;
+    versions.set(id,{file:{id,appProperties:{p:parents[0],q:parents[1]}},snapshot});return id;
+   });
+   await page.evaluate(()=>navigator.serviceWorker.ready);
+   await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
+  }
+  const [pc,notebook,phone]=agents.map(d=>d.page);
+  const base=await pc.evaluate(()=>{weekly();return state});
+  versions.set('initial',{file:{id:'initial',appProperties:{}},snapshot:base});
+  for(const {page} of agents)await page.evaluate(async s=>{state=s;await scheduleSave(state,'initial');render()},base);
+  await navigate(pc,'Semana');
+  await pc.locator('[data-act="pilotSync"]').locator('xpath=ancestor::details[1]/summary').click();
+  await pc.locator('[data-act="pilotSync"]').click();
+  await pc.waitForFunction(()=>pilotRead(plan())?.days.length===1);
+  await saved(pc);
+  for(const {page} of agents)await sync(page);
+  for(const [i,{page,context}] of agents.entries()){
+   await context.setOffline(true);
+   await page.evaluate(async i=>{
+    const id='t1',date=dayKey(dayPlus(new Date(),-i)),sid=crypto.randomUUID();
+    (plan().focusHistory??=[]).push({id,ms:[60,45,15][i]*60000,date,ended:+localDay(date),[i===1?'manualId':'sessionId']:sid});
+    (plan().sessionChecks??={})[sid]={corrected:true,comparable:true};
+    await scheduleSave(state);
+   },i);
+   await page.reload({waitUntil:'domcontentloaded'});await ready(page);
+   assert.equal(await page.evaluate(()=>navigator.onLine),false);
+   assert.equal((await report(page)).realizado,[60,45,15][i]);
+  }
+  for(const {page,context} of agents){await context.setOffline(false);await sync(page)}
+  for(const {page} of agents){
+   await sync(page);const r=await report(page);
+   assert.deepEqual([r.realizado,r.correcoes,r.comparaveis,r.diasEstudados,r.semAgenda],[120,3,3,3,2]);
+   assert.equal(await page.evaluate(()=>state.cards.length),4415);
+  }
+  const count=versions.size;
+  for(const {page} of agents)await sync(page);
+  assert.equal(versions.size,count);
+  await agents[1].context.setOffline(true);
+  await navigate(phone,'Semana',true);
+  await phone.locator('[data-act="pilotSyncStop"]').locator('xpath=ancestor::details[1]/summary').click();
+  await phone.locator('[data-act="pilotSyncStop"]').click();await phone.waitForFunction(()=>plan().mentor28.off);
+  await saved(phone);await sync(phone);
+  await notebook.evaluate(async()=>{state.logs.push({id:'t1',time:Date.now(),n:10,ok:7,fresh:true});await scheduleSave(state)});
+  await agents[1].context.setOffline(false);await sync(notebook);await sync(pc);
+  assert.equal(await pc.evaluate(()=>pilotRead(plan())),null);
+  assert.equal(await pc.evaluate(()=>state.logs.length),1);
+  assert.equal(await pc.evaluate(()=>plan().focusHistory.length),3);
+  for(const {errors} of agents)assert.deepEqual(errors,[]);
+  checks.push('Mentor 28 dias: três perfis Chromium, recarga offline, 60+45+15=120 min, 4.415 cartões, repetição e revogação após reconexão');
+ }finally{for(const {context} of agents)await context.close()}
+}
 async function run(){
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
  const origin='http://127.0.0.1:'+server.address().port;
  browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{})});
  await checkPilotConsent(origin);
+ await checkMentor28(origin);
  await checkGlobalRoute(origin);
  await checkTimerTransfer(origin);
  await checkStaleDriveDevice(origin);
