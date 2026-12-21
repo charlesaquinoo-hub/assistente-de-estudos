@@ -592,7 +592,7 @@ test('Simulado alinhado protege a matéria afetada por 28 dias de calendário, s
 test('Acerto observado não promove domínio sem evidência suficiente',()=>{
  const r=setup();
  assert.equal(true,r(`function check(n){return Mentor.decisionMatrix({relevance:'Alta',target:88,performance:{recentN:n,recentOK:n,recentDates:new Set([1,2])}})}
- var a=check(20);a.observed===100&&a.band==='Médio'&&Mentor.evidenceLabel(a).includes('inconclusivo')&&check(29).band==='Alto'&&check(10).band==='A medir'`));
+ var a=check(20);a.observed===100&&a.band==='Médio'&&Mentor.evidenceLabel(a).includes('Confirme em outra sessão')&&check(29).band==='Alto'&&check(10).band==='A medir'`));
 });
 test('Pendência longa suspende previsão e incentivo, sem apagar tempo',()=>{
  const r=setup('A | a1\nA | a2\nA | a3\nA | a4\nA | a5\nB | b');
@@ -623,4 +623,47 @@ test('Terceira leve depende da escolha nos dois regimes e preserva a faixa de 4h
  return ids.length===(m>=240||m>=180&&opt?3:2)&&slots.reduce((n,s)=>n+s.min,0)<=m&&
  (m>=240||slots.filter(s=>s.id===ids[2]).every(s=>!Mentor.isHighSlot(s)))
  }))})`));
+});
+
+test('Custo desconhecido é conservador e uma previsão invalidada não melhora o fator',()=>{
+ const r=setup('A | a1\nA | a2\nA | a3\nA | a4\nB | b');
+ assert.ok(r(`p.weights={A:53,B:47};p.unknown=[];p.priorityConfig={mode:'adaptive',deadline:'2027-02-10'};
+ p.incidence=Object.fromEntries(items.slice(0,4).map((t,i)=>[t.id,{value:i===3?85:5,source:'Banco',scope:'materia',priority:1}]));
+ function row(){return ctx().balance.rows.get('A')}
+ var initial=row();p.stages=Object.fromEntries(items.slice(0,3).map(t=>[t.id,2]));
+ p.focusHistory=items.slice(0,3).map(t=>({id:t.id,ms:960*60000,ended:+dayPlus(d,-3)}));
+ var before=row();p.focusHistory.push({id:items[3].id,ms:961*60000,ended:+dayPlus(d,-1)});
+ initial.efficiency===.8&&before.efficiency===.5&&row().cost===null&&row().overrun&&row().efficiency===.5&&row().factor<before.factor`));
+});
+test('Risco possível e disciplina sem medição usam apenas oportunidade leve, sem monopolizar o saldo',()=>{
+ const r=setup('A\nB\nC\nD\nE');
+ assert.ok(r(`p.weights={A:40,B:25,C:20,D:10,E:5};p.unknown=[];p.priorityConfig={mode:'adaptive',deadline:'2027-02-21'};
+ p.examRules={modules:[{minimum:50,groups:['D','E']}]};state.logs=[{id:items[3].id,n:20,ok:8,time:+dayPlus(d,-1),fresh:true}];
+ cfg.minutes.fill(240);var days=week(),ss=days[0].slots;
+ ss[0].id===items[0].id&&ss[2].id===items[3].id&&ss[2].activity==='diagnostic'&&ss[2].min===25&&
+ ss.filter(s=>s.id===items[3].id).length===1&&ss.reduce((n,s)=>n+s.min,0)===240&&
+ days[1].slots.some(s=>s.id===items[4].id&&s.activity==='diagnostic')&&!ctx().balance.rows.get('E').risk`));
+ assert.ok(r(`cfg.minutes.fill(30);week()[0].slots[0].id===items[0].id&&week()[0].slots.length===1`));
+});
+test('As duas teorias têm prática integrada no mesmo tempo, inclusive no estudo livre',()=>{
+ const r=routeApp();
+ assert.ok(r(`cfg.minutes.fill(180);var ss=week()[0].slots,heavy=ss.filter(Mentor.isTheorySlot),c=ctx();
+ heavy.length===2&&heavy.every(s=>Mentor.practicePlan(s).includes('40 min para teoria e 20 min para questões e correção')&&
+ Mentor.guideToday(items.find(t=>t.id===s.id),s,c,p).includes('mesmo cronômetro'))&&
+ ss.reduce((n,s)=>n+s.min,0)===180&&!Mentor.practicePlan({review:true,min:60})&&!Mentor.practicePlan({activity:'practice',min:60})&&
+ Mentor.practicePlan({activity:'theory',min:25}).includes('sem consulta')`));
+});
+test('Zero recente só reconhece recuperação com inéditas posteriores em duas datas',()=>{
+ const r=setup();
+ assert.ok(r(`state=legacyInitial();p=Mentor.update26(state);items=studyItems();
+ var mock={id:'simulado1',name:'Teste',date:dayKey(dayPlus(d,-14)),penalty:0,weighted:true,
+ rows:Object.keys(p.weights).map((subject,i)=>({subject,total:p.examWeights[subject].questions,weight:i<7?1:2,correct:i<7?i:10,wrong:0}))};
+ p.externalMocks={simulado1:mock};function zero(){return Mentor.evidence26(p,+d)[0]}
+ function series(days,ok,fresh=true){return {id:items.find(t=>t.group==='Português').id,n:10,ok,time:+dayPlus(d,-days),fresh}}
+ state.logs=[series(15,10),series(14,10),series(2,10,false),series(1,10)];
+ !zero().recovered&&Math.abs(zero().zeroFactor-5/3)<1e-8`));
+ assert.ok(r(`state.logs=[series(2,10),series(1,10)];zero().recovered&&!zero().danger&&zero().factor===1.15&&!ctx().balance.rows.get('Português').risk`));
+ assert.ok(r(`state.logs=[series(2,5),series(1,5)];zero().zeroFactor===1.5&&!zero().recovered&&zero().danger`));
+ assert.ok(r(`state.logs=[series(2,1),series(1,1)];zero().confirmed&&zero().zeroFactor===2&&zero().factor===3`));
+ assert.ok(r(`state.logs=[];[7,8,14,21,27,28].map(n=>{mock.date=dayKey(dayPlus(d,-n));return zero().zeroFactor}).every((x,i,a)=>i===0?x===2:x<a[i-1])`));
 });

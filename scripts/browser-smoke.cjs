@@ -475,6 +475,7 @@ async function checkGlobalRoute(origin){
  await navigate(page,'Semana',true);
  assert.match(await page.locator('#screen').innerText(),/Teoria \/ aprofundamento/);
  assert.match(await page.locator('#screen').innerText(),/pausa sugerida/);
+ assert.ok((await page.locator('.weekDay').first().innerText()).split('20 min para questões e correção').length>=3);
  await page.locator('[data-act=weekEdit]').first().click();
  await page.locator('#fields [name=thirdLight]').check();
  await page.getByRole('button',{name:'Salvar',exact:true}).click();await saved(page);

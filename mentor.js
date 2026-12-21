@@ -62,10 +62,13 @@ function plannedSubjects(items,p){
    const comparable=reliable&&detail.length>0&&basis.length>1;
    const opportunity=comparable&&weighted ? .35*uncovered:0;
    const need=comparable ? .65*gap+opportunity:0;
-   const efficiency=cost?Math.min(1,Math.sqrt(240/cost)):1;
+   // A missing duration cannot confer maximum efficiency. If the forecast
+   // failed, retain its discount (or a stricter one) without quoting a cost.
+   const efficiency=cost?Math.min(1,Math.sqrt(240/cost)):
+    overrun?Math.min(.8,Math.sqrt(240/(unit*remaining))):.8;
    const finish=comparable&&weighted&&cost&&remaining?end*.15*coverage*efficiency:0;
    const factor=1+Math.min(.30,need*efficiency*.4+finish);
-   rows.set(g,{coverage,weighted,cost,overrun,active,risk,last:last.get(g)||0,factor,weight:w.value*factor});
+   rows.set(g,{coverage,weighted,cost,overrun,efficiency,active,risk,last:last.get(g)||0,factor,weight:w.value*factor});
   }
   const latest=Math.max(0,...last.values());
   const resume=latest>0&&calendarGap(today,dayKey(new Date(latest)))>=3&&!p.mentor?.pause;
@@ -217,10 +220,15 @@ function groupedEvidence(items,now){
  }
  function evidenceLabel(d){
   if(d.observed===null)return d.confidence;
-  return d.observed.toLocaleString('pt-BR',{maximumFractionDigits:1})+'% observados · meta '+d.goal+'% · '+d.confidence;
+  const message=d.band==='Alto'?'Domínio sustentado. Mantenha a prática.':
+   d.band==='Baixo'?'Retome os pontos que geraram erros.':
+   d.observed>=d.goal?'Meta atingida nesta amostra. Confirme em outra sessão.':
+   d.band==='A medir'?'Amostra inicial. Faça outra série de inéditas.':
+   'Abaixo da meta nesta amostra. Corrija os erros e teste novamente.';
+  return d.observed.toLocaleString('pt-BR',{maximumFractionDigits:1})+'% observados · meta '+d.goal+'% · '+message;
  }
  function moduleSignals(p,modules,byGroup,performance){
-  const atRisk=new Set(),attention=new Set();
+  const atRisk=new Set(),attention=new Set(),missing=new Set();
   for(const mod of modules||[]){
    const rows=mod.groups.map(g=>{
     const a=(byGroup.get(g)||[]).map(t=>performance.get(t.id)).filter(Boolean);
@@ -231,13 +239,15 @@ function groupedEvidence(items,now){
    const threshold=mod.minimum/100;
    const representative=rows.every(r=>r.n>=20&&r.dates>=2&&Number.isFinite(r.q)&&r.q>0);
    const below=representative&&sum(rows.map(r=>r.q*r.ok/r.n))<threshold*sum(rows.map(r=>r.q));
+   const partial=!representative&&rows.some(r=>r.n>=5&&r.ok/r.n<threshold);
    for(const r of rows){
+    if(partial&&!r.n)missing.add(r.g);
     if(!r.n||r.ok/r.n>=threshold)continue;
     if(below&&observedRange(r.ok,r.n).upper<threshold)atRisk.add(r.g);
-    else attention.add(r.g);
+    else if(r.n>=5&&(partial||below))attention.add(r.g);
    }
   }
-  return {atRisk,attention};
+  return {atRisk,attention,missing};
  }
  function records(items,now,p){
   const m=new Map(items.map(t=>[t.id,{t,n:0,ok:0,dates:new Set(),recentDates:new Set(),last:0,recentN:0,recentOK:0}]));
@@ -297,7 +307,14 @@ function groupedEvidence(items,now){
   if(!flagged.length)return '';
   return '<details><summary>O que conferir na revisão · '+flagged.length+'</summary><p>Última sessão por assunto, incluindo revisões. Tente responder antes de consultar a anotação.</p>'+flagged.map(l=>'<details><summary>'+esc(ids.get(l.id).name)+' · '+l.ok+'/'+l.n+(l.uncertain?' · '+l.uncertain+' acerto(s) com dúvida':'')+'</summary><p>'+esc(Object.hasOwn(reasons,l.cause)?reasons[l.cause].join(' · '):'Justifique a alternativa correta e descarte as demais.')+'</p>'+(l.gap?'<p>'+esc(l.gap)+'</p>':'')+'</details>').join('')+'</details>';
  }
+ function practicePlan(slot){
+  if(!slot||!isTheorySlot(slot)||slot.activity==='continuation'||slot.min<25)return '';
+  const m=slot.min,practice=Math.min(30,Math.max(0,m-(m>=60?40:25)),Math.floor(m/15)*5);
+  return practice>=10?'Dentro do bloco, reserve '+(m-practice)+' min para teoria e '+practice+' min para questões e correção. Sem questões, explique sem consulta e confira.':
+   'Antes de terminar, explique o ponto principal sem consulta e confira a resposta.';
+ }
  function guideToday(t,slot,context,p){
+  const split=practicePlan(slot),intro=split?'<p>'+split+' Use o mesmo cronômetro.</p>':'';
   if(slot?.activity==='diagnostic')return '<p>Teste o que já sabe sem consulta, por questões disponíveis ou recuperação ativa. Anote lacunas; isto não conclui teoria.</p>';
   if(['practice','practiceHard'].includes(slot?.activity))return '<p>Resolva questões disponíveis, de preferência inéditas, e corrija os erros. Se não houver questões, tente explicar o conteúdo sem consulta.</p>';
   if(['maintenance','consolidation'].includes(slot?.activity))return '<p>Recupere o conteúdo sem consulta, confira as lacunas e consolide os pontos principais. Não é uma nova teoria.</p>';
@@ -306,11 +323,11 @@ function groupedEvidence(items,now){
   if(slot?.mixed)return '<p>Use o cronômetro por '+slot.min+' min. Misture assuntos de '+esc(t.group)+', sem consultar a teoria. Corrija os erros depois e lance o resultado apenas em Simulados.</p>';
   const a=context?.entries.get(t.id)?.performance;
   if(!a)return '';
-  if(context.balance?.manual&&!a.n)return '<p>Continue de onde parou ou comece pelo primeiro tópico. Você pode registrar apenas o tempo. Se quiser testar o que sabe, tente algumas questões sem consulta.</p>';
+  if(context.balance?.manual&&!a.n)return intro+'<p>Continue de onde parou ou comece pelo primeiro tópico. Você pode registrar apenas o tempo. Se quiser testar o que sabe, tente algumas questões sem consulta.</p>';
   const focus=isRfb26(p)&&context.cycle.phase==='post'?'Priorize a FGV. Se faltarem inéditas, complemente com questões compatíveis de outras bancas.':'Varie as bancas quando não houver uma definida.';
   const series=/portugues|raciocinio|estatistica|contabilidade|matematica/.test(normal(t.group))?'15 a 20':'30 a 40';
   const advice=!a.n&&!a.prior?'Antes da teoria, tente 5 a 10 questões sem consulta. Use os erros para escolher o que ler.':a.action;
-  return '<p>'+esc(advice)+'</p><details><summary>Como praticar neste bloco</summary><p>'+focus+'</p><p>Para uma aula completa, use '+series+' questões como referência flexível. Guarde inéditas para outro dia. Verifique as justificativas, inclusive nos acertos incertos. Se persistir uma dúvida, consulte apenas o trecho necessário e anote a exceção.</p></details>';
+  return intro+'<p>'+esc(advice)+'</p><details><summary>Como praticar neste bloco</summary><p>'+focus+'</p><p>Para uma aula completa, use '+series+' questões como referência flexível. Guarde inéditas para outro dia. Verifique as justificativas, inclusive nos acertos incertos. Se persistir uma dúvida, consulte apenas o trecho necessário e anote a exceção.</p></details>';
  }
  function safe(url){
   if(typeof url!=='string'||url.length>2048||!/^https?:\/\//i.test(url))return false;
@@ -709,20 +726,34 @@ function postSetup(root,save,p){
 }
 function evidence26(p,now){
  const cut=dayPlus(new Date(now),-27);cut.setHours(0,0,0,0);
- const scores=subjects.map(()=>({n:0,ok:0})),ids=new Map(topics().map(t=>[t.id,group26(t.group)]));
- for(const l of planLogs(p)){
-  const s=scores[ids.get(l.id)];if(s&&l.fresh&&l.time<=now&&l.time>=+cut){s.n+=l.n;s.ok+=l.ok}
- }
  const exam=Object.values(p.externalMocks||{}).filter(m=>m.date<=dayKey(new Date(now))&&mockReadiness(m)).sort((a,b)=>b.date.localeCompare(a.date))[0];
  const stale=!!exam&&calendarGap(dayKey(new Date(now)),exam.date)>=28;
  const checks=exam&&!stale&&mockReadiness(exam);
+ const age=checks?calendarGap(dayKey(new Date(now)),exam.date):0;
+ const scores=subjects.map(()=>({n:0,ok:0})),ids=new Map(topics().map(t=>[t.id,group26(t.group)]));
+ const later=scores.map(()=>({n:0,ok:0,dates:new Set()}));
+ for(const l of planLogs(p)){
+  const i=ids.get(l.id),s=scores[i];
+  if(!s||!l.fresh||!Number.isFinite(l.time)||l.time>now||l.time<+cut||!(l.n>0))continue;
+  s.n+=l.n;s.ok+=l.ok;
+  if(!checks)continue;
+  const date=dayKey(new Date(l.time));
+  if(date>exam.date){
+   later[i].n+=l.n;later[i].ok+=Math.max(0,l.ok-(l.uncertain||0));later[i].dates.add(date);
+  }
+ }
  return scores.map((s,i)=>{
   const row=exam?.rows.find(r=>identify(r.subject)===i);
   const moduleBelow=!!checks&&(i<7?checks.basic<30:checks.specific<40);
-  const danger=moduleBelow&&!!row&&row.correct*2<row.total;
-  const zero=!!checks&&row?.correct===0;
-  const factor=(danger?1.25:1)*(zero?2:1)*(s.n>=20&&s.ok*2<s.n?1.2:1);
-  return {...s,zero,danger,moduleBelow,stale,factor,exam:exam?.date,correct:row?.correct}
+  const zero=!!checks&&row?.correct===0,r=later[i];
+  const retested=zero&&r.n>=20&&r.dates.size>=2;
+  const recovered=retested&&observedRange(r.ok,r.n).lower>=.5;
+  const confirmed=retested&&observedRange(r.ok,r.n).upper<.5;
+  const decay=1+Math.min(1,(28-age)/21);
+  const zeroFactor=!zero?1:confirmed?2:Math.min(decay,recovered?1.15:retested&&r.ok/r.n>=.5?1.5:2);
+  const danger=moduleBelow&&!!row&&row.correct*2<row.total&&!recovered;
+  const factor=(danger?1.25:1)*zeroFactor*(s.n>=20&&s.ok*2<s.n?1.2:1);
+  return {...s,zero,zeroFactor,recovered,confirmed,danger,moduleBelow,stale,factor,exam:exam?.date,correct:row?.correct}
  })
 }
 function postInfo(p,now){
@@ -736,9 +767,9 @@ function postInfo(p,now){
  <p>Discursiva pela manhã · 20 a 30 linhas sobre Tributário e Previdenciário. Mínimo de 15/30. A correção depende da classificação.</p>
  <p>${data[0].exam?'Último simulado compatível em '+br(data[0].exam)+(data[0].stale?' · histórico antigo, refaça o diagnóstico. Sem prioridade automática por este resultado':''):'Ainda sem simulado compatível'}. Inéditas dos últimos 28 dias incluem o histórico da disciplina.</p>
  ${[0,7].map((start,i)=>'<details><summary>'+(i?'Específicas · 160 pontos':'Básicas · 60 pontos')+(data[start].moduleBelow?' · abaixo do mínimo':'')+'</summary>'+subjects.slice(start,i?11:7).map(s=>{
-  const a=data[s.k];return '<p><strong>'+esc(s.name)+' · '+s.points+' pts</strong><br>'+(a.n?a.ok+'/'+a.n+' inéditas':'Sem inéditas recentes')+(a.exam?' · simulado '+a.correct+'/'+s.n:'')+(a.zero?' · atenção ao zero':'')+'</p>'
+  const a=data[s.k];return '<p><strong>'+esc(s.name)+' · '+s.points+' pts</strong><br>'+(a.n?a.ok+'/'+a.n+' inéditas':'Sem inéditas recentes')+(a.exam?' · simulado '+a.correct+'/'+s.n:'')+(a.zero?(a.recovered?' · recuperação no reteste':a.confirmed?' · risco confirmado':' · zero, confira com inéditas')+' · fator do zero ×'+a.zeroFactor.toLocaleString('pt-BR',{maximumFractionDigits:2}):'')+'</p>'
  }).join('')+'</details>').join('')}
- <small>Critérios do Mentor, ajustados sobre os pesos oficiais. Multiplicamos por 2 se houve zero no último simulado compatível dos últimos 28 dias, por 1,25 se nesse simulado o módulo ficou abaixo do mínimo e a matéria abaixo de 50% e por 1,2 se os acertos recentes ficaram abaixo da metade em pelo menos 20 inéditas. Os fatores podem se combinar. Não são previsões de nota.</small>
+ <small>Critérios do Mentor, ajustados sobre os pesos oficiais. O zero no simulado compatível mais recente vale até ×2 e perde força após sete dias, até expirar aos 28. Com 20 inéditas em dois dias posteriores, o reteste pode confirmar o risco ou reduzir o efeito. Recuperação sustentada retira a urgência do simulado. Aplicamos ×1,25 se o módulo falhou e a matéria ficou abaixo de 50% sem recuperação e por 1,2 se os acertos recentes ficaram abaixo da metade em pelo menos 20 inéditas. Os fatores podem se combinar. Não são previsões de nota.</small>
  <p><a href="${link26}" target="_blank" rel="noopener noreferrer">Edital oficial e conteúdo detalhado ↗</a></p></section>`
 }
 
@@ -1547,9 +1578,11 @@ function automaticLesson(t,slot){
   const {entries}=ctx;
   const ordered=adaptiveRank(items,undefined,undefined,scheduleConfig().block,ctx);
   const measured=ordered.map(t=>entries.get(t.id)).filter(e=>e?.decision&&(e.decision.observed!==null||['Proteger mínimo eliminatório','Destravar conteúdo prioritário'].includes(e.decision.action)));
-  return noveltyPanel(ctx)+nextBlockPanel(advice)+'<details><summary>Matriz de decisão do Mentor</summary><p>Fraqueza e relevância são coisas diferentes. Se faltam dados, o Mentor sugere diagnóstico, não recuperação longa.</p>'+
+  const alerts=[...new Set(ordered.filter(t=>entries.get(t.id)?.moduleAttention).map(t=>t.group))];
+  const attention=alerts.length?'<p><strong>Risco possível · medir com prioridade</strong><br>'+esc(alerts.join(', '))+'. Use o próximo diagnóstico disponível para conferir o módulo.</p>':'';
+  return attention+noveltyPanel(ctx)+nextBlockPanel(advice)+'<details><summary>Matriz de decisão do Mentor</summary><p>Fraqueza e relevância são coisas diferentes. Se faltam dados, o Mentor sugere diagnóstico, não recuperação longa.</p>'+
    (!advice?'<p><small>Troca de bloco: a medir. Sem evidência suficiente para sugerir uma troca, mantenha o plano e compare novas séries de dificuldade parecida.</small></p>':'')+
-   (measured.length?'<ul>'+measured.slice(0,8).map(e=>'<li><b>'+esc(e.t.subject+' · '+e.t.name)+'</b>: '+esc(e.decision.action)+' · relevância '+esc(e.decision.relevance.toLowerCase())+' · '+esc(e.decision.band)+' · '+esc(evidenceLabel(e.decision))+(e.performance.recentN?' ('+e.performance.recentOK+'/'+e.performance.recentN+' inéditas recentes)':'')+'</li>').join('')+'</ul>':'<p>A medir: ainda falta amostra individual suficiente para classificar desempenho.</p>')+
+   (measured.length?'<ul>'+measured.slice(0,8).map(e=>'<li><b>'+esc(e.t.subject+' · '+e.t.name)+'</b>: '+esc(e.decision.action)+' · relevância '+esc(e.decision.relevance.toLowerCase())+' · '+esc(evidenceLabel(e.decision))+(e.performance.recentN?' ('+e.performance.recentOK+'/'+e.performance.recentN+' inéditas recentes)':'')+'</li>').join('')+'</ul>':'<p>A medir: ainda falta amostra individual suficiente para classificar desempenho.</p>')+
    '<small>A referência compara pesos registrados e incidências comparáveis; não prevê o percentual de questões da próxima prova. A meta de prática, configurável por matéria, não é mínimo eliminatório. Para classificar desempenho, a regra pede pelo menos 20 inéditas recentes em dois dias e mantém casos limítrofes no meio.</small></details>';
  }
  function open(){
@@ -1699,6 +1732,6 @@ function automaticLesson(t,slot){
    catch{answer.textContent='Use Copiar no texto selecionado.'}
   }
  }
- return {moduleSignals,evidenceLabel,reviewUsed,minContinuation,rememberRoute,untouchedRoute,projectionCommit,projectionSpecials,dayFit,isTheorySlot,isHighSlot,activityLabel,slotActivity,manualPlan,plannedSubjects,priorities,rotation,groupRank,compareGroups,reviewBudget,planLogs,officialNovelty,earlyTopic,nextBlockAdvice,nextBlockPanel,decisionMatrix,priorEvidenceTotals,rowMaterial,setMaterial,nitLesson,studySelection,selectedFor,savedSelection,completionCarry,reuseCompletion,revenueConfig:()=>structuredClone(base26),isRfb26,mockReadiness,nitConfig:()=>structuredClone(nitPreset),isNit,nitPanel,correlate,coursePanel,courseUrl,courseAnchor,linkSummary,groupedEvidence,priorPanel,extract26,verify26,guideToday,sessionData,sessionFields,reviewList,cycle,phaseLabel,phaseText,records,update26,group26,evidence26,related26,entry,open,edit,link,valid,safe,projection,dayCapacity,theoryLimit,committedMinutes,facts,overdue,retainsRecovery}
+ return {practicePlan,moduleSignals,evidenceLabel,reviewUsed,minContinuation,rememberRoute,untouchedRoute,projectionCommit,projectionSpecials,dayFit,isTheorySlot,isHighSlot,activityLabel,slotActivity,manualPlan,plannedSubjects,priorities,rotation,groupRank,compareGroups,reviewBudget,planLogs,officialNovelty,earlyTopic,nextBlockAdvice,nextBlockPanel,decisionMatrix,priorEvidenceTotals,rowMaterial,setMaterial,nitLesson,studySelection,selectedFor,savedSelection,completionCarry,reuseCompletion,revenueConfig:()=>structuredClone(base26),isRfb26,mockReadiness,nitConfig:()=>structuredClone(nitPreset),isNit,nitPanel,correlate,coursePanel,courseUrl,courseAnchor,linkSummary,groupedEvidence,priorPanel,extract26,verify26,guideToday,sessionData,sessionFields,reviewList,cycle,phaseLabel,phaseText,records,update26,group26,evidence26,related26,entry,open,edit,link,valid,safe,projection,dayCapacity,theoryLimit,committedMinutes,facts,overdue,retainsRecovery}
 })();
 if(typeof module!=='undefined')module.exports=Mentor;
