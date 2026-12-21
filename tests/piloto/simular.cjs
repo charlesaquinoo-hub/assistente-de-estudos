@@ -156,7 +156,7 @@ const p=Mentor.update26(state);p.capacity={auto:true,minutes:Array(7).fill(360),
 const d=weekly()[0]
 pilotObserve(p,d)
 if(pilotRead(p))throw Error('opt-in')
-smallSet(pilotKey(p),'{"days":[]}')
+pilotIds.set(p,crypto.randomUUID());smallSet(pilotKey(p),'{"days":[]}')
 pilotObserve(p,d);pilotObserve(p,d)
 const id=d.slots[0].id,sessionId=crypto.randomUUID()
 p.focusHistory=[{id,ended:Date.now(),date:d.date,ms:1200000,sessionId}]

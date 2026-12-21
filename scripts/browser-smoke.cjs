@@ -739,10 +739,66 @@ async function checkStaleDriveDevice(origin){
  checks.push('Aparelho antigo: referência fora da rotação, recuperação somente leitura, conta, checkpoint e base offline persistidos no IndexedDB');
 }
 
+async function checkPilotConsent(origin){
+ const {context,page,errors}=await startContext(origin,{width:1365,height:900});
+ try{
+  const open=async action=>{
+   const button=page.locator('[data-act="'+action+'"]');
+   await button.locator('xpath=ancestor::details[1]/summary').click();
+   await button.click();
+  };
+  await page.evaluate(async()=>{
+   const p=plan();p.ref='Edital A';
+   state.plans.push(structuredClone(p));
+   for(const ref of ['Edital A','Edital B']){
+    localStorage.setItem('mentor-piloto-v1:'+JSON.stringify([p.ids[0],null,p.name,ref]),'{"days":[]}');
+   }
+   await scheduleSave(state);
+  });
+  await navigate(page,'Semana');
+  assert.equal(await page.evaluate(()=>pilotRead(plan())),null);
+  await open('pilotStart');
+  await page.waitForFunction(()=>pilotRead(plan())?.days.length===1);
+  const id=await page.evaluate(()=>pilotKey(plan()));
+  await page.evaluate(async()=>{
+   const p=plan();p.ref='Edital B';p.name='Outro título';p.ids.reverse();
+   await scheduleSave(state);
+  });
+  await page.reload();await ready(page);
+  assert.equal(await page.evaluate(()=>pilotKey(plan())),id);
+  assert.equal(await page.evaluate(()=>pilotRead(plan()).days.length),1);
+  await page.evaluate(async()=>{
+   const p=plan();p.name=state.plans[1].name;p.ref='Edital A';p.ids.reverse();
+   state.active=1;await scheduleSave(state);
+  });
+  await page.reload();await ready(page);
+  assert.equal(await page.evaluate(()=>pilotRead(plan())),null);
+  await navigate(page,'Semana');await open('pilotStart');
+  await page.waitForFunction(()=>pilotRead(plan())?.days.length===1);
+  const other=await page.evaluate(()=>pilotKey(plan()));
+  assert.notEqual(other,id);
+  await page.evaluate(async()=>{state.active=0;plan().ref='Edital B';await scheduleSave(state)});
+  await page.reload();await ready(page);await navigate(page,'Semana');
+  await open('pilotStop');
+  await page.evaluate(async()=>{plan().ref='Edital A';await scheduleSave(state)});
+  await page.reload();await ready(page);await navigate(page,'Semana');
+  assert.equal(await page.evaluate(()=>pilotRead(plan())),null);
+  assert.equal(await page.evaluate(k=>localStorage.getItem(k),id),null);
+  assert.equal(await page.evaluate(()=>pilotLegacyKeys().length),2);
+  await open('pilotClearLegacy');
+  assert.equal(await page.evaluate(()=>pilotLegacyKeys().length),0);
+  assert.equal(await page.evaluate(()=>pilotRead(state.plans[1]).days.length),1);
+  assert.equal(await page.evaluate(()=>state.cards.length),4415);
+  assert.equal(await page.evaluate(()=>JSON.stringify(state).includes('mentor-piloto')||JSON.stringify(state).includes(pilotIds.get(plan()))),false);
+  assert.deepEqual(errors,[]);
+  checks.push('Painel local: consentimento isolado, renomeação, referência, ordem, recarga e limpeza seletiva');
+ }finally{await context.close()}
+}
 async function run(){
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
  const origin='http://127.0.0.1:'+server.address().port;
  browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{})});
+ await checkPilotConsent(origin);
  await checkGlobalRoute(origin);
  await checkTimerTransfer(origin);
  await checkStaleDriveDevice(origin);

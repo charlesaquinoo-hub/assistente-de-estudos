@@ -4837,10 +4837,73 @@ function weekEditor(){
  const c=scheduleConfig();modal('Disponibilidade da semana','<p>Informe minutos por dia. Use zero para reservar um dia livre.</p>'+dayNames.map((n,i)=>input('day'+i,n,'number','min="0" max="720" value="'+c.minutes[i]+'"')).join('')+ '<label>Divisão dos blocos<select name="split"><option value="auto">Automática · capacidade pelo tempo líquido; teoria, prática e pausas</option><option value="custom" '+(c.auto===false?'selected':'')+'>Usar duração de bloco personalizada</option></select></label><label><input type="checkbox" name="thirdLight" '+(c.thirdLight?'checked':'')+'> Permitir uma terceira matéria leve em dias de 3h a menos de 4h</label><label><input type="checkbox" name="fourthLight" '+(c.fourthLight?'checked':'')+'> Permitir uma quarta matéria leve em dias de 5h a menos de 6h</label>'+input('block','Bloco em dias curtos ou divisão personalizada (minutos)','number','min="1" max="180" value="'+c.block+'"'),f=>{plan().capacity={auto:f.get('split')==='auto',thirdLight:f.get('thirdLight')==='on',fourthLight:f.get('fourthLight')==='on',minutes:dayNames.map((_,i)=>Number(f.get('day'+i))),block:Number(f.get('block'))}})
 }
 // Opt-in on this device only. Never append observations to the synced plan.
-function pilotKey(p){return 'mentor-piloto-v1:'+JSON.stringify([p.ids[0],p.journey?.evidenceId,p.name,p.ref])}
+// Local panel IDs live beside the IndexedDB snapshot, never in state or the Drive payload.
+const pilotIds=new WeakMap();
+function pilotBind(plans,ids){
+ if(!Array.isArray(ids)||ids.length!==plans.length)return;
+ const seen=new Set();
+ for(const id of ids)if(id!=null){
+  if(typeof id!=='string'||!/^[a-f0-9-]{36}$/i.test(id)||seen.has(id))return;
+  seen.add(id);
+ }
+ plans.forEach((p,i)=>{if(ids[i])pilotIds.set(p,ids[i])});
+}
+function pilotNextIds(row,next){
+ // Existing objectives retain their order. Ignore the temporary setup slot used by archive.
+ const old=row.state.plans,ids=row.pilotIds,plans=next.plans;
+ if(!Array.isArray(ids)||old.length!==ids.length)return;
+ const offset=old[0]?.setupOnly&&plans.length<old.length?-1:!old[0]?.setupOnly&&plans[0]?.setupOnly?1:0;
+ const result=plans.map((p,i)=>{
+  const j=i-offset,prior=old[j];
+  if(!ids[j]||!prior||prior.setupOnly||p.setupOnly)return null;
+  const topics=new Set(p.ids);
+  return prior.ids.length&&prior.ids.every(id=>topics.has(id))?ids[j]:null;
+ });
+ return result.some(Boolean)?result:undefined;
+}
+function pilotKey(p){const id=pilotIds.get(p);return id?'mentor-piloto-v2:'+id:null}
+async function pilotStart(p){
+ await studyQueue;
+ if(!studyDB||storageBlocked||studyReplacementBusy||p!==plan()||p.setupOnly)throw Error();
+ // Attach metadata to the committed local record without saving or replacing study data.
+ const ids=await new Promise((resolve,reject)=>{
+  const tx=studyDB.transaction('records','readwrite'),store=tx.objectStore('records'),req=store.get('history');
+  let values;
+  req.onsuccess=()=>{
+   const row=req.result,i=state.plans.indexOf(p);
+   if(!row||row.rev!==studyRev||i<0||p!==plan()||row.state.plans.length!==state.plans.length||!equalStudy(row.state.plans[i].ids,p.ids)){tx.abort();return}
+   pilotBind(state.plans,row.pilotIds);
+   values=state.plans.map(q=>pilotIds.get(q)||null);
+   if(!values[i]){values[i]=crypto.randomUUID();store.put({...row,pilotIds:values},'history')}
+  };
+  tx.oncomplete=()=>resolve(values);tx.onabort=()=>reject(Error());
+ });
+ if(p!==plan()||studyReplacementBusy)throw Error();
+ pilotBind(state.plans,ids);
+ const key=pilotKey(p);
+ if(!key)throw Error();
+ if(!pilotRead(p))localStorage.setItem(key,JSON.stringify({days:[]}));
+ if(!pilotRead(p))throw Error();
+}
+function pilotStop(p){
+ const key=pilotKey(p);
+ if(key){localStorage.removeItem(key);if(localStorage.getItem(key)!==null)throw Error()}
+}
+function pilotClearLegacy(){
+ for(const k of pilotLegacyKeys())localStorage.removeItem(k);
+}
+function pilotLegacyKeys(){
+ const keys=[];
+ for(let i=0;i<localStorage.length;i++){
+  const k=localStorage.key(i);
+  if(k?.startsWith('mentor-piloto-v1:'))keys.push(k);
+ }
+ return keys;
+}
 function pilotRead(p){
  try{
-  const x=JSON.parse(smallGet(pilotKey(p)));
+  const key=pilotKey(p);if(!key)return null;
+  const x=JSON.parse(smallGet(key));
   if(x&&Array.isArray(x.days)&&x.days.every(d=>d&&typeof d.date==='string'&&Array.isArray(d.route)))return x;
  }catch{}
  return null;
@@ -4882,6 +4945,9 @@ function pilotReport(p,x){
 function pilotPanel(p){
  const x=pilotRead(p),legacy=smallGet('mentor-distribuicao')==='anterior';
  let body='<p>Distribuição neste aparelho para todos os objetivos · '+(legacy?'anterior':'prática alternada')+'</p>'+btn(legacy?'Usar prática alternada':'Voltar à distribuição anterior','pilotSwitch');
+ try{
+  if(pilotLegacyKeys().length)body+='<p>Resumos antigos estão inativos. Não é possível identificar com segurança a qual objetivo pertencem. A exclusão desses resumos é opcional e vale para todos os objetivos neste navegador.</p>'+btn('Apagar resumos antigos de todos os objetivos','pilotClearLegacy');
+ }catch{}
  if(!x)return '<details class="box"><summary>Distribuição e acompanhamento opcional</summary>'+body+'<p>Ao ativar neste objetivo, este navegador mantém uma janela de 28 dias, atualizada ao abrir o objetivo, com a agenda de Hoje, minutos previstos, blocos e alterações. Usa os registros de estudo existentes. Sem envio. Desativar apaga as observações locais.</p>'+btn('Ativar acompanhamento local','pilotStart')+'</details>';
  const r=pilotReport(p,x),missing=r.materias.filter(m=>!m.minutos).length;
  const alertText=r.dias>=7&&r.materias.length>=4&&r.materias[0].percentual>35?'Confira a concentração em '+esc(r.materias[0].nome)+'. ':'';
@@ -6205,7 +6271,7 @@ async function restoreStudyBackup(imported){
   if(edit!==driveEdit||previous!==state||(state.freeTimer||state.plans.some(p=>p.timer)))throw Error('Seu estudo mudou enquanto a gravação terminava. O histórico atual foi mantido; confira a cópia antes de restaurar novamente.');
   await createStudyCheckpoint('antes-restauracao',previous);
   if(storageBlocked||edit!==driveEdit||previous!==state||(state.freeTimer||state.plans.some(p=>p.timer)))throw Error('Seu estudo mudou durante a cópia de segurança. O histórico atual foi mantido; confira novamente.');
-  await commitStudyReplacement(next,{previous,edit});
+  await commitStudyReplacement(next,{previous,edit,resetPanel:true});
   driveStatus('Cópia restaurada neste aparelho. A sincronização continuará pausada até você conferir os históricos.');
   return true;
  }finally{driveBusy=false;updateDriveRecovery()}
@@ -6939,18 +7005,24 @@ function updateStorageProtection(){
 }
 function openStudyDB(){return new Promise((resolve,reject)=>{const request=indexedDB.open('assistente-estudos-local-v2',1);request.onupgradeneeded=()=>request.result.createObjectStore('records');request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);request.onblocked=()=>reject(Error('Banco ocupado por outra aba'))})}
 function dbRead(){return new Promise((resolve,reject)=>{const tx=studyDB.transaction('records','readonly'),r=tx.objectStore('records').get('history');r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)})}
-function dbWrite(snapshot,base){return new Promise((resolve,reject)=>{
+function dbWrite(snapshot,base,owner,resetPanel){return new Promise((resolve,reject)=>{
  const tx=studyDB.transaction('records','readwrite'),store=tx.objectStore('records'),r=store.get('history');let conflict=false;
- r.onsuccess=()=>{if((r.result?.rev||0)!==studyRev){conflict=true;tx.abort();return}store.put({rev:studyRev+1,state:snapshot,base},'history')};
- tx.oncomplete=()=>{studyRev++;driveBase=base;resolve()};
+ let panel;
+ r.onsuccess=()=>{
+  if((r.result?.rev||0)!==studyRev){conflict=true;tx.abort();return}
+  if(!resetPanel&&r.result?.pilotIds)panel=pilotNextIds(r.result,snapshot);
+  store.put({rev:studyRev+1,state:snapshot,base,...(panel?{pilotIds:panel}:{})},'history');
+ };
+ tx.oncomplete=()=>{studyRev++;driveBase=base;if(panel&&owner)pilotBind(owner,panel);resolve()};
  tx.onabort=()=>reject(Error(conflict?'Outra aba gravou uma versão mais recente. Exporte a cópia desta aba antes de recarregar.':'Gravação local interrompida. Exporte uma cópia.'));tx.onerror=()=>{};
 })}
-function scheduleSave(snapshot,baseOverride){
+function scheduleSave(snapshot,baseOverride,resetPanel=false){
  const copy=structuredClone(snapshot);pendingWrites++;
- const job=studyQueue.then(async()=>{if(storageBlocked||!studyDB)throw Error('Estudos em proteção: a gravação local está indisponível. Exporte as cópias disponíveis e reabra o aplicativo.');const base=baseOverride===undefined?driveBase:baseOverride;await dbWrite(copy,base)});
+ const owners=snapshot.plans.slice();
+ const job=studyQueue.then(async()=>{if(storageBlocked||!studyDB)throw Error('Estudos em proteção: a gravação local está indisponível. Exporte as cópias disponíveis e reabra o aplicativo.');const base=baseOverride===undefined?driveBase:baseOverride;await dbWrite(copy,base,owners,resetPanel)});
  studyQueue=job.catch(e=>{storageBlocked=true;showStorage(e.message+' Os dados em memória continuam disponíveis para exportar em Estudos em proteção.');}).finally(()=>{pendingWrites--});job.then(()=>{void autoStudyCheckpoint(copy)},()=>{});return job;
 }
-async function commitStudyReplacement(next,{previous=state,edit=driveEdit,base,keepSubjectView=false}={}){
+async function commitStudyReplacement(next,{previous=state,edit=driveEdit,base,keepSubjectView=false,resetPanel=false}={}){
  if(storageBlocked||studyReplacementBusy)throw Error('A gravação local está bloqueada ou há outra alteração em andamento.');
  if(state!==previous||driveEdit!==edit)throw Error('O histórico mudou. Confira os dados e tente novamente.');
  const candidate=validate(structuredClone(next)),before=structuredClone(previous),previousBase=base===undefined?undefined:driveBase;
@@ -6958,7 +7030,7 @@ async function commitStudyReplacement(next,{previous=state,edit=driveEdit,base,k
  try{
   await studyQueue;
   if(storageBlocked||state!==previous||driveEdit!==edit||!equalStudy(state,before))throw Error('O histórico mudou durante a gravação pendente. A cópia aberta foi mantida.');
-  await scheduleSave(candidate,base);
+  await scheduleSave(candidate,base,resetPanel||base!==undefined);
   // UI input and Drive commits are blocked while awaiting the transaction. If another
   // asynchronous producer still changes state, preserve that edit instead of replacing it.
   if(state!==previous||driveEdit!==edit||!equalStudy(state,before)){
@@ -6991,7 +7063,7 @@ async function initStorage(){
  try{
   const legacy=smallGet(key);legacyStudyRaw=legacy;let legacyState=null;
   try{if(legacy)legacyState=validate(JSON.parse(legacy))}catch{showStorage('Cópia antiga inválida; preserve o arquivo original.');}
-  try{studyDB=await openStudyDB();const existing=await dbRead();if(existing){state=validate(existing.state);studyRev=existing.rev;driveBase=existing.base||'';}else{if(legacy&&!legacyState)throw Error('Cópia anterior inválida');state=legacyState||state;driveBase=smallGet('estudos-base-drive');await dbWrite(structuredClone(state),driveBase)}storageMode='IndexedDB';studyDB.onversionchange=()=>{studyDB.close();storageBlocked=true;showStorage('Atualização do armazenamento. Exporte e reabra o aplicativo.')};
+  try{studyDB=await openStudyDB();const existing=await dbRead();if(existing){state=validate(existing.state);if(existing.pilotIds)pilotBind(state.plans,existing.pilotIds);studyRev=existing.rev;driveBase=existing.base||'';}else{if(legacy&&!legacyState)throw Error('Cópia anterior inválida');state=legacyState||state;driveBase=smallGet('estudos-base-drive');await dbWrite(structuredClone(state),driveBase)}storageMode='IndexedDB';studyDB.onversionchange=()=>{studyDB.close();storageBlocked=true;showStorage('Atualização do armazenamento. Exporte e reabra o aplicativo.')};
    try{await preserveLegacyStudy(legacy,legacyState,existing)}catch(e){showStorage('A cópia de compatibilidade continua preservada e pode ser baixada em Cópias automáticas. Não foi possível concluir sua conferência: '+e.message)}
   }
   catch(e){storageBlocked=true;if(studyDB){studyDB.close();studyDB=null;storageMode='Proteção contra perda';showStorage('Armazenamento indisponível ou histórico incompatível. O histórico existente não será sobrescrito. '+e.message);}else{if(legacyState)state=legacyState;driveBase=smallGet('estudos-base-drive');storageMode='Recuperação (somente leitura)';showStorage('Armazenamento principal indisponível. A cópia de compatibilidade, quando disponível, pode ser anterior ao histórico principal. Baixe as cópias e reabra o aplicativo; novos estudos não serão gravados neste modo.')}}
@@ -7534,13 +7606,17 @@ document.onclick=e=>{const b=e.target.closest('[data-act]');if(!b)return;const i
   render();return
  }
  case 'pilotStart':{
-  const p=plan();smallSet(pilotKey(p),JSON.stringify({days:[]}));
-  if(!pilotRead(p))alert('Armazenamento local indisponível.');
-  else pilotObserve(p,weekly()[0]);
-  render();return
+  const p=plan();
+  void pilotStart(p).then(()=>{if(plan()===p){pilotObserve(p,weekly()[0]);render()}},()=>alert('Não foi possível ativar o acompanhamento local. Recarregue e tente novamente.'));
+  return
  }
  case 'pilotStop':{
-  try{localStorage.removeItem(pilotKey(plan()))}catch{alert('Não foi possível apagar o acompanhamento local.')}
+  try{pilotStop(plan())}catch{alert('Não foi possível apagar o acompanhamento local.')}
+  render();return
+ }
+ case 'pilotClearLegacy':{
+  if(!confirm('Apagar os resumos antigos de todos os objetivos neste navegador? Os resumos atuais e os estudos serão preservados.'))return;
+  try{pilotClearLegacy()}catch{alert('Não foi possível apagar todos os resumos antigos.')}
   render();return
  }
  case 'pilotExport':{
