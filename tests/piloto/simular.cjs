@@ -96,6 +96,57 @@ function pilot(){
  }
  return results
 }
+if(process.argv[3]==='retorno'){
+ vm.runInContext(`(()=>{
+ const Clock=Date,now=+new Date(2027,0,18,9)
+ globalThis.Date=class extends Clock{constructor(...a){super(...(a.length?a:[now]))}static now(){return now}}
+ const ago=n=>dayKey(dayPlus(new Date(),-n))
+ function setup(minutes,n=6){
+  state=initial()
+  const p=plan()
+  Object.assign(p,{name:'Teste',ref:'Prova',own:false,setupOnly:false,incidence:{},examWeights:{},priorityConfig:{deadline:'2027-03-20'},capacity:{auto:true,minutes:Array(7).fill(minutes),block:60},stages:{},focusHistory:[]})
+  for(let i=0;i<n;i++){
+   const g='M'+i
+   p.weights[g]=[22,20,16,12,8,4][i];p.examWeights[g]={questions:10}
+   const id=g+'0';p.ids.push(id);state.topics.push({id,group:g,subject:g,name:'Tema',inc:25,source:'Amostra'})
+   p.stages[id]=1
+  }
+  return p
+ }
+ function add(p,id,age,m){p.focusHistory.push({id,ms:m*60000,date:ago(age),ended:+dayPlus(new Date(),-age)})}
+ for(const gap of [7,14,28])for(const minutes of [30,180,239]){
+  const p=setup(minutes)
+  for(const id of p.ids){add(p,id,gap+2,30);recordStudyDay(p,id,ago(gap+2),true,'theoryDays');recordStudyReview(p,id,ago(gap+1),true);add(p,id,gap+1,15);Object.assign(p.focusHistory.at(-1),{review:true,reviewDone:true})}
+  const queue=p.ids.map(id=>({id,min:60,requested:true}))
+  const slots=makeWeek(new Date(),[],null,{queue})[0].slots
+  const sum=f=>slots.filter(f).reduce((n,s)=>n+s.min,0)
+  console.log(gap,minutes,sum(()=>true),sum(s=>s.recovered),sum(s=>s.review))
+  if(!sum(s=>s.review)||sum(()=>true)>minutes||sum(()=>true)<minutes-15||sum(s=>s.recovered)>30||sum(s=>s.review)>20||sum(s=>s.activity==='diagnostic')>30)throw Error('retomada')
+ }
+ {
+  const p=setup(180)
+  p.examRules={modules:[{minimum:50,groups:['M0','M1']}]}
+  for(const id of ['M00','M10'])for(const age of (id==='M00'?[10,11]:[1,2])){
+   add(p,id,age,15)
+   state.logs.push({id,time:+dayPlus(new Date(),-age),n:10,ok:1,fresh:true})
+  }
+  for(const id of ['M20','M30','M40','M50'])add(p,id,8,15)
+  const week=weekly()
+  if(week[0].slots[0].id!=='M00'||!week[0].slots[1].catchUp||week[0].slots[1].id!=='M20'||week.slice(1,3).some(d=>d.slots.some(s=>s.catchUp)))throw Error('prioridade de atraso')
+  console.log(week.map(d=>d.slots.map(s=>s.id+(s.catchUp?'*':''))))
+ }
+ for(const n of [1,2,6]){
+  const p=setup(360,n)
+  for(let age=1;age<=14;age++)add(p,'M00',age,60)
+  const slots=weekly()[0].slots
+  if(n===1&&!slots.some(s=>s.distribution?.includes('35%')))throw Error('exceção sem justificativa')
+  if(n===6&&slots.some(s=>s.id==='M00'&&!Mentor.isHighSlot(s)))throw Error('concentração')
+  console.log(n,'matérias, tempo preservado')
+  if(!slots.length||slots.reduce((a,s)=>a+s.min,0)<330)throw Error('tempo vazio')
+ }
+})()`,env)
+ process.exit(0)
+}
 if(process.argv[3]==='painel'){
  vm.runInContext(`(()=>{
 const data=new Map()
