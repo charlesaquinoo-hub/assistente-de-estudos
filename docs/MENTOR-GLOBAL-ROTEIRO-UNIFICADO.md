@@ -66,3 +66,11 @@ São possibilidades e limites prudentes, não cotas. Revisões curtas de assunto
 - Na recuperação de referência não confirmada, só permitir abrir a versão atual no aparelho, após conferir a conta e confirmar explicitamente. Não oferecer a opção de promover a cópia local antiga. Exigir uma única versão atual, preservar o histórico local completo em checkpoint, revalidar a versão antes e depois da troca, gravar e conferir uma nova base offline local antes de liberar a sincronização.
 - Se a conta vinculada for comprovadamente outra, a identidade não puder ser consultada, as versões estiverem concorrentes, a cópia ou a gravação falhar, ou houver mudanças durante a conferência, preservar os dados e manter o bloqueio. Sem base comprovada, estudos offline exclusivos não podem ser combinados automaticamente; continuam disponíveis no checkpoint e na exportação.
 - Não modificar política de oito versões, ETag, índices, exclusão, compactação, API de gravação ou fluxo normal. O caminho excepcional de recuperação usa somente leitura do Drive e gravações locais. Nenhuma conta real utilizada no teste.
+
+### Continuidade e registro de blocos (21/12/2026)
+
+- Uma sugestão sem estudo não vira reposição nova, inclusive em plano com prazo. Pedidos de reestudo e saldos de blocos iniciados seguem as regras próprias. A retomada automática desempata prioridades equivalentes. Tempo sem vínculo, sessão inferior a um minuto e questão alheia ao roteiro não cancelam esse desempate.
+- A retomada manual preserva a preferência quando o dia disponível muda e cede ao líder do ranking com risco eliminatório medido. Repetir o pedido com o dia já encerrado preserva a ordem salva.
+- Semana permite antecipar pelo cronômetro com o tipo da atividade original. A confirmação manual fica restrita ao dia atual. Confirmar teoria guarda uma evidência por assunto e data, sem gerar tempo ou concluir o assunto. Desfazer remove a marca manual e conserva sessões reais.
+- O cronômetro soma parciais com identificador comum do mesmo bloco, assunto e data. O regressivo sugere o saldo. Registros antigos sem identificador permanecem no histórico sem associação presumida. Revisões continuam exigindo confirmação.
+- Se o diagnóstico de 25 minutos deixaria menos de 10 minutos avulsos, ele incorpora a sobra, até 34 minutos. A matriz, a fórmula V5 e o orçamento diário permanecem iguais.

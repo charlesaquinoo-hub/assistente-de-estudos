@@ -4400,7 +4400,12 @@ function studyReviewEvidence(p,items,previous){
  }
  for(const d of previous)for(const slot of d.slots||[])if(ids.has(slot.id)&&slot.done){
   if(slot.review)attempts.push({id:slot.id,date:d.date,source:'marked'});
-  else if(Mentor.isTheorySlot(slot)&&!events.has(JSON.stringify([slot.id,d.date])))studies.push({id:slot.id,date:d.date});
+  else if(Mentor.isTheorySlot(slot)&&!events.has(JSON.stringify([slot.id,d.date]))){studies.push({id:slot.id,date:d.date});events.add(JSON.stringify([slot.id,d.date]))}
+ }
+ for(const [id,days] of Object.entries(p.theoryDays||{}))if(ids.has(id)){
+  for(const [date,done] of Object.entries(days))if(done===true&&!events.has(JSON.stringify([id,date]))){
+   studies.push({id,date});events.add(JSON.stringify([id,date]));
+  }
  }
  for(const [id,days] of Object.entries(p.studyReviewDays||{}))if(ids.has(id)){
   for(const [date,done] of Object.entries(days))if(done===true)attempts.push({id,date,source:'marked'});
@@ -4461,12 +4466,13 @@ function optionalReviewView(route,isRunning,overdue=false){
   (!isRunning?btn('Iniciar revisão','reviewReminderStart',t.id,true):'')+btn('Já revisei','reviewReminderDone',t.id)+btn('Pular hoje','reviewReminderSkip',t.id)+'</div></div>').join('');
  return '<section class="box"><h2>'+(overdue?'Revisões atrasadas':'Revisões de estudo')+'</h2><p>Reserve de 10 a 15 min se puder. Confirme quando terminar.</p>'+rows+'</section>';
 }
-function recordStudyReview(p,id,date,done){
- const key=(p.studyReviewDays??={});
+function recordStudyDay(p,id,date,done,field='studyReviewDays'){
+ const key=(p[field]??={});
  const days=(key[id]??={});
  if(done)days[date]=true;
  else {delete days[date];if(!Object.keys(days).length)delete key[id]}
 }
+function recordStudyReview(p,id,date,done){recordStudyDay(p,id,date,done)}
 function makeWeek(today=new Date(),previous=[],carry=null,options={}){
  const p=plan(),cfg=options.cfg||scheduleConfig(),strategy={...priorityConfig(),...options.strategy},items=studyItems();
  const pause=options.pause??p.mentor?.pause,queue=options.queue||[];
@@ -4484,7 +4490,15 @@ function makeWeek(today=new Date(),previous=[],carry=null,options={}){
  cycle.change=p.dayChange;
  const capacity=date=>Mentor.dayCapacity(date,cfg.minutes,pause,cycle);
  const change=p.dayChange;
- const explicit=change?.order.length&&dates.find(d=>dayKey(d)===change.resume&&capacity(d)>0);
+ // Resolve the first usable day again if availability or a pause changed.
+ let explicit;
+ if(change?.order.length&&change.resume&&(!cycle.exam||change.date>=cycle.exam||cycle.phase==='post')){
+  for(let j=1;j<=366;j++){
+   const next=dayPlus(localDay(change.date),j);
+   if(dayKey(next)>dayKey(dates.at(-1)))break;
+   if(capacity(next)>0){explicit=dates.find(d=>dayKey(d)===dayKey(next));break}
+  }
+ }
  const autoOrder=explicit||carry?[]:Mentor.untouchedRoute(p,previous,dayKey(today),cycle);
  const resumeDate=explicit||(autoOrder.length&&dates.find(d=>capacity(d)>0));
  const order=!explicit?autoOrder:change.order.filter(id=>!p.focusHistory?.some(f=>f.id===id&&!f.review&&f.ms>=60000&&(f.date||dayKey(new Date(f.ended)))>change.date));
@@ -4593,10 +4607,12 @@ function makeWeek(today=new Date(),previous=[],carry=null,options={}){
    const candidates=ready.length?ready:pool;
    const varied=allEqual&&!ctx.balance.manual&&lastCategory?candidates.filter(t=>ctx.entries.get(t.id).category&&ctx.entries.get(t.id).category!==lastCategory):[];
    const carried=i===0&&carry&&!slots.some(s=>!s.done)&&permitted.find(x=>x.id===carry.id&&ctx.weights.get(x.group)?.value>0);
-   const requested=explicit&&date===resumeDate&&order.map(id=>permitted.find(x=>x.id===id&&!slots.some(s=>s.id===id)&&
+   let requested=explicit&&date===resumeDate&&order.map(id=>permitted.find(x=>x.id===id&&!slots.some(s=>s.id===id)&&
     (canTheory()||p.stages?.[id]===2||p.stages?.[id]===1))).find(Boolean);
    const preference=!explicit&&date===resumeDate?autoOrder.filter(id=>!slots.some(s=>s.id===id)):null;
-   const t=requested||carried||adaptiveRank(varied.length?varied:candidates,load,count,size,ctx,preference)[0]||adaptiveRank(permitted,load,count,size,ctx,preference)[0];
+   const ranked=adaptiveRank(varied.length?varied:candidates,load,count,size,ctx,preference)[0]||adaptiveRank(permitted,load,count,size,ctx,preference)[0];
+   if(requested&&ranked&&ctx.balance.rows.get(ranked.group)?.risk&&ranked.group!==requested.group)requested=null;
+   const t=requested||carried||ranked;
    if(!t)break;
    let activity=Mentor.slotActivity(t,p,ctx,cycle.phase,canTheory());
    if(activity==='theory'||activity==='practiceHard'){
@@ -4607,7 +4623,7 @@ function makeWeek(today=new Date(),previous=[],carry=null,options={}){
    if(activity==='diagnostic'){
     if(slots.some(s=>s.id===t.id&&Mentor.isTheorySlot(s)))activity='consolidation';
     else if(slots.some(s=>s.activity==='diagnostic'))activity='continuation';
-    else size=Math.min(size,25);
+    else size=available>25&&available<35?available:Math.min(size,25);
    }
    if(activity==='consolidation'&&size<20)size=Math.min(target||available,available);
    if(activity!=='theory'&&size<fit.minimum[activity])activity='continuation';
@@ -4639,7 +4655,7 @@ function makeWeek(today=new Date(),previous=[],carry=null,options={}){
  return days;
 }
 function weekSignature(p,cfg,pause){
- return JSON.stringify(['week14-global-roteiro',p.dayChange,...(Mentor.cycle(p).phase==='post'&&(Mentor.isRfb26(p)||Object.values(p.incidence||{}).some(v=>v?.novelty))?['novidade1']:[]),cfg,p.mentor,p.weights,p.unknown,p.ids,p.stages,p.priorityConfig,p.incidence,p.minimums,p.practiceOnly,p.restDays??1,Mentor.cycle(p).phase,Mentor.cycle(p).exam,p.examWeights,p.examRules,state.logs.length,p.focusHistory?.length,state.reviewDays?.length,p.studyReviewDays,...(pause?[pause]:[]),...(Mentor.isRfb26(p)?[p.externalMocks,dayKey(new Date())]:[])]);
+ return JSON.stringify(['week15-global-roteiro',p.dayChange,...(Mentor.cycle(p).phase==='post'&&(Mentor.isRfb26(p)||Object.values(p.incidence||{}).some(v=>v?.novelty))?['novidade1']:[]),cfg,p.mentor,p.weights,p.unknown,p.ids,p.stages,p.priorityConfig,p.incidence,p.minimums,p.practiceOnly,p.restDays??1,Mentor.cycle(p).phase,Mentor.cycle(p).exam,p.examWeights,p.examRules,state.logs.length,p.focusHistory?.length,state.reviewDays?.length,p.studyReviewDays,...(pause?[pause]:[]),...(Mentor.isRfb26(p)?[p.externalMocks,dayKey(new Date())]:[])]);
 }
 function weekly(){
  const p=plan(),cycle=Mentor.cycle(p),today=cycle.today,sig=weekSignature(p,scheduleConfig(),p.mentor?.pause);
@@ -4665,7 +4681,7 @@ function weekEditor(){
 }
 function weekView(){
  const days=weekly(),ts=topics(),p=plan(),ctx=planningContext(studyItems());
- return '<div class="between"><div><p class="tag">Mentor · '+esc(p.name)+'</p><h1>Minha semana</h1></div>'+btn('Mentor','mentorOpen')+btn('Ajustar disponibilidade','weekEdit')+' '+btn('Estratégia','priorityEdit')+'</div><p class="sub">Próximos sete dias · '+esc(p.ref)+'</p>'+days.map((d,i)=>'<section class="weekDay"><div class="dateTile"><b>'+localDay(d.date).getDate()+'</b><small>'+dayNames[localDay(d.date).getDay()]+'</small></div><div><h3>'+(i===0?'Hoje':dayNames[localDay(d.date).getDay()])+'</h3>'+(d.slots.length?d.slots.map((s,j)=>{const t=ts.find(t=>t.id===s.id);return '<div class="weekSlot"><div><small>'+esc(Mentor.activityLabel(s))+' · '+esc(t?.subject||'Assunto')+' · '+s.min+' min'+(j<d.slots.length-1&&s.min>=40?' · pausa sugerida 5–10 min':'')+'</small><strong>'+esc(t?.name||'')+'</strong>'+(s.resumed?'<small>Retomada</small>':s.requested?'<small>Reestudo solicitado</small>':s.recovered?'<small>Reposição</small>':'')+(t?'<small>'+esc(priorityReason(t,ctx))+'</small>':'')+'</div>'+((state.freeTimer||state.plans.some(p=>p.timer))||s.review&&i!==0?'':btn('▶ Iniciar',s.review?'focusReview':'focus',JSON.stringify([s.id,d.date,j])))+' '+btn(s.done?'✓ Bloco feito':'Marcar bloco feito','weekDone',i+','+j)+'</div>'}).join(''):'<small>Dia livre</small>')+'</div></section>').join('')
+ return '<div class="between"><div><p class="tag">Mentor · '+esc(p.name)+'</p><h1>Minha semana</h1></div>'+btn('Mentor','mentorOpen')+btn('Ajustar disponibilidade','weekEdit')+' '+btn('Estratégia','priorityEdit')+'</div><p class="sub">Próximos sete dias · '+esc(p.ref)+'</p>'+days.map((d,i)=>'<section class="weekDay"><div class="dateTile"><b>'+localDay(d.date).getDate()+'</b><small>'+dayNames[localDay(d.date).getDay()]+'</small></div><div><h3>'+(i===0?'Hoje':dayNames[localDay(d.date).getDay()])+'</h3>'+(d.slots.length?d.slots.map((s,j)=>{const t=ts.find(t=>t.id===s.id);return '<div class="weekSlot"><div><small>'+esc(Mentor.activityLabel(s))+' · '+esc(t?.subject||'Assunto')+' · '+s.min+' min'+(j<d.slots.length-1&&s.min>=40?' · pausa sugerida 5–10 min':'')+'</small><strong>'+esc(t?.name||'')+'</strong>'+(s.resumed?'<small>Retomada</small>':s.requested?'<small>Reestudo solicitado</small>':s.recovered?'<small>Reposição</small>':'')+(t?'<small>'+esc(priorityReason(t,ctx))+'</small>':'')+'</div>'+((state.freeTimer||state.plans.some(p=>p.timer))||s.review&&i!==0?'':btn(i?'▶ Antecipar hoje':'▶ Iniciar',s.review?'focusReview':'focus',JSON.stringify([s.id,d.date,j])))+(i?'':' '+btn(s.done?'✓ Bloco feito':'Marcar bloco feito','weekDone',i+','+j))+'</div>'}).join(''):'<small>Dia livre</small>')+'</div></section>').join('')
 }
 function watch(p=plan()){
  const t=p.timer;if(!t)return null;
@@ -4689,9 +4705,15 @@ function focusSlotAt(owner,t){
  const s=owner.week.days.find(d=>d.date===t.date)?.slots[r.index];
  return s&&focusSlotKey(s)===r.key?s:null
 }
+function blockSpent(p,s,date){
+ return s?.partId?(p.focusHistory||[]).reduce((sum,f)=>sum+(f.partId===s.partId&&f.date===date&&f.id===s.id&&!f.review?f.ms:0),0):0
+}
+function blockLeft(p,s,date){
+ return Math.max(1,Math.ceil(s.min-blockSpent(p,s,date)/60000))
+}
 function focusGoal(){
  const owner=state.plans.find(p=>p.timer);if(!owner)return;
- const t=watch(owner),block=focusSlotAt(owner,t),suggested=t.goalMs?t.goalMs/60000:block?.min;
+ const t=watch(owner),block=focusSlotAt(owner,t),suggested=t.goalMs?t.goalMs/60000:block?blockLeft(owner,block,t.date):null;
  focusGoalForm(suggested,m=>{
   if(owner.timer!==t)return false;
   t.goalMs=m*60000;t.countdown=true
@@ -4706,7 +4728,7 @@ function focusGoalForm(suggested,onSet){
 }
 function startCountdown(id,review,slotRef){
  const p=plan(),date=dayKey(new Date()),s=p.week?.days.find(d=>d.date===date)?.slots[slotRef.index];
- focusGoalForm(slotRef.date===date&&s?.id===id?s.min:null,m=>{
+ focusGoalForm(slotRef.date===date&&s?.id===id?blockLeft(p,s,date):null,m=>{
   if(plan()!==p||state.freeTimer||state.plans.some(p=>p.timer))return false;
   return startFocus(id,review,slotRef,m)
  })
@@ -4724,9 +4746,11 @@ function startFocus(id,review=false,slotRef,goalMinutes=0,reviewReminder=false){
  const date=dayKey(new Date());
  if(review&&!reviewReminder&&!weekly().find(d=>d.date===date)?.slots.some(s=>s.id===id&&s.review&&!s.done))return false;
  const p=plan(),day=p.week?.days.find(d=>d.date===date);
+ const ahead=slotRef?.date>date?p.week?.days.find(d=>d.date===slotRef.date)?.slots[slotRef.index]:null;
+ if(slotRef?.date&&slotRef.date!==date&&(!ahead||ahead.id!==id||ahead.done||ahead.review||review))return false;
  const index=slotRef?.date===date?slotRef.index:-1,s=day?.slots[index];
  const block=s&&!s.done&&s.id===id&&!!s.review===review?{index,key:focusSlotKey(s),sig:p.week.sig,mixed:!!s.mixed,discursive:!!s.discursive,...(s.activity?{activity:s.activity}:{})}:null;
- p.timer={id,date,ms:0,since:Date.now(),block,...(review?{review:true}:{}),...(reviewReminder?{reviewReminder:true}:{}),...(goalMinutes?{goalMs:goalMinutes*60000,countdown:true}:{})};if(!goalMinutes)persist();return true
+ p.timer={id,date,ms:0,since:Date.now(),block,...(ahead?{ahead:{activity:ahead.activity||'theory',mixed:!!ahead.mixed,discursive:!!ahead.discursive}}:{}),...(review?{review:true}:{}),...(reviewReminder?{reviewReminder:true}:{}),...(goalMinutes?{goalMs:goalMinutes*60000,countdown:true}:{})};if(!goalMinutes)persist();return true
 }
 let latestReceipt=0;
 function timerAction(action){
@@ -4755,15 +4779,19 @@ function timerAction(action){
  const exact=focusSlotAt(owner,t);
  const legacy=t.block===undefined;
  const pending=legacy?(owner.week?.days.find(d=>d.date===t.date)?.slots.filter(s=>s.id===t.id&&!s.done&&!!s.review===!!t.review)||[]):exact&&!exact.done?[exact]:[];
- const slot=pending.find(s=>s.min*60000<=ms&&!!s.mixed===!!pending[0]?.mixed);
- const kind=t.block||pending[0];
- if(!t.reviewReminder||ms>0)(owner.focusHistory??=[]).push({id:t.id,ms,date:t.date,ended:now,...(kind?.mixed?{mixed:true}:kind?.discursive?{discursive:true}:{}),...(kind?.activity?{activity:kind.activity}:{}),
+ // Only accumulate sessions saved against this exact slot, never another
+ // block of the same topic, a free timer or an explicit review.
+ const part=exact&&!exact.done&&!t.review&&ms>0&&(exact.partId||ms<exact.min*60000)?(exact.partId??=crypto.randomUUID()):null;
+ const prior=part?blockSpent(owner,exact,t.date):0;
+ const slot=pending.find(s=>s.min*60000<=ms+prior&&!!s.mixed===!!pending[0]?.mixed);
+ const kind=t.block||t.ahead||pending[0];
+ if(!t.reviewReminder||ms>0)(owner.focusHistory??=[]).push({id:t.id,ms,date:t.date,ended:now,...(part?{partId:part}:{}),...(kind?.mixed?{mixed:true}:kind?.discursive?{discursive:true}:{}),...(kind?.activity?{activity:kind.activity}:{}),
   ...(t.review?{review:true,reviewDone:false}:{})});
  if(slot&&!t.review)slot.done=true;
  delete owner.timer;
  const viewPlan=plan(),viewTab=tab,receiptId=++latestReceipt;
  const saved=persist();
- const message=t.review?'Tempo salvo · confirme a revisão somente se terminou.':slot?'Bloco feito':pending.length?'Sessão parcial · '+Math.ceil((pending[0].min*60000-ms)/60000)+' min abaixo da duração do bloco':'Sessão registrada';
+ const message=t.review?'Tempo salvo · confirme a revisão somente se terminou.':slot?'Bloco feito':pending.length?'Sessão parcial · '+Math.ceil((pending[0].min*60000-ms-prior)/60000)+' min abaixo da duração do bloco':'Sessão registrada';
  saved.then(()=>{
   if(storageBlocked||receiptId!==latestReceipt||viewPlan!==plan()||viewTab!==tab||(state.freeTimer||state.plans.some(p=>p.timer))||!state.plans.includes(owner))return;
   const notice=document.querySelector('#sessionReceipt');
@@ -4851,12 +4879,16 @@ function adjustToday(){
  modal('Reorganizar hoje','<p>Somente hoje. O horário semanal permanece igual.</p>'+
   '<label>O que deseja fazer?<select name="action"><option value="resume">Retomar no próximo dia disponível</option><option value="short">Tenho menos tempo hoje</option><option value="end">Encerrar por hoje</option><option value="reset">Restaurar horário habitual</option></select></label>'+
   '<label hidden>Minutos que ainda tenho<input type="number" name="left" min="1" max="720" value="30"></label>'+
-  '<p>Retomar dá preferência aos assuntos pendentes no próximo dia de estudo, dentro do tempo disponível. Encerrar mantém o rodízio normal.</p>',f=>{
+  '<p>Retomar dá preferência aos assuntos pendentes no próximo dia de estudo, dentro do tempo disponível e respeitando o risco eliminatório. Encerrar mantém o rodízio normal.</p>',f=>{
    if(plan()!==p||date!==dayKey(new Date())||state.freeTimer||state.plans.some(x=>x.timer)||p.week?.days[0]!==day)return false;
    const mode=f.get('action'),left=Number(f.get('left'));
    if(mode==='reset'){delete p.dayChange;return}
    if(mode==='short'&&(!Number.isInteger(left)||left<1||left+used>regular)){alert('O saldo disponível é de '+Math.max(0,regular-used)+' min.');return false}
    const order=mode==='resume'?[...new Set(day.slots.filter(s=>!s.done&&!s.review&&!s.discursive&&!s.mixed).map(s=>s.id))]:[];
+   if(mode==='resume'&&!order.length){
+    if(p.dayChange?.date===date&&p.dayChange.order.length)return;
+    alert('Não há blocos pendentes para retomar.');return false
+   }
    let resume='';
    if(order.length){
     const cfg=scheduleConfig(),cycle=Mentor.cycle(p);
@@ -5100,7 +5132,7 @@ function homeLead(){
  const p=plan(),reviewItems=studyItems(),key=day.date;
  if(['exam','rest'].includes(phase.phase)&&!(state.freeTimer||state.plans.some(p=>p.timer)))return '<h1>'+Mentor.phaseLabel(phase)+'</h1>'+dayTools(p)+'<section class="box"><p>'+Mentor.phaseText(phase)+'</p><p>Hoje não há blocos obrigatórios. Seus estudos estão preservados.</p>'+btn('Ajustar descanso','mentorOpen')+'</section>'+optionalReviewView(dailyReviewRoute(p,reviewItems,p.week?.days||[],key,null),false)+optionalReviewView(dailyReviewRoute(p,reviewItems,p.week?.days||[],key,null),false,true);
  const owner=state.plans.find(p=>p.timer),timer=owner&&watch(owner);
- const slot=timer?(owner===plan()?slots.find(s=>!s.done&&s.id===timer.id&&!!s.review===!!timer.review):null):pending[0];
+ const slot=timer?(owner===plan()&&!timer.ahead?slots.find(s=>!s.done&&s.id===timer.id&&!!s.review===!!timer.review):null):pending[0];
  const topic=timer?state.topics.find(t=>t.id===timer.id):topics().find(t=>t.id===slot?.id)||ranked()[0];
  const total=slots.reduce((sum,s)=>sum+s.min,0),local=!owner||owner===plan();
  const actual=Math.floor((p.focusHistory||[]).reduce((n,f)=>n+((f.date||dayKey(new Date(f.ended)))===key&&f.ended<=Date.now()?f.ms:0),0)/60000);
@@ -5117,13 +5149,13 @@ function homeLead(){
 
  const registered=!slots.length&&local?Math.floor((plan().focusHistory||[]).reduce((n,f)=>n+(f.manualId&&f.date===day.date&&f.ended<=Date.now()?f.ms:0),0)/60000):0;
  const label=owner?(local?(timer?.review?'Sessão de revisão':'Sessão atual'):'Sessão de '+owner.name):slot?(slot.review?(slot.overdueReview?'Revisão atrasada':'Revisão ativa'):slot.mixed?'Simulado misto':slot.discursive?'Treino de discursiva':Mentor.activityLabel(slot)):slots.length?'Blocos do dia feitos · estudo opcional':registered?'Tempo registrado · estudo opcional':p.dayChange?.date===key?'Dia reorganizado · estudo opcional':'Dia livre · estudo opcional';
- const isTheory=topic&&local&&!timer?.review&&(!slot||Mentor.isTheorySlot(slot));
+ const isTheory=topic&&local&&!timer?.review&&Mentor.isTheorySlot(timer?.ahead||timer?.block||slot||{});
  const route=dailyReviewRoute(p,reviewItems,p.week?.days||[],key,isTheory&&(slot||timer)?topic:null);
  const carryReview=route.prior?'<p class="sub"><strong>Antes de avançar, revise o último assunto:</strong> '+esc(route.prior.name)+' '+btn('Já revisei','reviewReminderDone',route.prior.id)+'</p>':'';
  const resume=isTheory?studyResumePoint(plan(),topic.id):'';
  const actions=topic&&local?'<div class="actions">'+(!timer&&!state.freeTimer?btn(resume?'Continuar':'Iniciar',slot?.review?'focusReview':'focus',JSON.stringify([topic.id,dayKey(new Date()),slots.indexOf(slot)]),true)+btn('Iniciar regressivo',slot?.review?'countdownReview':'countdown',JSON.stringify([topic.id,dayKey(new Date()),slots.indexOf(slot)])):'')+(slot?.review||timer?.review?btn('Já revisei','reviewReminderDone',topic.id):'')+(slot?.mixed?btn('Registrar simulado','mockNew'):btn('Registrar questões','study',topic.id))+(isTheory?btn(resume?'Editar ponto':'Onde parei?','studyResumePoint',topic.id):'')+tutorButton('topic','Pedir tutoria',topic.id)+'</div>':'';
  return '<h1>Seu estudo de hoje</h1>'+dayTools(p)+'<section class="focusHero sessionLead"><div><p class="tag">'+esc(label)+'</p><h2>'+esc(topic?.name||'Configure seu objetivo')+'</h2>'
-  +(topic?'<p>'+esc(topic.subject)+(slot?' · Bloco planejado: <strong>'+slot.min+' min</strong>':'')+'</p>':'')
+  +(topic?'<p>'+esc(topic.subject)+(slot?' · Bloco planejado: <strong>'+slot.min+' min</strong>'+(!timer&&slot.partId?' · Faltam '+blockLeft(p,slot,key)+' min':''):'')+'</p>':'')
   +(restart?'<p>Se estiver retomando, comece com até 30 minutos do primeiro bloco. O restante pode esperar.</p>':'')+(topic&&local?'<p class="focusReason"> '+esc(basis)+'</p>':'') +carryReview+(resume?'<p class="studyResumePoint"><strong>Continue de:</strong> '+esc(resume)+'</p>':'')+(timer?timerView():'')+(topic&&local?Mentor.link(topic,slot,true):'')+actions+(topic&&local&&context&&!timer&&!resume&&slot?Mentor.guideToday(topic,slot,context,plan()):'')+(reason?'<details class="studyReason"><summary>Como este assunto foi escolhido</summary>'+(rationale?'<p>'+esc(rationale)+'</p>':'')+(topic&&local&&context.entries.get(topic.id)?.inc!=null?'<p class="sub">Incidência do assunto: '+esc(pct(topic))+'</p>':'')+'<p>'+esc(reason)+'</p></details>':'')+'</div></section>'
   +'<p class="dayProgress">'+(slots.length?(slots.length-pending.length)+' de '+slots.length+' blocos feitos · '+pending.length+' restantes · '+total+' min no plano de hoje':registered?registered+' min registrados manualmente hoje':'Nenhum bloco planejado para hoje')+'</p>'
   +'<p class="sub">Disponibilidade: '+targetToday+' min · Registrados: '+actual+' min · Saldo líquido: '+Math.max(0,targetToday-actual)+' min</p>'
@@ -6705,7 +6737,7 @@ function validate(x){
   const pair=key.split('|');
   return value!==true||pair.length!==2||pair[0]>=pair[1]||pair.some(d=>!/^\d{4}-\d{2}-\d{2}$/.test(d)||!Number.isFinite(+localDay(d))||dayKey(localDay(d))!==d)
  }))))throw Error('Adiamentos de revisão inválidos.');
- if(p.studyReviewDays!==undefined&&(!p.studyReviewDays||typeof p.studyReviewDays!=='object'||Array.isArray(p.studyReviewDays)||Object.entries(p.studyReviewDays).some(([id,days])=>!p.ids.includes(id)||!days||typeof days!=='object'||Array.isArray(days)||Object.entries(days).some(([date,value])=>value!==true||!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(+localDay(date))||dayKey(localDay(date))!==date))))throw Error('Revisões registradas inválidas.');
+ for(const marks of [p.studyReviewDays,p.theoryDays]) if(marks!==undefined&&(!marks||typeof marks!=='object'||Array.isArray(marks)||Object.entries(marks).some(([id,days])=>!p.ids.includes(id)||!days||typeof days!=='object'||Array.isArray(days)||Object.entries(days).some(([date,value])=>value!==true||!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(+localDay(date))||dayKey(localDay(date))!==date))))throw Error('Revisões registradas inválidas.');
  if(p.focusHistory&&(!Array.isArray(p.focusHistory)||!p.focusHistory.every(s=>s&&ids.has(s.id)&&num(s.ms)&&num(s.ended)&&(s.manualId===undefined||validFreeId(s.manualId)))))throw Error();
  if(p.journey!==undefined){
   const j=p.journey;
@@ -6715,6 +6747,7 @@ function validate(x){
  }
  if(p.timer?.goalMs!==undefined&&(!Number.isInteger(p.timer.goalMs)||p.timer.goalMs<60000||p.timer.goalMs>86400000||p.timer.goalMs%60000))throw Error();
  if(p.timer?.countdown!==undefined&&(typeof p.timer.countdown!=='boolean'||p.timer.countdown&&!p.timer.goalMs))throw Error();
+ if(p.timer?.ahead&&(!p.timer.ahead.activity&&!p.timer.ahead.mixed&&!p.timer.ahead.discursive||p.timer.block||p.timer.review))throw Error();
  if(p.timer?.block!=null&&(!Number.isInteger(p.timer.block.index)||p.timer.block.index<0||typeof p.timer.block.key!=='string'||typeof p.timer.block.sig!=='string'))throw Error();
  if(p.timer&&(!p.ids.includes(p.timer.id)||!(p.timer.duration===undefined?[p.timer.ms,p.timer.since]:[p.timer.duration,p.timer.left,p.timer.end]).every(num)))throw Error();
  }
@@ -7178,8 +7211,9 @@ document.onclick=e=>{const b=e.target.closest('[data-act]');if(!b)return;const i
  case 'resetJourneyTime':resetJourneyTime();return;case 'timerGoal':focusGoal();return;case 'timerMode':case 'timerToggle':case 'timerDiscard':case 'timerFinish':timerAction(b.dataset.act);return;
  case 'weekEdit':weekEditor();return;
  case 'weekDone':{const [d,i]=id.split(',').map(Number),day=weekly()[d],slot=day?.slots[i];if(slot){
- if(slot.review&&day.date!==dayKey(new Date())){alert('Marque a revisão no dia em que a fizer.');return}
+ if(day.date!==dayKey(new Date()))return;
  slot.done=!slot.done;if(slot.review)recordStudyReview(plan(),slot.id,day.date,slot.done);
+ else if(Mentor.isTheorySlot(slot))recordStudyDay(plan(),slot.id,day.date,day.slots.some(s=>s.id===slot.id&&s.done&&Mentor.isTheorySlot(s)),'theoryDays');
  }persist();return}
  case 'deckOpen':tab='Flashcards';deckMode='auto';faceUp=false;break;
  case 'deckScope':if(['edital','complementar','all'].includes(id)){deckScope=id;deckMode='auto';shownCard=null;faceUp=false}break;

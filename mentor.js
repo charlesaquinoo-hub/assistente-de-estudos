@@ -399,15 +399,14 @@ function groupedEvidence(items,now){
   if(!source||!date(source.date)||source.date>today||source.date===today&&!source.automatic||
     source.done||!Array.isArray(source.order)||p.dayChange?.date===source.date||
     cycle.exam&&source.date<cycle.exam&&today>=cycle.exam)return [];
-  const since=source.date,ids=new Set(p.ids),between=k=>k>=since&&k<=today;
+  const since=source.date,ids=new Set(source.order.filter(id=>p.ids.includes(id))),between=k=>k>=since&&k<=today;
   if(previous.some(d=>between(d.date)&&d.slots.some(s=>s.done))||
-    (p.focusHistory||[]).some(f=>f.ms>0&&between(f.date||dayKey(new Date(f.ended))))||
-    (state.freeFocusHistory||[]).some(f=>f.ms>0&&between(f.date||dayKey(new Date(f.ended))))||
+    (p.focusHistory||[]).some(f=>ids.has(f.id)&&f.ms>=60000&&between(f.date||dayKey(new Date(f.ended))))||
     planLogs(p).some(l=>ids.has(l.id)&&l.n>0&&between(dayKey(new Date(l.time))))||
-    Object.values(p.studyReviewDays||{}).some(days=>Object.keys(days).some(between))||
+    [...ids].some(id=>Object.keys(p.studyReviewDays?.[id]||{}).some(between))||
     (state.reviewDays||[]).some(r=>ids.has(r.id)&&between(r.day))||
     Object.values(p.externalMocks||{}).some(m=>between(m.date)))return [];
-  return [...new Set(source.order.filter(id=>ids.has(id)))];
+  return [...ids];
  }
  function dayCapacity(day,minutes,pause,cycle){
   const key=dayKey(day);

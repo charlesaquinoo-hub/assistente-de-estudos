@@ -613,6 +613,15 @@ async function checkGlobalRoute(origin){
   return day.slots.length===1&&day.slots[0].id===id&&day.slots[0].min===30&&!day.slots[0].done&&
    !plan().week.backlog.length&&!plan().focusHistory?.length&&!driveToken;
  },sundayId));
+ assert.equal(await page.locator('.weekDay [data-act="weekDone"]').count(),1);
+ await page.locator('.weekDay [data-act="weekDone"]').click();await saved(page);
+ await page.clock.setFixedTime(new Date('2026-12-29T15:00:00Z'));
+ await page.reload();await ready(page);await navigate(page,'Hoje',true);
+ assert.ok(await page.evaluate(id=>{
+  const p=plan(),w=weekly();
+  return dailyReviewRoute(p,studyItems(),w,w[0].date,null).first.some(x=>x.topic.id===id)&&!p.focusHistory?.length&&!driveToken
+ },sundayId));
+ checks.push('Bloco confirmado na Semana sobrevive à virada do dia sem inventar tempo');
  checks.push('Domingo sem registro, reabertura segunda e retomada sem dívida em Hoje e Semana');
  assert.deepEqual(errors,[]);await context.close();
  checks.push('Mentor unificado: cadastro livre, rodízio e 30 min–8h; revisão, adiamento, retomada, tempo independente e avanço na mesma matéria, sem conta externa');

@@ -257,7 +257,7 @@ test('sequência: mensagem acompanha hoje, mantém folgas como dias corridos e n
 });
 
 test('ritmo: encerrar cronômetro mantém o proprietário ao trocar o objetivo ativo', () => {
-  const h = reviewHarness().load('timerAction', 'watch', 'elapsed','focusSlotAt','focusSlotKey');
+  const h = reviewHarness().load('timerAction','blockSpent', 'watch', 'elapsed','focusSlotAt','focusSlotKey');
   h.run('let latestReceipt=0;');
   h.context.persist = () => Promise.resolve();
   h.context.storageBlocked = false;
@@ -561,7 +561,7 @@ for (const scenario of [
   {name:'objetivo trocado durante a gravação', minutes:30, switchPlan:true},
 ]) {
   test('comprovante de estudo: '+scenario.name, async () => {
-    const h=reviewHarness().load('watch','elapsed','timerAction','clock','focusSlotAt','focusSlotKey');
+    const h=reviewHarness().load('watch','elapsed','timerAction','blockSpent','clock','focusSlotAt','focusSlotKey');
     const notice={hidden:true,innerHTML:''};
     let finish,fail;
     const saving=new Promise((resolve,reject)=>{finish=resolve;fail=reject});
@@ -746,7 +746,7 @@ test('cronômetro: exibição regressiva não muda o tempo líquido e permite ex
 });
 
 test('cronômetro: meta pessoal não fecha o bloco planejado nem um vizinho mais curto',()=>{
- const h=reviewHarness().load('watch','elapsed','timerAction','focusSlotKey','focusSlotAt');
+ const h=reviewHarness().load('watch','elapsed','timerAction','blockSpent','focusSlotKey','focusSlotAt');
  h.run('let latestReceipt=0;');
  h.context.persist=()=>Promise.resolve();
  h.context.document={querySelector:()=>null};
@@ -759,7 +759,7 @@ test('cronômetro: meta pessoal não fecha o bloco planejado nem um vizinho mais
 });
 
 test('compatibilidade com sessão sem vínculo já iniciada: pausa, soma líquido e salva uma vez',()=>{
- const h=reviewHarness().load('timerAction','watch','elapsed','focusSlotKey','focusSlotAt','generalFocusSummary','focusSessionKey');
+ const h=reviewHarness().load('timerAction','blockSpent','watch','elapsed','focusSlotKey','focusSlotAt','generalFocusSummary','focusSessionKey');
  h.run('let latestReceipt=0;');
  h.context.storageBlocked=false;
  h.context.tab='Hoje';
@@ -872,7 +872,7 @@ if(process.env.CLOCK_BASELINE_HTML)test('versão anterior lê backup novo e mant
 });
 
 test('descartar exige confirmação e não muda sessões salvas nem blocos',()=>{
- const h=reviewHarness().load('timerAction','watch','elapsed','focusSlotKey','focusSlotAt');
+ const h=reviewHarness().load('timerAction','blockSpent','watch','elapsed','focusSlotKey','focusSlotAt');
  h.run('let latestReceipt=0;');
  h.context.state.plans[1].timer={id:'other',date:'2026-11-29',ms:60000,since:0};
  h.context.confirm=()=>false;

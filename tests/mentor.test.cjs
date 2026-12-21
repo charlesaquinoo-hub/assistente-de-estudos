@@ -420,6 +420,8 @@ test('Retomada da Receita respeita risco eliminatório de simulado registrado re
  var mock={id:'simulado1',name:'Teste',date:'2026-12-18',penalty:0,weighted:true,rows:Object.keys(p.weights).map((subject,i)=>({subject,total:p.examWeights[subject].questions,weight:i<7?1:2,correct:i===0?0:p.examWeights[subject].questions,wrong:0}))};
  p.externalMocks={simulado1:mock};
  var fresh=makeWeek(d,[],null,{cfg}),resume=makeWeek(d,old,null,{cfg}),ctx=planningContext(items,p,+d);
- JSON.stringify([group(old),group(same),group(fresh),group(resume),ctx.entries.get(fresh[0].slots[0].id).measuredMinimumRisk,!!resume[0].slots[0].automatic])`));
- assert.deepEqual(result,['Legislação Aduaneira','Legislação Aduaneira','Português','Português',true,false]);
+ p.dayChange={date:'2026-12-20',resume:dayKey(d),minutes:0,order:[old[0].slots[0].id],at:+dayPlus(d,-1)};
+ var manual=makeWeek(d,old,null,{cfg});
+ JSON.stringify([group(old),group(same),group(fresh),group(resume),group(manual),ctx.entries.get(fresh[0].slots[0].id).measuredMinimumRisk,!!resume[0].slots[0].automatic])`));
+ assert.deepEqual(result,['Legislação Aduaneira','Legislação Aduaneira','Português','Português','Português',true,false]);
 });

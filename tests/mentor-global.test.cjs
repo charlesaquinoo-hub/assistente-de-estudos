@@ -395,3 +395,60 @@ test('Desempate de retomada não sobrepõe pesos novos nem o pré-requisito do a
  assert.ok(r(`p.weights={A:10,B:1};p.incidence={[items[1].id]:{priority:2,value:90,source:'Curso',prerequisites:['Base']}};
  next().id===items[0].id&&!next().automatic`));
 });
+
+function routeApp(){
+ const r=setup('A\nB\nC\nD');
+ r(`var NativeDate=Date,clockNow=+d;
+ Date=class extends NativeDate{constructor(...args){super(...(args.length?args:[clockNow]))}static now(){return clockNow}};
+ persist=async()=>{};p.capacity=cfg;
+ function mark(i){document.onclick({target:{closest:()=>({dataset:{act:'weekDone',id:i+',0'}})}})}
+ function resumeNext(){adjustToday();onSave({get:k=>k==='action'?'resume':null})}
+ function finish(min){clockNow+=min*60000;p.timer.ms=min*60000;p.timer.since=0;timerAction('timerFinish')}`);
+ return r
+}
+test('Retomada ignora tempo sem vínculo, dois segundos e questão de outro assunto',()=>{
+ const r=routeApp();
+ assert.ok(r(`var id=items[3].id,date='2026-12-20',old=[{date,slots:[{id,min:30,done:false}]}];
+ p.focusHistory=[{id,ms:2000,ended:+dayPlus(d,-1)}];
+ state.freeFocusHistory=[{id:'avulso',ms:600000,ended:+dayPlus(d,-1)}];
+ state.logs=[{id:items[1].id,n:1,ok:1,time:+dayPlus(d,-1),fresh:true}];
+ var s=makeWeek(d,old,null,{cfg})[0].slots[0];s.automatic&&s.id===id`));
+});
+test('Retomar duas vezes e depois incluir pausa conserva a ordem no próximo dia útil',()=>{
+ const r=routeApp();
+ assert.ok(r(`weekly();resumeNext();var original=JSON.stringify(p.dayChange);resumeNext();
+ var day=p.dayChange.resume;p.mentor={unit:0,reserve:20,pause:{start:day,end:day}};
+ var w=weekly();original===JSON.stringify(p.dayChange)&&!w[1].slots.length&&w[2].slots[0].resumed&&
+ w[2].slots[0].id===p.dayChange.order[0]&&!w[3].slots.some(s=>s.resumed)`));
+});
+test('Sessões parciais fecham somente o bloco exato e sugerem o saldo no regressivo',()=>{
+ const r=routeApp();
+ assert.ok(r(`cfg.minutes.fill(60);var day=weekly()[0],s=day.slots[0],ref={date:day.date,index:0};
+ startFocus(s.id,false,ref);finish(20);var partial=!s.done&&blockLeft(p,s,day.date)===40;
+ var suggestion;focusGoalForm=n=>suggestion=n;startCountdown(s.id,false,ref);
+ startFocus(s.id,false,ref);finish(40);validate(state);
+ partial&&suggestion===40&&s.done&&p.focusHistory.length===2&&
+ !p.stages?.[s.id]&&!p.studyReviewDays&&blockSpent(p,{id:s.id},day.date)===0`));
+});
+test('Antecipar manutenção mantém o tipo e não confirma amanhã nem gera revisão',()=>{
+ const r=routeApp();
+ assert.ok(r(`p.stages=Object.fromEntries(items.map(t=>[t.id,2]));
+ var w=weekly(),s=w[1].slots[0];mark(1);
+ startFocus(s.id,false,{date:w[1].date,index:0});validate(state);finish(30);
+ !s.done&&p.focusHistory[0].activity==='maintenance'&&p.focusHistory[0].date===dayKey(d)&&
+ !activeReviewQueue(p,items,w,dayKey(dayPlus(d,1))).length`));
+});
+test('Confirmar teoria na Semana gera lembrete persistente sem inventar minutos e permite desfazer',()=>{
+ const r=routeApp();
+ assert.ok(r(`var id=weekly()[0].slots[0].id;mark(0);mark(0);
+ var undone=!studyReviewEvidence(p,items,weekly()).studies.length;mark(0);
+ clockNow+=86400000;var w=weekly();validate(state);
+ var route=dailyReviewRoute(p,items,w,w[0].date,null);
+ undone&&!p.focusHistory?.length&&!p.studyReviewDays&&route.first.length===1&&route.first[0].topic.id===id`));
+});
+test('Véspera com discursiva não separa cinco minutos do diagnóstico',()=>{
+ const r=routeApp();
+ assert.ok(r(`state=legacyInitial();p=Mentor.update26(state);items=studyItems();d=localDay('2027-03-20');
+ [60,150].every(m=>{cfg.minutes.fill(m);const slots=week()[0].slots;
+ return slots.every(s=>s.min>=10)&&slots.some(s=>s.discursive)&&slots.reduce((n,s)=>n+s.min,0)===m})`));
+});
