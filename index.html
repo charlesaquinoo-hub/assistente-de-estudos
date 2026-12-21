@@ -4466,6 +4466,7 @@ function optionalReviewView(route,isRunning,overdue=false){
  if(!list.length)return '';
  const rows=list.map(({topic:t,late})=>'<div class="row"><strong>'+esc(t.subject)+' · '+esc(t.name)+'</strong><small>'+esc(late?'Revisão atrasada':'Revisão do dia anterior')+'</small><div class="actions">'+
   (!isRunning?btn('Iniciar revisão','reviewReminderStart',t.id,true):'')+btn('Já revisei','reviewReminderDone',t.id)+btn('Pular hoje','reviewReminderSkip',t.id)+'</div></div>').join('');
+ if(overdue&&list.length>1)return '<details class="box"><summary>'+list.length+' revisões atrasadas · opcionais</summary><p>Escolha uma se houver tempo. As demais continuam disponíveis.</p>'+rows+'</details>';
  return '<section class="box"><h2>'+(overdue?'Revisões atrasadas':'Revisões de estudo')+'</h2><p>Reserve de 10 a 15 min se puder. Confirme quando terminar.</p>'+rows+'</section>';
 }
 function recordStudyDay(p,id,date,done,field='studyReviewDays'){
@@ -4502,11 +4503,12 @@ function makeWeek(today=new Date(),previous=[],carry=null,options={}){
   for(const d of [...days,{date:key,slots}])for(const s of d.slots)if(!s.done)add(s,d.date,s.min);
   const n=[...ctx.balance.rows].filter(([g,r])=>r.active&&ctx.weights.get(g)?.value>0).length;
   const limit=Math.max(.35,1.25/Math.max(1,n));
+  const limited=limitedGroups(localDay(key));
   function score(g){
    const [week,fortnight]=recent.get(g)||[0,0],risk=ctx.balance.rows.get(g).risk;
    const over=crowded(g,size)||(week+size)>limit*(total7+size)||(fortnight+size)>limit*(total14+size);
    const lights=slots.filter(s=>ordinary(s)&&!Mentor.isHighSlot(s)&&group(s)===g).length;
-   return [Number(last===g),Number(lights>=2),Number(over&&!risk),Number(!risk),lights,fortnight];
+   return [Number(last===g),Number(lights>=2),Number(limited.has(g)),Number(over&&!risk),Number(!risk),lights,fortnight];
   }
   const rows=[...first].map(([g,t])=>({t,order:score(g)}));
   rows.sort((a,b)=>{for(let i=0;i<a.order.length;i++)if(a.order[i]!==b.order[i])return a.order[i]-b.order[i];return 0});
@@ -4518,6 +4520,27 @@ function makeWeek(today=new Date(),previous=[],carry=null,options={}){
  ctx.rotation=Mentor.rotation(ctx,cfg.minutes,ctx.cycle.phase,cfg.thirdLight,cfg.fourthLight);
  const selection=options.selection??Mentor.savedSelection(items,p,today,cfg,pause,ctx);
  const alternateMode=typeof smallGet!=='function'||smallGet('mentor-distribuicao')!=='anterior';
+ // Compare two completed calendar weeks. Never count future offers as study.
+ const weeklyLimits=new Map();
+ function limitedGroups(date){
+  const start=dayPlus(date,-((date.getDay()+6)%7)),end=dayKey(start);
+  if(weeklyLimits.has(end))return weeklyLimits.get(end);
+  const mid=dayKey(dayPlus(start,-7)),from=dayKey(dayPlus(start,-14)),totals=[0,0],by=new Map(),limited=new Set();
+  for(const f of p.focusHistory||[]){
+   const d=f.date||dayKey(new Date(f.ended)),g=ctx.entries.get(f.id)?.t.group;
+   if(!g||d<from||d>=end||!(f.ms>0))continue;
+   const w=Number(d>=mid);
+   if(!by.has(g))by.set(g,[0,0]);
+   by.get(g)[w]+=f.ms;totals[w]+=f.ms;
+  }
+  for(const [g,v] of by)if(v.every((m,i)=>100*m>35*totals[i]))limited.add(g);
+  weeklyLimits.set(end,limited);return limited;
+ }
+ const lastStudy=(p.focusHistory||[]).reduce((d,f)=>{
+  if(!(f.ms>=60000)||!ctx.entries.has(f.id))return d;
+  const k=f.date||dayKey(new Date(f.ended));return k>d?k:d;
+ },'');
+ const restart=alternateMode&&lastStudy&&lastStudy<dayKey(dayPlus(today,-7));
  const plannedItems=items.filter(t=>!ctx.balance.general.has(t.id)&&(!selection?.allow||selection.allow.has(t.id)||p.stages?.[t.id]===2));
  const deferred=[];
  if(selection?.allow)for(let i=0;i<queue.length;)if(!selection.allow.has(queue[i].id)&&p.stages?.[queue[i].id]!==2&&!queue[i].discursive)deferred.push(...queue.splice(i,1));else i++;
@@ -4619,7 +4642,7 @@ function makeWeek(today=new Date(),previous=[],carry=null,options={}){
   for(const s of retainedReviews)if(!s.done)reviewBooked.add(s.id);
   if(reviewQueue.length){
    const used=Mentor.reviewUsed(p,key,slots,today);
-   const budget=Math.max(0,Math.min(Mentor.reviewBudget(available,key,cycle),Mentor.reviewBudget(capacity(date),key,cycle)-used));
+   const budget=Math.max(0,Math.min(restart&&i===0?20:Infinity,Mentor.reviewBudget(available,key,cycle),Mentor.reviewBudget(capacity(date),key,cycle)-used));
    const planned=StudyReview.reserveForDay(reviewQueue,{date:key,minutes:available,planned:reviewBooked,budget,
     occupied:new Set(retainedReviews.map(s=>s.id)),subjects:distinct});
    slots.push(...planned.slots.map(slot=>reviewQueue.find(r=>r.id===slot.id)?.due<key?{...slot,overdueReview:true}:slot));available-=planned.minutes;
@@ -4627,6 +4650,7 @@ function makeWeek(today=new Date(),previous=[],carry=null,options={}){
   const firstBlock=Math.min(available,Math.max(fit.minimum.theory,Math.min(target||cfg.block,cfg.block)));
   const hasPriority=plannedItems.some(t=>allowed(t));
   let recovery=Math.max(0,available-(hasPriority?firstBlock:0));
+  if(restart&&i===0)recovery=Math.min(recovery,30);
   if(Mentor.isRfb26(p))recovery=Math.min(recovery,Math.floor(available/4));
   while(recovery>0&&queue.length){
    while(queue.length&&!ctx.entries.has(queue[0].id))queue.shift();
@@ -4674,7 +4698,8 @@ function makeWeek(today=new Date(),previous=[],carry=null,options={}){
   const returning=alternateMode&&latestContact>0&&dayKey(new Date(latestContact))<dayKey(dayPlus(date,-1));
   // Reserve one turn for a delayed group. Leave the first slot to a
   // measured risk and preserve explicit choices and the non-zero sweep.
-  let catchUp=false;
+  // One extra turn per rolling three days, including previously displayed offers.
+  let catchUp=[...(options.offers||[]),...days].some(d=>d.date<key&&d.date>=dayKey(dayPlus(date,-2))&&d.slots.some(s=>s.catchUp));
   const turns=Math.max(7,Math.ceil(2*ctx.balance.rows.size/Math.max(1,fit.subjects)));
   const lateBefore=+localDay(dayKey(dayPlus(date,1-turns)));
   let moduleCheckedToday=null;
@@ -4758,8 +4783,9 @@ function makeWeek(today=new Date(),previous=[],carry=null,options={}){
     add(slots,t,size);slots.at(-1).activity=activity;
     if(activity==='theory'||activity==='practiceHard'){heavy++;heavyMinutes+=size}
    }
-   if(delayed&&t===delayed)catchUp=true;
-   if(alternateMode&&ctx.balance.rows.get(t.group)?.risk)slots.at(-1).distribution='Risco de eliminação indicado pelos resultados';
+   if(delayed&&t===delayed){catchUp=true;slots.at(-1).catchUp=true}
+   if(balanceLight&&limitedGroups(date).has(t.group))slots.at(-1).distribution=ctx.balance.rows.get(t.group)?.risk?'Acima de 35% por duas semanas · risco de eliminação e sem alternativa leve adequada':'Acima de 35% por duas semanas · mantido para preservar o rodízio ou aproveitar o tempo disponível';
+   else if(alternateMode&&ctx.balance.rows.get(t.group)?.risk)slots.at(-1).distribution='Risco de eliminação indicado pelos resultados';
    else if(delayed&&t===delayed)slots.at(-1).distribution='Retomada por intervalo sem contato';
    else if(overdue&&t===overdue)slots.at(-1).distribution="Retomada após pausa";
    else if(rotate&&t===ranked&&ranked!==leader)slots.at(-1).distribution='Rodízio pelas ofertas dos últimos 7 e 14 dias';
@@ -4780,7 +4806,7 @@ function makeWeek(today=new Date(),previous=[],carry=null,options={}){
  return days;
 }
 function weekSignature(p,cfg,pause){
- return JSON.stringify(['week21-piloto',typeof smallGet==='function'&&smallGet('mentor-distribuicao')==='anterior',p.sessionChecks,p.dayChange,...(Mentor.cycle(p).phase==='post'&&(Mentor.isRfb26(p)||Object.values(p.incidence||{}).some(v=>v?.novelty))?['novidade1']:[]),cfg,p.mentor,p.weights,p.unknown,p.ids,p.stages,p.priorityConfig,p.incidence,p.minimums,p.practiceOnly,p.restDays??1,Mentor.cycle(p).phase,Mentor.cycle(p).exam,p.examWeights,p.examRules,state.logs.length,p.focusHistory?.length,state.reviewDays?.length,p.studyReviewDays,...(pause?[pause]:[]),...(Mentor.isRfb26(p)?[p.externalMocks,dayKey(new Date())]:[])]);
+ return JSON.stringify(['week22-piloto',typeof smallGet==='function'&&smallGet('mentor-distribuicao')==='anterior',p.sessionChecks,p.dayChange,...(Mentor.cycle(p).phase==='post'&&(Mentor.isRfb26(p)||Object.values(p.incidence||{}).some(v=>v?.novelty))?['novidade1']:[]),cfg,p.mentor,p.weights,p.unknown,p.ids,p.stages,p.priorityConfig,p.incidence,p.minimums,p.practiceOnly,p.restDays??1,Mentor.cycle(p).phase,Mentor.cycle(p).exam,p.examWeights,p.examRules,state.logs.length,p.focusHistory?.length,state.reviewDays?.length,p.studyReviewDays,...(pause?[pause]:[]),...(Mentor.isRfb26(p)?[p.externalMocks,dayKey(new Date())]:[])]);
 }
 function weekly(){
  const p=plan(),cycle=Mentor.cycle(p),today=cycle.today,sig=weekSignature(p,scheduleConfig(),p.mentor?.pause);
@@ -4798,7 +4824,7 @@ function weekly(){
   const offers=(Array.isArray(p.week?.offers)?p.week.offers:[]).filter(d=>d&&d.date>=cutoff&&d.date<today&&Array.isArray(d.slots)&&d.slots.every(s=>s&&Number.isFinite(s.min)&&p.ids.includes(s.id))).slice(-13);
   const prior=old[0];
   if(prior&&prior.date>=cutoff&&prior.date<today&&!offers.some(d=>d.date===prior.date)){
-   offers.push({date:prior.date,slots:prior.slots.map(({id,min})=>({id,min}))});
+   offers.push({date:prior.date,slots:prior.slots.map(({id,min,catchUp})=>({id,min,...(catchUp?{catchUp:true}:{})}))});
   }
   const days=makeWeek(new Date(),old,null,{queue:backlog,offers});
   p.week={start:today,sig,days,offers:offers.slice(-13),backlog:backlog.filter(x=>x.min>0)};
@@ -4831,6 +4857,7 @@ function pilotObserve(p,day){
   x.days.push(d);
  }else if(JSON.stringify(d.route)!==JSON.stringify(route)){d.changes++;d.route=route}
  d.done=day.slots.filter(s=>s.done).length;
+ d.current=route.length;d.currentCapacity=Mentor.dayCapacity(new Date(),scheduleConfig().minutes,p.mentor?.pause,{...Mentor.cycle(p),change:p.dayChange});
  const value=JSON.stringify(x);
  smallSet(pilotKey(p),value);
  return smallGet(pilotKey(p))===value;
@@ -4849,7 +4876,7 @@ function pilotReport(p,x){
   total+=f.ms/60000;minutes.set(g,minutes.get(g)+f.ms/60000);
  }
  const sum=k=>days.reduce((a,d)=>a+(Number(d[k])||0),0);
- return {dias:days.length,disponivel:sum('capacity'),realizado:Math.round(total),previstos:sum('planned'),concluidos:sum('done'),mudancas:sum('changes'),correcoes:corrected,comparaveis:comparable,
+ return {dias:days.length,disponivel:days.reduce((n,d)=>n+(d.currentCapacity??d.capacity),0),atuais:days.reduce((n,d)=>n+(d.current??d.planned),0),realizado:Math.round(total),previstos:sum('planned'),concluidos:sum('done'),mudancas:sum('changes'),correcoes:corrected,comparaveis:comparable,
   materias:[...minutes].map(([nome,m])=>({nome,minutos:Math.round(m),percentual:total?Math.round(m*1000/total)/10:0})).sort((a,b)=>b.minutos-a.minutos)};
 }
 function pilotPanel(p){
@@ -4859,13 +4886,14 @@ function pilotPanel(p){
  const r=pilotReport(p,x),missing=r.materias.filter(m=>!m.minutos).length;
  const alertText=r.dias>=7&&r.materias.length>=4&&r.materias[0].percentual>35?'Confira a concentração em '+esc(r.materias[0].nome)+'. ':'';
  return '<details class="box"><summary>'+alertText+'Acompanhamento local · '+r.dias+' dias observados</summary>'+body+
- '<p>Últimos 28 dias · apenas datas abertas em Hoje ou Semana neste aparelho. '+r.realizado+' min registrados de '+r.disponivel+' disponíveis. '+r.concluidos+' blocos marcados como feitos e '+r.previstos+' previstos na primeira agenda. '+r.mudancas+' alterações observadas.</p>'+
+ '<p>Últimos 28 dias · apenas datas abertas em Hoje ou Semana neste aparelho. O percentual descreve esse período. O freio nas práticas leves usa o tempo registrado nas duas semanas completas anteriores, de segunda a domingo. A distribuição é uma estimativa e não comprova retenção, nota ou aprovação. '+r.realizado+' min registrados de '+r.disponivel+' disponíveis. '+r.concluidos+' blocos marcados como feitos de '+r.atuais+' na agenda atual e '+r.previstos+' previstos na primeira agenda. '+r.mudancas+' alterações observadas.</p>'+
  '<p>'+r.correcoes+' sessões com correção e '+r.comparaveis+' marcadas como comparáveis. '+missing+' matérias sem tempo registrado.</p>'+
  r.materias.map(m=>'<small>'+esc(m.nome)+' · '+m.minutos+' min · '+m.percentual+'%</small>').join('')+
  btn('Exportar resumo JSON','pilotExport')+btn('Desativar e apagar resumo local','pilotStop')+'</details>';
 }
 function weekView(){
  const days=weekly(),ts=topics(),p=plan(),ctx=planningContext(studyItems());
+ if(pilotObserve(p,days[0])===false)showStorage('Não foi possível atualizar o acompanhamento local.');
  return '<div class="between"><div><p class="tag">Mentor · '+esc(p.name)+'</p><h1>Minha semana</h1></div>'+btn('Mentor','mentorOpen')+btn('Ajustar disponibilidade','weekEdit')+' '+btn('Estratégia','priorityEdit')+'</div><p class="sub">Próximos sete dias · '+esc(p.ref)+'</p>'+pilotPanel(p)+days.map((d,i)=>'<section class="weekDay"><div class="dateTile"><b>'+localDay(d.date).getDate()+'</b><small>'+dayNames[localDay(d.date).getDay()]+'</small></div><div><h3>'+(i===0?'Hoje':dayNames[localDay(d.date).getDay()])+'</h3>'+(d.slots.length?d.slots.map((s,j)=>{const t=ts.find(t=>t.id===s.id);return '<div class="weekSlot"><div><small>'+esc(Mentor.activityLabel(s)+(s.distribution?' · '+s.distribution:''))+' · '+esc(t?.subject||'Assunto')+' · '+s.min+' min'+(j<d.slots.length-1&&s.min>=40?' · pausa sugerida 5–10 min':'')+'</small><strong>'+esc(t?.name||'')+'</strong>'+(s.resumed?'<small>Retomada</small>':s.requested?'<small>Reestudo solicitado</small>':s.recovered?'<small>Reposição</small>':'')+(Mentor.practicePlan(s)?'<small>'+esc(Mentor.practicePlan(s))+'</small>':'')+(t?'<small>'+esc(priorityReason(t,ctx))+'</small>':'')+'</div>'+((state.freeTimer||state.plans.some(p=>p.timer))||s.review&&i!==0?'':btn(i?'▶ Antecipar hoje':'▶ Iniciar',s.review?'focusReview':'focus',JSON.stringify([s.id,d.date,j])))+(i?'':' '+btn(s.done?'✓ Bloco feito':'Marcar bloco feito','weekDone',i+','+j))+'</div>'}).join(''):'<small>Dia livre</small>')+'</div></section>').join('')
 }
 function watch(p=plan()){
@@ -7323,7 +7351,7 @@ function render(){
  $('#screen').innerHTML=html;driveViewPending=false;
  if(!welcome&&(tab==='Hoje'||tab==='Semana')&&p.week?.start===displayedDay){
    Mentor.rememberRoute(p,p.week.days[0]);
-   if(pilotObserve(p,p.week.days[0])===false)showStorage('Não foi possível atualizar o acompanhamento local.');
+   if(tab==='Hoje'&&pilotObserve(p,p.week.days[0])===false)showStorage('Não foi possível atualizar o acompanhamento local.');
   }
   if(typeof missionSyncTimer==='function')missionSyncTimer();
  updateDriveRecovery();
