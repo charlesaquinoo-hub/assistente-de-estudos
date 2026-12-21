@@ -802,8 +802,8 @@ async function checkMentor28(origin){
    driveToken='ficticio';driveOfflineAccount=async()=> 'perfil-sintetico';
    driveRotationView={connection:driveToken,indexFiles:[],files:[],previous:new Map(),links:new Map()};
    driveFiles=async()=>window.fixture28List();
-   readRevision=async id=>window.fixture28Read(id);
-   writeRevision=async(s,parents)=>window.fixture28Write(s,parents);
+   readRevision=async id=>validate(await window.fixture28Read(id));
+   writeRevision=async(s,parents)=>window.fixture28Write(packMentor28(s),parents);
    driveRequest=async()=>{throw Error('Nenhuma rede externa neste teste')};
    await driveSync();driveToken='';return driveMessage;
   });

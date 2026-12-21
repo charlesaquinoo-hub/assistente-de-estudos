@@ -288,3 +288,17 @@ test('Painel local preserva a identidade por objetivo e não importa consentimen
  await r.restoreStudyBackup(clone(state));await reload.idle();
  assert.equal(r.pilotRead(r.state.plans[1]),null);assert.deepEqual(json(r.state),state);
 });
+
+test('28 dias • falha opcional em IndexedDB mantém os estudos graváveis e não envia o resumo',async()=>{
+ const h=harness(),c=h.ctx,plan=c.state.plans[0],before=json(c.state);
+ h.load('pilotSave28','mergeMentor28');
+ h.db.hooks.beforeCommit=()=>{throw new DOMException('Quota','QuotaExceededError')};
+ assert.equal(await c.pilotSave28(plan,{rev:1,uid:webcrypto.randomUUID(),days:{}}),false);
+ await h.idle();assert.deepEqual(json(c.state),before);assert.equal(c.storageBlocked,false);
+ assert.equal(c.pendingWrites,0);assert.equal(c.queued,undefined);
+ delete h.db.hooks.beforeCommit;
+ c.state.logs.push({id:'t',n:10,ok:7,time:1,fresh:true});
+ await c.scheduleSave(c.state);await h.idle();
+ assert.equal(h.db.data.get('history').state.logs.length,1);
+ assert.equal(h.db.data.get('history').state.plans[0].mentor28,undefined);
+});

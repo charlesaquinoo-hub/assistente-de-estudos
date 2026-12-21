@@ -344,3 +344,18 @@ test('28 dias • 101 datas, repetição, desmarcação e objetivos idênticos',
  const a=structuredClone(base),b=structuredClone(base);a.plans[0].mentor28=x;b.plans[1].mentor28={...y,uid:crypto.randomUUID()};
  const r=driveMerge(base,a,b);assert.deepEqual(r.plans[0].mentor28,x);assert.deepEqual(r.plans[1].mentor28,b.plans[1].mentor28);
 });
+test('28 dias • transporte isolado da ficha, renomeação antiga, ordem e arquivamento',()=>{
+ const {pack,unpack}=new Function(part('function packMentor28(','function driveWorkerMain(')+';return {pack:packMentor28,unpack:unpackMentor28}')();
+ const a=structuredClone(studySeed);a.plans[0].mentor28=sample28(1,[0,0]);
+ a.plans.push({...structuredClone(a.plans[0]),mentor28:{rev:2,off:true}});
+ const wire=pack(a);assert.ok(!wire.plans.some(p=>'mentor28' in p));
+ assert.deepEqual(unpack(structuredClone(wire)),a);
+ const old=structuredClone(wire);old.plans[0].name='Renomeado';old.plans[0].ids.unshift('extra');
+ const disabled=structuredClone(a);disabled.plans[0].mentor28={rev:2,off:true};
+ const received=unpack(driveMerge(wire,old,pack(disabled)));
+ assert.equal(received.plans[0].name,'Renomeado');assert.equal(received.plans[0].mentor28.off,true);
+ const archived=structuredClone(a);
+ archived.plans.forEach(p=>p.archived=true);archived.plans.unshift({name:'Novo',setupOnly:true,ids:[]});
+ const both=driveMerge(a,archived,disabled);
+ assert.ok(!both.plans[0].mentor28);assert.equal(both.plans[1].mentor28.off,true);
+});
