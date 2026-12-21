@@ -599,6 +599,21 @@ async function checkGlobalRoute(origin){
  checks.push('Cronômetro sem vínculo, reabertura, cadastro e vínculo sem duplicação, encerrar hoje');
  assert.equal(await page.evaluate(()=>JSON.stringify(state.cards)),cards);
  assert.ok(await page.evaluate(()=>{validate(state);return document.documentElement.scrollWidth<=innerWidth+2&&!driveToken}));
+ await page.clock.setFixedTime(new Date('2026-12-27T15:00:00Z'));
+ await create('Domingo sem registro','Aritmética\nGeometria\nHistória');
+ await page.evaluate(()=>{plan().capacity={auto:true,minutes:[180,30,60,60,60,60,60],block:30};delete plan().week;persist()});
+ await saved(page);await navigate(page,'Hoje',true);
+ const sundayId=await page.evaluate(()=>weekly()[0].slots[0].id);
+ await page.clock.setFixedTime(new Date('2026-12-28T15:00:00Z'));
+ await page.reload();await ready(page);await navigate(page,'Hoje',true);
+ assert.match(await page.locator('#screen').innerText(),/Retomada automática/);
+ await navigate(page,'Semana',true);
+ assert.ok(await page.evaluate(id=>{
+  const day=weekly()[0];
+  return day.slots.length===1&&day.slots[0].id===id&&day.slots[0].min===30&&!day.slots[0].done&&
+   !plan().week.backlog.length&&!plan().focusHistory?.length&&!driveToken;
+ },sundayId));
+ checks.push('Domingo sem registro, reabertura segunda e retomada sem dívida em Hoje e Semana');
  assert.deepEqual(errors,[]);await context.close();
  checks.push('Mentor unificado: cadastro livre, rodízio e 30 min–8h; revisão, adiamento, retomada, tempo independente e avanço na mesma matéria, sem conta externa');
  console.log('PASSOU: Mentor unificado no Chromium isolado');

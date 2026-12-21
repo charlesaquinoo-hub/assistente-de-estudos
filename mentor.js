@@ -376,6 +376,39 @@ function groupedEvidence(items,now){
   return {keep,later,review,risks,fits,minimum:buckets.size,allow:fits&&later.length?new Set(keep.map(t=>t.id)):null};
  }
  // Calendar primitives shared by the agenda and the horizon preview.
+ // Only remember a day actually displayed. Future previews are not missed work.
+ function routeKey(p){
+  return 'estudos-roteiro-v1:'+JSON.stringify([p.name,p.ref,p.journey?.evidenceId,p.ids[0]]);
+ }
+ function rememberRoute(p,day){
+  if(!day||typeof smallSet!=='function')return;
+  const slots=day.slots.filter(s=>!s.review&&!s.mixed&&!s.discursive&&!s.recovered);
+  if(!slots.length&&!day.slots.some(s=>s.done)&&p.dayChange?.date!==day.date)return;
+  smallSet(routeKey(p),JSON.stringify({date:day.date,done:day.slots.some(s=>s.done),
+   order:slots.map(s=>s.id),automatic:slots.some(s=>s.automatic)}));
+ }
+ function untouchedRoute(p,previous,today,cycle){
+  if(p.timer||state.freeTimer||p.dayChange?.date===today||['exam','rest'].includes(cycle.phase))return [];
+  let source;
+  try{source=JSON.parse(smallGet(routeKey(p)))}catch{}
+  const first=previous[0];
+  if(first&&first.date<=today&&(!source||first.date>=source.date)&&first.slots.some(s=>s.done||!s.review&&!s.recovered&&!s.mixed&&!s.discursive)){
+   source={date:first.date,done:first.slots.some(s=>s.done),automatic:first.slots.some(s=>s.automatic),
+    order:first.slots.filter(s=>!s.review&&!s.recovered&&!s.mixed&&!s.discursive).map(s=>s.id)};
+  }
+  if(!source||!date(source.date)||source.date>today||source.date===today&&!source.automatic||
+    source.done||!Array.isArray(source.order)||p.dayChange?.date===source.date||
+    cycle.exam&&source.date<cycle.exam&&today>=cycle.exam)return [];
+  const since=source.date,ids=new Set(p.ids),between=k=>k>=since&&k<=today;
+  if(previous.some(d=>between(d.date)&&d.slots.some(s=>s.done))||
+    (p.focusHistory||[]).some(f=>f.ms>0&&between(f.date||dayKey(new Date(f.ended))))||
+    (state.freeFocusHistory||[]).some(f=>f.ms>0&&between(f.date||dayKey(new Date(f.ended))))||
+    planLogs(p).some(l=>ids.has(l.id)&&l.n>0&&between(dayKey(new Date(l.time))))||
+    Object.values(p.studyReviewDays||{}).some(days=>Object.keys(days).some(between))||
+    (state.reviewDays||[]).some(r=>ids.has(r.id)&&between(r.day))||
+    Object.values(p.externalMocks||{}).some(m=>between(m.date)))return [];
+  return [...new Set(source.order.filter(id=>ids.has(id)))];
+ }
  function dayCapacity(day,minutes,pause,cycle){
   const key=dayKey(day);
   if(pause&&key>=pause.start&&key<=pause.end)return 0;
@@ -1630,6 +1663,6 @@ function automaticLesson(t,slot){
    catch{answer.textContent='Use Copiar no texto selecionado.'}
   }
  }
- return {projectionCommit,projectionSpecials,dayFit,isTheorySlot,isHighSlot,activityLabel,slotActivity,manualPlan,plannedSubjects,priorities,rotation,groupRank,compareGroups,reviewBudget,planLogs,officialNovelty,earlyTopic,nextBlockAdvice,nextBlockPanel,decisionMatrix,priorEvidenceTotals,rowMaterial,setMaterial,nitLesson,studySelection,selectedFor,savedSelection,completionCarry,reuseCompletion,revenueConfig:()=>structuredClone(base26),isRfb26,mockReadiness,nitConfig:()=>structuredClone(nitPreset),isNit,nitPanel,correlate,coursePanel,courseUrl,courseAnchor,linkSummary,groupedEvidence,priorPanel,extract26,verify26,guideToday,sessionData,sessionFields,reviewList,cycle,phaseLabel,phaseText,records,update26,group26,evidence26,related26,entry,open,edit,link,valid,safe,projection,dayCapacity,theoryLimit,committedMinutes,facts,overdue,retainsRecovery}
+ return {rememberRoute,untouchedRoute,projectionCommit,projectionSpecials,dayFit,isTheorySlot,isHighSlot,activityLabel,slotActivity,manualPlan,plannedSubjects,priorities,rotation,groupRank,compareGroups,reviewBudget,planLogs,officialNovelty,earlyTopic,nextBlockAdvice,nextBlockPanel,decisionMatrix,priorEvidenceTotals,rowMaterial,setMaterial,nitLesson,studySelection,selectedFor,savedSelection,completionCarry,reuseCompletion,revenueConfig:()=>structuredClone(base26),isRfb26,mockReadiness,nitConfig:()=>structuredClone(nitPreset),isNit,nitPanel,correlate,coursePanel,courseUrl,courseAnchor,linkSummary,groupedEvidence,priorPanel,extract26,verify26,guideToday,sessionData,sessionFields,reviewList,cycle,phaseLabel,phaseText,records,update26,group26,evidence26,related26,entry,open,edit,link,valid,safe,projection,dayCapacity,theoryLimit,committedMinutes,facts,overdue,retainsRecovery}
 })();
 if(typeof module!=='undefined')module.exports=Mentor;

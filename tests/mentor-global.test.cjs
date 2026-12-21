@@ -356,3 +356,32 @@ test('Revisões entre 30 min e 8h respeitam o saldo e não se fragmentam',()=>{
  reviews.reduce((n,s)=>n+s.min,0)<=45&&slots.reduce((n,s)=>n+s.min,0)<=m
  })`));
 });
+test('Domingo sem estudo: conserva a ordem real, ignora prévias e respeita segunda curta',()=>{
+ const r=setup('Português\nMatemática\nDireito\nInglês');
+ assert.ok(r(`var old=[{date:'2026-12-20',slots:[3,2,1].map(i=>({id:items[i].id,min:60,done:false}))},
+ {date:'2026-12-21',slots:[{id:items[0].id,min:30,done:false}]}];
+ var snap=JSON.stringify(state);var row=makeWeek(d,old,null,{cfg})[0];
+ row.slots.length===1&&row.slots[0].automatic&&row.slots[0].id===items[3].id&&row.slots[0].min===30&&
+ !row.slots[0].done&&!row.slots[0].review&&!row.slots[0].recovered&&JSON.stringify(state)===snap`));
+ assert.ok(r(`cfg.minutes.fill(180);var slots=makeWeek(d,old,null,{cfg})[0].slots;
+ slots.slice(0,3).map(s=>s.id).join()===old[0].slots.map(s=>s.id).join()&&slots.reduce((n,s)=>n+s.min,0)===180`));
+});
+test('Roteiro local atravessa dia livre e vários dias sem registros sem virar dívida',()=>{
+ const r=setup('A\nB\nC');
+ assert.ok(r(`var memory=new Map();smallGet=k=>memory.get(k);smallSet=(k,v)=>memory.set(k,v);
+ var id=items[2].id;Mentor.rememberRoute(p,{date:'2026-12-20',slots:[{id,min:60}]});
+ cfg.minutes[1]=0;var days=week();Mentor.rememberRoute(p,days[0]);
+ !days[0].slots.length&&days[1].slots[0].id===id&&days[1].slots[0].automatic&&
+ makeWeek(dayPlus(d,10),[],null,{cfg})[0].slots[0].id===id&&
+ !activeReviewQueue(p,items,days,dayKey(dayPlus(d,10))).length&&!Mentor.overdue(p,dayKey(d)).length`));
+});
+test('Tempo parcial, questões, bloco feito e encerramento intencional impedem retomada integral',()=>{
+ const r=setup('A\nB\nC');
+ assert.ok(r(`var id=items[2].id,date='2026-12-20',old=[{date,slots:[{id,min:30,done:false}]}];
+ function auto(){return makeWeek(d,old,null,{cfg})[0].slots.some(s=>s.automatic)}
+ var yes=auto();p.focusHistory=[{id,date,ended:+dayPlus(d,-1),ms:600000}];var partial=auto();
+ p.focusHistory=[];state.logs=[{id,n:1,time:+dayPlus(d,-1),ok:1,fresh:true}];var questions=auto();
+ state.logs=[];old[0].slots[0].done=true;var done=auto();old[0].slots[0].done=false;
+ p.dayChange={date,minutes:0,order:[],resume:'',at:+dayPlus(d,-1)};
+ yes&&!partial&&!questions&&!done&&!auto()`));
+});
