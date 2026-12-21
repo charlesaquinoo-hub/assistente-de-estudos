@@ -4476,11 +4476,48 @@ function recordStudyDay(p,id,date,done,field='studyReviewDays'){
 }
 function recordStudyReview(p,id,date,done){recordStudyDay(p,id,date,done)}
 function makeWeek(today=new Date(),previous=[],carry=null,options={}){
+ // Compare only eligible groups. Keep the motor's topic order within each group.
+ function balancedLight(ctx,p,days,key,slots,permitted,ranked,load,count,size,crowded){
+  const ordinary=s=>!s.review&&!s.recovered&&!s.mixed&&!s.discursive;
+  const group=s=>ctx.entries.get(s.id)?.t.group;
+  const previous=slots.filter(ordinary).at(-1);
+  const last=previous&&!Mentor.isHighSlot(previous)?group(previous):null;
+  const studied=new Set(slots.filter(s=>ordinary(s)&&Mentor.isTheorySlot(s)).map(s=>s.id));
+  const options=permitted.filter(t=>studied.has(t.id)||Mentor.slotActivity(t,p,ctx,ctx.cycle.phase,false)!=='diagnostic');
+  if(!options.length)return ranked;
+  const first=new Map();
+  for(const t of adaptiveRank(options,load,count,size,ctx))if(!first.has(t.group))first.set(t.group,t);
+  if(first.size<2)return ranked;
+  const recent=new Map(),cut7=dayKey(dayPlus(localDay(key),-6)),cut14=dayKey(dayPlus(localDay(key),-13));
+  let total7=0,total14=0;
+  function add(s,date,m){
+   const g=group(s);
+   if(!g||date<cut14||date>key||!(m>0))return;
+   if(!recent.has(g))recent.set(g,[0,0]);
+   const a=recent.get(g);
+   a[1]+=m;total14+=m;
+   if(date>=cut7){a[0]+=m;total7+=m}
+  }
+  for(const f of p.focusHistory||[])add(f,f.date||dayKey(new Date(f.ended)),f.ms/60000);
+  for(const d of [...days,{date:key,slots}])for(const s of d.slots)if(!s.done)add(s,d.date,s.min);
+  const n=[...ctx.balance.rows].filter(([g,r])=>r.active&&ctx.weights.get(g)?.value>0).length;
+  const limit=Math.max(.35,1.25/Math.max(1,n));
+  function score(g){
+   const [week,fortnight]=recent.get(g)||[0,0],risk=ctx.balance.rows.get(g).risk;
+   const over=crowded(g,size)||(week+size)>limit*(total7+size)||(fortnight+size)>limit*(total14+size);
+   const lights=slots.filter(s=>ordinary(s)&&!Mentor.isHighSlot(s)&&group(s)===g).length;
+   return [Number(last===g),Number(lights>=2),Number(over&&!risk),Number(!risk),lights,fortnight];
+  }
+  const rows=[...first].map(([g,t])=>({t,order:score(g)}));
+  rows.sort((a,b)=>{for(let i=0;i<a.order.length;i++)if(a.order[i]!==b.order[i])return a.order[i]-b.order[i];return 0});
+  return rows[0].t;
+ }
  const p=plan(),cfg=options.cfg||scheduleConfig(),strategy={...priorityConfig(),...options.strategy},items=studyItems();
  const pause=options.pause??p.mentor?.pause,queue=options.queue||[];
  const now=+today,ctx=planningContext(items,p,now),load=new Map(ctx.load),count=new Map(ctx.counts);
  ctx.rotation=Mentor.rotation(ctx,cfg.minutes,ctx.cycle.phase,cfg.thirdLight,cfg.fourthLight);
  const selection=options.selection??Mentor.savedSelection(items,p,today,cfg,pause,ctx);
+ const alternateMode=typeof smallGet!=='function'||smallGet('mentor-distribuicao')!=='anterior';
  const plannedItems=items.filter(t=>!ctx.balance.general.has(t.id)&&(!selection?.allow||selection.allow.has(t.id)||p.stages?.[t.id]===2));
  const deferred=[];
  if(selection?.allow)for(let i=0;i<queue.length;)if(!selection.allow.has(queue[i].id)&&p.stages?.[queue[i].id]!==2&&!queue[i].discursive)deferred.push(...queue.splice(i,1));else i++;
@@ -4609,6 +4646,37 @@ function makeWeek(today=new Date(),previous=[],carry=null,options={}){
    else if(!task.review){distinct.add(t.subject);slots.at(-1).activity=p.stages?.[t.id]===2?'maintenance':'continuation';if(p.stages?.[t.id]!==2)heavyMinutes+=take}
    available-=take;task.min=Math.max(0,task.min-take);if(!task.min)queue.splice(q,1);
   }
+  // Count proposed minutes separately from real contact. Only a displayed
+  // first day can be carried forward, never an unvisited future forecast.
+  const offered=new Map();
+  if(alternateMode&&fit.minutes<240&&ctx.balance.rows.size>=4){
+   const cut7=dayKey(dayPlus(date,-6)),cut14=dayKey(dayPlus(date,-13));
+   for(const d of [...(options.offers||[]),...days]){
+    if(d.date<cut14||d.date>=key)continue;
+    for(const s of d.slots){
+     const g=ctx.entries.get(s.id)?.t.group;
+     if(!g||!(s.min>0))continue;
+     const sum=offered.get(g)||[0,0];
+     if(d.date>=cut7)sum[0]+=s.min;
+     sum[1]+=s.min;
+     offered.set(g,sum);
+    }
+   }
+  }
+  function crowded(g,block){
+   if(!offered.size||ctx.balance.rows.get(g)?.risk)return false;
+   const already=slots.reduce((n,s)=>n+(ctx.entries.get(s.id)?.t.group===g?s.min:0),0);
+   const [week,fortnight]=offered.get(g)||[0,0];
+   const capacity=cfg.minutes.reduce((n,m)=>n+m,0);
+   return week+already+block>.35*capacity||fortnight+already+block>.7*capacity;
+  }
+  const latestContact=offered.size?Math.max(0,...ctx.rotation.last.values()):0;
+  const returning=alternateMode&&latestContact>0&&dayKey(new Date(latestContact))<dayKey(dayPlus(date,-1));
+  // Reserve one turn for a delayed group. Leave the first slot to a
+  // measured risk and preserve explicit choices and the non-zero sweep.
+  let catchUp=false;
+  const turns=Math.max(7,Math.ceil(2*ctx.balance.rows.size/Math.max(1,fit.subjects)));
+  const lateBefore=+localDay(dayKey(dayPlus(date,1-turns)));
   let moduleCheckedToday=null;
   while(available>=floor&&plannedItems.length){
    let permitted=plannedItems.filter(t=>allowed(t)&&t.group!==moduleCheckedToday);
@@ -4629,12 +4697,26 @@ function makeWeek(today=new Date(),previous=[],carry=null,options={}){
    let requested=explicit&&date===resumeDate&&order.map(id=>permitted.find(x=>x.id===id&&!slots.some(s=>s.id===id)&&
     (canTheory()||p.stages?.[id]===2||p.stages?.[id]===1))).find(Boolean);
    const preference=!explicit&&date===resumeDate?autoOrder.filter(id=>!slots.some(s=>s.id===id)):null;
-   const ranked=adaptiveRank(varied.length?varied:candidates,load,count,size,ctx,preference)[0]||adaptiveRank(permitted,load,count,size,ctx,preference)[0];
+   const orderNow=adaptiveRank(varied.length?varied:candidates,load,count,size,ctx,preference);
+   const leader=orderNow[0]||adaptiveRank(permitted,load,count,size,ctx,preference)[0];
+   const rotate=leader&&!requested&&!carried&&canTheory()&&crowded(leader.group,size);
+   const balanced=rotate?orderNow.find(x=>!crowded(x.group,size)&&ctx.balance.rows.get(x.group)?.active)||leader:leader;
+   // Recover contact after a gap. Never mark the missed days as completed.
+   const retry=returning&&offered.size&&canTheory()&&!requested&&!carried&&leader&&!ctx.balance.rows.get(leader.group)?.risk;
+   const waiting=x=>ctx.rotation.last.get(x.group)||0;
+   const recentOffers=retry&&new Set((options.offers||[]).filter(d=>d.date>=dayKey(dayPlus(date,-2))).flatMap(d=>d.slots.map(s=>ctx.entries.get(s.id)?.t.group)));
+   const overdue=retry&&orderNow.filter(x=>!distinct.has(x.subject)&&ctx.balance.rows.get(x.group)?.active&&!crowded(x.group,size))
+    .sort((a,b)=>Number(recentOffers.has(a.group))-Number(recentOffers.has(b.group))||waiting(a)-waiting(b))[0];
+   const delayed=alternateMode&&!catchUp&&fit.minutes>=180&&fit.minutes<240&&canTheory()&&!requested&&!carried&&leader&&
+    distinct.size>0&&ctx.balance.rows.get(leader.group)?.risk&&
+    orderNow.filter(x=>!distinct.has(x.subject)&&(waiting(x)>0||returning)&&waiting(x)<lateBefore&&ctx.balance.rows.get(x.group)?.active&&!crowded(x.group,size))
+     .sort((a,b)=>waiting(a)-waiting(b))[0];
+   const ranked=delayed||overdue||balanced;
    if(requested&&ranked&&ctx.balance.rows.get(ranked.group)?.risk&&ranked.group!==requested.group)requested=null;
    // A partial module may use an existing light opening, never the first
    // block, an explicit choice, an overdue turn or an eliminatory priority.
    const light=ranked&&Mentor.slotActivity(ranked,p,ctx,cycle.phase,canTheory());
-   const canCheck=!requested&&!carried&&!preference?.length&&slots.some(Mentor.isTheorySlot)&&
+   const canCheck=!delayed&&!requested&&!carried&&!preference?.length&&slots.some(Mentor.isTheorySlot)&&
     !slots.some(s=>s.activity==='diagnostic')&&['practice','diagnostic','maintenance'].includes(light)&&
     !ctx.balance.rows.get(ranked.group)?.risk&&size>=15&&
     !Mentor.groupRank(ctx,ranked.group,1,0,size).turn;
@@ -4642,7 +4724,8 @@ function makeWeek(today=new Date(),previous=[],carry=null,options={}){
     !slots.some(s=>s.id===x.id)&&!ctx.entries.get(x.id)?.blockAdviceNeedsPrerequisite&&
     !p.incidence?.[x.id]?.prerequisites?.length),load,count,size,ctx)
     .sort((a,b)=>checkPriority(b)-checkPriority(a))[0];
-   const t=requested||carried||check||ranked;
+   const balanceLight=!canTheory()&&(distinct.size>=limit||slots.some(s=>s.activity&&!s.recovered&&!Mentor.isHighSlot(s)))&&ranked&&!requested&&!carried&&!check&&alternateMode;
+   const t=balanceLight?balancedLight(ctx,p,days,key,slots,permitted,ranked,load,count,size,crowded):requested||carried||check||ranked;
    if(!t)break;
    const extraLight=((fit.minutes>=180&&fit.minutes<240&&distinct.size>=2)||(fit.minutes>=300&&fit.minutes<360&&distinct.size>=3))&&!distinct.has(t.subject);
    let activity=check?'diagnostic':Mentor.slotActivity(t,p,ctx,cycle.phase,canTheory()&&!extraLight);
@@ -4675,6 +4758,12 @@ function makeWeek(today=new Date(),previous=[],carry=null,options={}){
     add(slots,t,size);slots.at(-1).activity=activity;
     if(activity==='theory'||activity==='practiceHard'){heavy++;heavyMinutes+=size}
    }
+   if(delayed&&t===delayed)catchUp=true;
+   if(alternateMode&&ctx.balance.rows.get(t.group)?.risk)slots.at(-1).distribution='Risco de eliminação indicado pelos resultados';
+   else if(delayed&&t===delayed)slots.at(-1).distribution='Retomada por intervalo sem contato';
+   else if(overdue&&t===overdue)slots.at(-1).distribution="Retomada após pausa";
+   else if(rotate&&t===ranked&&ranked!==leader)slots.at(-1).distribution='Rodízio pelas ofertas dos últimos 7 e 14 dias';
+   else if(balanceLight&&t!==ranked)slots.at(-1).distribution='Alternância de prática e tempo recente';
    if(requested)slots.at(-1).resumed=true;
    else if(preference?.includes(t.id))Object.assign(slots.at(-1),{resumed:true,automatic:true});
    if(diagnostic||ctx.entries.get(t.id)?.earlyNovelty&&!ctx.entries.get(t.id)?.noveltySeen)noveltyBooked=true;
@@ -4691,7 +4780,7 @@ function makeWeek(today=new Date(),previous=[],carry=null,options={}){
  return days;
 }
 function weekSignature(p,cfg,pause){
- return JSON.stringify(['week19-piloto',p.sessionChecks,p.dayChange,...(Mentor.cycle(p).phase==='post'&&(Mentor.isRfb26(p)||Object.values(p.incidence||{}).some(v=>v?.novelty))?['novidade1']:[]),cfg,p.mentor,p.weights,p.unknown,p.ids,p.stages,p.priorityConfig,p.incidence,p.minimums,p.practiceOnly,p.restDays??1,Mentor.cycle(p).phase,Mentor.cycle(p).exam,p.examWeights,p.examRules,state.logs.length,p.focusHistory?.length,state.reviewDays?.length,p.studyReviewDays,...(pause?[pause]:[]),...(Mentor.isRfb26(p)?[p.externalMocks,dayKey(new Date())]:[])]);
+ return JSON.stringify(['week21-piloto',typeof smallGet==='function'&&smallGet('mentor-distribuicao')==='anterior',p.sessionChecks,p.dayChange,...(Mentor.cycle(p).phase==='post'&&(Mentor.isRfb26(p)||Object.values(p.incidence||{}).some(v=>v?.novelty))?['novidade1']:[]),cfg,p.mentor,p.weights,p.unknown,p.ids,p.stages,p.priorityConfig,p.incidence,p.minimums,p.practiceOnly,p.restDays??1,Mentor.cycle(p).phase,Mentor.cycle(p).exam,p.examWeights,p.examRules,state.logs.length,p.focusHistory?.length,state.reviewDays?.length,p.studyReviewDays,...(pause?[pause]:[]),...(Mentor.isRfb26(p)?[p.externalMocks,dayKey(new Date())]:[])]);
 }
 function weekly(){
  const p=plan(),cycle=Mentor.cycle(p),today=cycle.today,sig=weekSignature(p,scheduleConfig(),p.mentor?.pause);
@@ -4705,8 +4794,14 @@ function weekly(){
   }
   // Only a deadline-bearing/structured plan retains automatic recovery. Free study
   // rotates by actual contact; explicitly requested re-study can still be queued.
-  const days=makeWeek(new Date(),old,null,{queue:backlog});
-  p.week={start:today,sig,days,backlog:backlog.filter(x=>x.min>0)};
+  const cutoff=dayKey(dayPlus(new Date(),-13));
+  const offers=(Array.isArray(p.week?.offers)?p.week.offers:[]).filter(d=>d&&d.date>=cutoff&&d.date<today&&Array.isArray(d.slots)&&d.slots.every(s=>s&&Number.isFinite(s.min)&&p.ids.includes(s.id))).slice(-13);
+  const prior=old[0];
+  if(prior&&prior.date>=cutoff&&prior.date<today&&!offers.some(d=>d.date===prior.date)){
+   offers.push({date:prior.date,slots:prior.slots.map(({id,min})=>({id,min}))});
+  }
+  const days=makeWeek(new Date(),old,null,{queue:backlog,offers});
+  p.week={start:today,sig,days,offers:offers.slice(-13),backlog:backlog.filter(x=>x.min>0)};
   const index=previousSlot?days.find(d=>d.date===running.date)?.slots.indexOf(previousSlot):-1;
   if(index>=0)running.block={...running.block,index,sig};
  }
@@ -4715,9 +4810,63 @@ function weekly(){
 function weekEditor(){
  const c=scheduleConfig();modal('Disponibilidade da semana','<p>Informe minutos por dia. Use zero para reservar um dia livre.</p>'+dayNames.map((n,i)=>input('day'+i,n,'number','min="0" max="720" value="'+c.minutes[i]+'"')).join('')+ '<label>Divisão dos blocos<select name="split"><option value="auto">Automática · capacidade pelo tempo líquido; teoria, prática e pausas</option><option value="custom" '+(c.auto===false?'selected':'')+'>Usar duração de bloco personalizada</option></select></label><label><input type="checkbox" name="thirdLight" '+(c.thirdLight?'checked':'')+'> Permitir uma terceira matéria leve em dias de 3h a menos de 4h</label><label><input type="checkbox" name="fourthLight" '+(c.fourthLight?'checked':'')+'> Permitir uma quarta matéria leve em dias de 5h a menos de 6h</label>'+input('block','Bloco em dias curtos ou divisão personalizada (minutos)','number','min="1" max="180" value="'+c.block+'"'),f=>{plan().capacity={auto:f.get('split')==='auto',thirdLight:f.get('thirdLight')==='on',fourthLight:f.get('fourthLight')==='on',minutes:dayNames.map((_,i)=>Number(f.get('day'+i))),block:Number(f.get('block'))}})
 }
+// Opt-in on this device only. Never append observations to the synced plan.
+function pilotKey(p){return 'mentor-piloto-v1:'+JSON.stringify([p.ids[0],p.journey?.evidenceId,p.name,p.ref])}
+function pilotRead(p){
+ try{
+  const x=JSON.parse(smallGet(pilotKey(p)));
+  if(x&&Array.isArray(x.days)&&x.days.every(d=>d&&typeof d.date==='string'&&Array.isArray(d.route)))return x;
+ }catch{}
+ return null;
+}
+function pilotObserve(p,day){
+ const x=pilotRead(p);
+ if(!x||!day||day.date!==dayKey(new Date()))return;
+ const cutoff=dayKey(dayPlus(new Date(),-27));
+ x.days=x.days.filter(d=>d.date>=cutoff&&d.date<=day.date);
+ let d=x.days.find(d=>d.date===day.date);
+ const route=day.slots.map(s=>[s.id,s.min,Mentor.activityLabel(s)]);
+ if(!d){
+  d={date:day.date,capacity:Mentor.dayCapacity(new Date(),scheduleConfig().minutes,p.mentor?.pause,{...Mentor.cycle(p),change:p.dayChange}),planned:route.length,changes:0,route};
+  x.days.push(d);
+ }else if(JSON.stringify(d.route)!==JSON.stringify(route)){d.changes++;d.route=route}
+ d.done=day.slots.filter(s=>s.done).length;
+ const value=JSON.stringify(x);
+ smallSet(pilotKey(p),value);
+ return smallGet(pilotKey(p))===value;
+}
+function pilotReport(p,x){
+ const from=dayKey(dayPlus(new Date(),-27)),days=x.days.filter(d=>d.date>=from&&d.date<=dayKey(new Date()));
+ const byId=new Map(studyItems().map(t=>[t.id,t.group])),minutes=new Map([...byId.values()].map(g=>[g,0]));
+ let total=0,corrected=0,comparable=0;
+ const seen=new Set(days.map(d=>d.date));
+ for(const f of p.focusHistory||[]){
+  const g=byId.get(f.id);
+  if(!g||!seen.has(f.date||dayKey(new Date(f.ended)))||!(f.ms>0))continue;
+  const mark=p.sessionChecks?.[f.sessionId||f.manualId];
+  if(mark?.corrected)corrected++;
+  if(mark?.comparable)comparable++;
+  total+=f.ms/60000;minutes.set(g,minutes.get(g)+f.ms/60000);
+ }
+ const sum=k=>days.reduce((a,d)=>a+(Number(d[k])||0),0);
+ return {dias:days.length,disponivel:sum('capacity'),realizado:Math.round(total),previstos:sum('planned'),concluidos:sum('done'),mudancas:sum('changes'),correcoes:corrected,comparaveis:comparable,
+  materias:[...minutes].map(([nome,m])=>({nome,minutos:Math.round(m),percentual:total?Math.round(m*1000/total)/10:0})).sort((a,b)=>b.minutos-a.minutos)};
+}
+function pilotPanel(p){
+ const x=pilotRead(p),legacy=smallGet('mentor-distribuicao')==='anterior';
+ let body='<p>Distribuição neste aparelho para todos os objetivos · '+(legacy?'anterior':'prática alternada')+'</p>'+btn(legacy?'Usar prática alternada':'Voltar à distribuição anterior','pilotSwitch');
+ if(!x)return '<details class="box"><summary>Distribuição e acompanhamento opcional</summary>'+body+'<p>Ao ativar neste objetivo, este navegador mantém uma janela de 28 dias, atualizada ao abrir o objetivo, com a agenda de Hoje, minutos previstos, blocos e alterações. Usa os registros de estudo existentes. Sem envio. Desativar apaga as observações locais.</p>'+btn('Ativar acompanhamento local','pilotStart')+'</details>';
+ const r=pilotReport(p,x),missing=r.materias.filter(m=>!m.minutos).length;
+ const alertText=r.dias>=7&&r.materias.length>=4&&r.materias[0].percentual>35?'Confira a concentração em '+esc(r.materias[0].nome)+'. ':'';
+ return '<details class="box"><summary>'+alertText+'Acompanhamento local · '+r.dias+' dias observados</summary>'+body+
+ '<p>Últimos 28 dias · apenas datas abertas em Hoje ou Semana neste aparelho. '+r.realizado+' min registrados de '+r.disponivel+' disponíveis. '+r.concluidos+' blocos marcados como feitos e '+r.previstos+' previstos na primeira agenda. '+r.mudancas+' alterações observadas.</p>'+
+ '<p>'+r.correcoes+' sessões com correção e '+r.comparaveis+' marcadas como comparáveis. '+missing+' matérias sem tempo registrado.</p>'+
+ r.materias.map(m=>'<small>'+esc(m.nome)+' · '+m.minutos+' min · '+m.percentual+'%</small>').join('')+
+ btn('Exportar resumo JSON','pilotExport')+btn('Desativar e apagar resumo local','pilotStop')+'</details>';
+}
 function weekView(){
  const days=weekly(),ts=topics(),p=plan(),ctx=planningContext(studyItems());
- return '<div class="between"><div><p class="tag">Mentor · '+esc(p.name)+'</p><h1>Minha semana</h1></div>'+btn('Mentor','mentorOpen')+btn('Ajustar disponibilidade','weekEdit')+' '+btn('Estratégia','priorityEdit')+'</div><p class="sub">Próximos sete dias · '+esc(p.ref)+'</p>'+days.map((d,i)=>'<section class="weekDay"><div class="dateTile"><b>'+localDay(d.date).getDate()+'</b><small>'+dayNames[localDay(d.date).getDay()]+'</small></div><div><h3>'+(i===0?'Hoje':dayNames[localDay(d.date).getDay()])+'</h3>'+(d.slots.length?d.slots.map((s,j)=>{const t=ts.find(t=>t.id===s.id);return '<div class="weekSlot"><div><small>'+esc(Mentor.activityLabel(s))+' · '+esc(t?.subject||'Assunto')+' · '+s.min+' min'+(j<d.slots.length-1&&s.min>=40?' · pausa sugerida 5–10 min':'')+'</small><strong>'+esc(t?.name||'')+'</strong>'+(s.resumed?'<small>Retomada</small>':s.requested?'<small>Reestudo solicitado</small>':s.recovered?'<small>Reposição</small>':'')+(Mentor.practicePlan(s)?'<small>'+esc(Mentor.practicePlan(s))+'</small>':'')+(t?'<small>'+esc(priorityReason(t,ctx))+'</small>':'')+'</div>'+((state.freeTimer||state.plans.some(p=>p.timer))||s.review&&i!==0?'':btn(i?'▶ Antecipar hoje':'▶ Iniciar',s.review?'focusReview':'focus',JSON.stringify([s.id,d.date,j])))+(i?'':' '+btn(s.done?'✓ Bloco feito':'Marcar bloco feito','weekDone',i+','+j))+'</div>'}).join(''):'<small>Dia livre</small>')+'</div></section>').join('')
+ return '<div class="between"><div><p class="tag">Mentor · '+esc(p.name)+'</p><h1>Minha semana</h1></div>'+btn('Mentor','mentorOpen')+btn('Ajustar disponibilidade','weekEdit')+' '+btn('Estratégia','priorityEdit')+'</div><p class="sub">Próximos sete dias · '+esc(p.ref)+'</p>'+pilotPanel(p)+days.map((d,i)=>'<section class="weekDay"><div class="dateTile"><b>'+localDay(d.date).getDate()+'</b><small>'+dayNames[localDay(d.date).getDay()]+'</small></div><div><h3>'+(i===0?'Hoje':dayNames[localDay(d.date).getDay()])+'</h3>'+(d.slots.length?d.slots.map((s,j)=>{const t=ts.find(t=>t.id===s.id);return '<div class="weekSlot"><div><small>'+esc(Mentor.activityLabel(s)+(s.distribution?' · '+s.distribution:''))+' · '+esc(t?.subject||'Assunto')+' · '+s.min+' min'+(j<d.slots.length-1&&s.min>=40?' · pausa sugerida 5–10 min':'')+'</small><strong>'+esc(t?.name||'')+'</strong>'+(s.resumed?'<small>Retomada</small>':s.requested?'<small>Reestudo solicitado</small>':s.recovered?'<small>Reposição</small>':'')+(Mentor.practicePlan(s)?'<small>'+esc(Mentor.practicePlan(s))+'</small>':'')+(t?'<small>'+esc(priorityReason(t,ctx))+'</small>':'')+'</div>'+((state.freeTimer||state.plans.some(p=>p.timer))||s.review&&i!==0?'':btn(i?'▶ Antecipar hoje':'▶ Iniciar',s.review?'focusReview':'focus',JSON.stringify([s.id,d.date,j])))+(i?'':' '+btn(s.done?'✓ Bloco feito':'Marcar bloco feito','weekDone',i+','+j))+'</div>'}).join(''):'<small>Dia livre</small>')+'</div></section>').join('')
 }
 function watch(p=plan()){
  const t=p.timer;if(!t)return null;
@@ -7172,7 +7321,10 @@ function render(){
  const receipt=document.querySelector('#sessionReceipt');
  if(receipt&&!receipt.hidden){receipt.hidden=true;receipt.replaceChildren()}
  $('#screen').innerHTML=html;driveViewPending=false;
- if(!welcome&&(tab==='Hoje'||tab==='Semana')&&p.week?.start===displayedDay)Mentor.rememberRoute(p,p.week.days[0]);
+ if(!welcome&&(tab==='Hoje'||tab==='Semana')&&p.week?.start===displayedDay){
+   Mentor.rememberRoute(p,p.week.days[0]);
+   if(pilotObserve(p,p.week.days[0])===false)showStorage('Não foi possível atualizar o acompanhamento local.');
+  }
   if(typeof missionSyncTimer==='function')missionSyncTimer();
  updateDriveRecovery();
  if(tab==='Assuntos')applyTopicSearch();
@@ -7346,6 +7498,26 @@ document.onclick=e=>{const b=e.target.closest('[data-act]');if(!b)return;const i
  }
  case 'studyResumePoint':editStudyResumePoint(id);return;
  case 'resetJourneyTime':resetJourneyTime();return;case 'timerGoal':focusGoal();return;case 'timerAdjust':case 'timerMode':case 'timerToggle':case 'timerDiscard':case 'timerFinish':timerAction(b.dataset.act);return;
+ case 'pilotSwitch':{
+  if(plan().timer||state.freeTimer){alert('Finalize a sessão antes de mudar a distribuição.');return}
+  const mode=smallGet('mentor-distribuicao')==='anterior'?'alternada':'anterior';
+  smallSet('mentor-distribuicao',mode);
+  if(smallGet('mentor-distribuicao')!==mode)alert('Não foi possível salvar neste aparelho.');
+  render();return
+ }
+ case 'pilotStart':{
+  const p=plan();smallSet(pilotKey(p),JSON.stringify({days:[]}));
+  if(!pilotRead(p))alert('Armazenamento local indisponível.');
+  else pilotObserve(p,weekly()[0]);
+  render();return
+ }
+ case 'pilotStop':{
+  try{localStorage.removeItem(pilotKey(plan()))}catch{alert('Não foi possível apagar o acompanhamento local.')}
+  render();return
+ }
+ case 'pilotExport':{
+  const p=plan(),x=pilotRead(p);if(x)downloadStudyFile(JSON.stringify(pilotReport(p,x),null,2),'resumo-mentor.json');return
+ }
  case 'weekEdit':weekEditor();return;
  case 'weekDone':{const [d,i]=id.split(',').map(Number),day=weekly()[d],slot=day?.slots[i];if(slot){
  if(day.date!==dayKey(new Date()))return;
