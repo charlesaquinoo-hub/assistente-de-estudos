@@ -286,3 +286,90 @@ test('driveSync mantém exatamente a atual e as sete anteriores a cada gravaçã
  assert.deepEqual(fresh.data,pc.data);
  assert.equal(fresh.data.logs.length,32);
 });
+
+const reduce28=new Function(part('function mergeMentor28(','function driveWorkerMain(')+';return mergeMentor28')();
+function date28(age=0){const d=new Date();d.setDate(d.getDate()-age);return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')}
+function sample28(at,marks,age=0){
+ const route=[['t',60,'Teoria'],['t',60,'Questões']];
+ return {rev:1,uid:'12345678-1234-4321-8321-123456789012',days:{[date28(age)]:{first:at,last:at,original:route,route,marks,capacity:120,currentCapacity:120,edits:[]}}};
+}
+test('28 dias • três aparelhos, edições simultâneas, base rotacionada e retorno sem duplicar',async()=>{
+ const drive=memoryDrive(),devices=[0,1,2].map(()=>device(drive,studySeed)),[pc,phone,note]=devices;
+ const sync=async d=>assert.match(await d.sync(),/^Sincronizado/);
+ const goal=d=>d.data.plans[0];
+ const add=(d,m,age=0)=>{(goal(d).focusHistory??=[]).push({id:'t',sessionId:crypto.randomUUID(),ms:m*60000,date:date28(age),ended:Date.now()-age*86400000})};
+ goal(pc).mentor28=sample28(1,[0,0]);await sync(pc);await sync(note);await sync(phone);
+ const old=note.base;
+ add(pc,60);add(phone,45);add(note,15,1);
+ goal(pc).mentor28=sample28(2,[2,0]);goal(phone).mentor28=sample28(3,[0,3]);
+ goal(note).mentor28=reduce28(goal(note).mentor28,sample28(4,[4,0],1));
+ await Promise.all([pc.sync(),phone.sync()]);await sync(pc);await sync(phone);
+ for(let i=1;i<=12;i++){pc.data.logs.push(session(i));await sync(pc)}
+ assert.equal(drive.files.has(old),false);
+ await sync(note);await sync(phone);await sync(pc);
+ const head=pc.base;
+ for(const d of devices){
+  await sync(d);assert.equal(d.base,head);assert.deepEqual(d.data,pc.data);
+  assert.equal(goal(d).focusHistory.reduce((n,v)=>n+v.ms,0),120*60000);
+  assert.equal(goal(d).focusHistory.length,3);
+  assert.deepEqual(goal(d).mentor28.days[date28()].marks,[2,3]);
+  assert.equal(Object.keys(goal(d).mentor28.days).length,2);
+  assert.equal(d.data.logs.length,12);
+ }
+ assert.equal(drive.count(),8);
+ goal(phone).mentor28={rev:2,off:true};await sync(phone);
+ add(note,5);await sync(note);await sync(pc);
+ assert.deepEqual(goal(pc).mentor28,{rev:2,off:true});assert.equal(goal(pc).focusHistory.length,4);
+ assert.equal(drive.count(),8);
+});
+test('28 dias • revogação, nova autorização, choque de identidade e versão antiga',()=>{
+ const a=sample28(1,[1,0]),b=sample28(2,[0,2]),off={rev:2,off:true},next={...b,uid:crypto.randomUUID(),rev:3,after:'2'};
+ assert.deepEqual(reduce28(a,b),reduce28(b,a));assert.deepEqual(reduce28(off,b),off);
+ assert.deepEqual(reduce28(next,a),next);assert.deepEqual(reduce28(next,off),next);
+ assert.equal(reduce28(a,{...next,rev:1}).off,true);
+ const old=structuredClone(studySeed),newer=structuredClone(studySeed);
+ old.logs.push(session(9));newer.plans[0].mentor28=a;
+ const mix=driveMerge(studySeed,old,newer);
+ assert.equal(mix.logs.length,1);assert.deepEqual(mix.plans[0].mentor28,a);
+ const bad=structuredClone(old);bad.plans[0].mentor28={rev:1,uid:a.uid,days:{[date28()]:{route:4}}};
+ const safe=driveMerge(studySeed,bad,newer);
+ assert.equal(safe.logs.length,1);assert.deepEqual(safe.plans[0].mentor28,a);
+});
+test('28 dias • 101 datas, repetição, desmarcação e objetivos idênticos',()=>{
+ let x;for(let i=100;i>=0;i--)x=reduce28(x,sample28(3,[3,0],i));
+ assert.equal(Object.keys(x.days).length,28);assert.ok(x.days[date28(27)]);assert.ok(!x.days[date28(28)]);
+ assert.deepEqual(reduce28(x,x),x);
+ const y=sample28(4,[-4,0]);assert.equal(reduce28(x,y).days[date28()].marks[0],-4);
+ const base=structuredClone(studySeed);base.plans.push(structuredClone(base.plans[0]));
+ const a=structuredClone(base),b=structuredClone(base);a.plans[0].mentor28=x;b.plans[1].mentor28={...y,uid:crypto.randomUUID()};
+ const r=driveMerge(base,a,b);assert.deepEqual(r.plans[0].mentor28,x);assert.deepEqual(r.plans[1].mentor28,b.plans[1].mentor28);
+});
+test('28 dias • transporte isolado da ficha, renomeação antiga, ordem e arquivamento',()=>{
+ const {pack,unpack}=new Function(part('function packMentor28(','function driveWorkerMain(')+';return {pack:packMentor28,unpack:unpackMentor28}')();
+ const a=structuredClone(studySeed);a.plans[0].mentor28=sample28(1,[0,0]);
+ a.plans.push({...structuredClone(a.plans[0]),mentor28:{rev:2,off:true}});
+ const wire=pack(a);assert.ok(!wire.plans.some(p=>'mentor28' in p));
+ assert.deepEqual(unpack(structuredClone(wire)),a);
+ const old=structuredClone(wire);old.plans[0].name='Renomeado';old.plans[0].ids.unshift('extra');
+ const disabled=structuredClone(a);disabled.plans[0].mentor28={rev:2,off:true};
+ const received=unpack(driveMerge(wire,old,pack(disabled)));
+ assert.equal(received.plans[0].name,'Renomeado');assert.equal(received.plans[0].mentor28.off,true);
+ const archived=structuredClone(a);
+ archived.plans.forEach(p=>p.archived=true);archived.plans.unshift({name:'Novo',setupOnly:true,ids:[]});
+ const both=driveMerge(a,archived,disabled);
+ assert.ok(!both.plans[0].mentor28);assert.equal(both.plans[1].mentor28.off,true);
+});
+
+test('28 dias • reativação não confirmada perde para a desativação nas duas ordens',()=>{
+ const off={rev:2,off:true,stop:crypto.randomUUID()},stale={...sample28(9,[0,0]),rev:3};
+ for(const attempt of [stale,{...stale,rev:5},{...stale,after:crypto.randomUUID()}]){
+  const blocked=reduce28(off,attempt);
+  assert.equal(blocked.off,true);assert.deepEqual(blocked,reduce28(attempt,off));
+  assert.equal(reduce28(blocked,attempt).off,true);
+ }
+ const valid={...stale,after:off.stop};
+ assert.deepEqual(reduce28(off,valid),valid);assert.deepEqual(reduce28(valid,off),valid);
+ const conflict=reduce28(sample28(1,[0,0]),{...sample28(2,[0,0]),uid:crypto.randomUUID()});
+ assert.equal(conflict.conflict,true);assert.deepEqual(reduce28(conflict,conflict),conflict);
+ assert.equal(reduce28(conflict,off).conflict,undefined);
+});

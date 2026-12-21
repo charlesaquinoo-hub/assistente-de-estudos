@@ -256,7 +256,7 @@ test('Painel local preserva a identidade por objetivo e não importa consentimen
  function panel(opts){
   const h=harness(opts);
   h.run('const pilotIds=new WeakMap();const plan=()=>state.plans[state.active]');
-  h.load('pilotBind','pilotNextIds','pilotKey','pilotRead','pilotStart','pilotStop','pilotLegacyKeys','pilotClearLegacy','drivePauseSync','restoreStudyBackup');
+  h.load('pilotBind','pilotNextIds','pilotKey','pilotRead','pilotLocalRead','pilotStart','pilotStop','pilotLegacyKeys','pilotClearLegacy','drivePauseSync','restoreStudyBackup');
   Object.defineProperty(h.ctx.localStorage,'length',{get:()=>h.local.size});
   h.ctx.localStorage.key=i=>[...h.local.keys()][i];
   return h;
@@ -287,4 +287,36 @@ test('Painel local preserva a identidade por objetivo e não importa consentimen
  assert.equal(local.get('mentor-distribuicao'),'anterior');assert.ok(r.pilotRead(r.state.plans[1]));
  await r.restoreStudyBackup(clone(state));await reload.idle();
  assert.equal(r.pilotRead(r.state.plans[1]),null);assert.deepEqual(json(r.state),state);
+});
+
+test('28 dias • falha opcional em IndexedDB mantém os estudos graváveis e não envia o resumo',async()=>{
+ const h=harness(),c=h.ctx,plan=c.state.plans[0],before=json(c.state);
+ h.load('pilotSave28','mergeMentor28');
+ h.db.hooks.beforeCommit=()=>{throw new DOMException('Quota','QuotaExceededError')};
+ assert.equal(await c.pilotSave28(plan,{rev:1,uid:webcrypto.randomUUID(),days:{}}),false);
+ await h.idle();assert.deepEqual(json(c.state),before);assert.equal(c.storageBlocked,false);
+ assert.equal(c.pendingWrites,0);assert.equal(c.queued,undefined);
+ delete h.db.hooks.beforeCommit;
+ c.state.logs.push({id:'t',n:10,ok:7,time:1,fresh:true});
+ await c.scheduleSave(c.state);await h.idle();
+ assert.equal(h.db.data.get('history').state.logs.length,1);
+ assert.equal(h.db.data.get('history').state.plans[0].mentor28,undefined);
+});
+
+test('28 dias • falha de envio ou troca de objetivo não autoriza reativação e preserva o resumo local',async()=>{
+ const h=harness(),c=h.ctx,p=c.state.plans[0];
+ h.run('const pilotIds=new WeakMap();const plan=()=>state.plans[state.active]');
+ h.load('pilotBind','pilotKey','pilotLocalRead','pilotRead','pilotStart','pilotStop','pilotCloudToggle','pilotSave28','mergeMentor28');
+ await c.pilotStart(p);
+ const k=c.pilotKey(p),raw=JSON.stringify({days:[{date:'2026-12-21',route:[]}]});
+ h.local.set(k,raw);
+ assert.equal(await c.pilotCloudToggle(p,true),true);
+ assert.equal(h.local.get(k),raw);
+ p.mentor28={rev:1,off:true,conflict:true};
+ c.driveSync=async()=>false;
+ assert.equal(await c.pilotCloudToggle(p,true),false);
+ assert.equal(h.local.get(k),raw);assert.equal(p.mentor28.off,true);
+ c.driveSync=async()=>{c.state.plans.push(clone(p));c.state.active=1;return true};
+ assert.equal(await c.pilotCloudToggle(p,true),false);
+ assert.equal(h.local.get(k),raw);assert.equal(c.state.plans[1].mentor28.off,true);
 });

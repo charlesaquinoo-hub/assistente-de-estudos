@@ -4836,7 +4836,83 @@ function weekly(){
 function weekEditor(){
  const c=scheduleConfig();modal('Disponibilidade da semana','<p>Informe minutos por dia. Use zero para reservar um dia livre.</p>'+dayNames.map((n,i)=>input('day'+i,n,'number','min="0" max="720" value="'+c.minutes[i]+'"')).join('')+ '<label>Divisão dos blocos<select name="split"><option value="auto">Automática · capacidade pelo tempo líquido; teoria, prática e pausas</option><option value="custom" '+(c.auto===false?'selected':'')+'>Usar duração de bloco personalizada</option></select></label><label><input type="checkbox" name="thirdLight" '+(c.thirdLight?'checked':'')+'> Permitir uma terceira matéria leve em dias de 3h a menos de 4h</label><label><input type="checkbox" name="fourthLight" '+(c.fourthLight?'checked':'')+'> Permitir uma quarta matéria leve em dias de 5h a menos de 6h</label>'+input('block','Bloco em dias curtos ou divisão personalizada (minutos)','number','min="1" max="180" value="'+c.block+'"'),f=>{plan().capacity={auto:f.get('split')==='auto',thirdLight:f.get('thirdLight')==='on',fourthLight:f.get('fourthLight')==='on',minutes:dayNames.map((_,i)=>Number(f.get('day'+i))),block:Number(f.get('block'))}})
 }
-// Opt-in on this device only. Never append observations to the synced plan.
+// The report is optional. Save only its field on the committed local record;
+// failed optional writes must not put study storage into recovery mode.
+function pilotSave28(p,next){
+ const index=state.plans.indexOf(p);
+ if(index<0||!studyDB||storageBlocked||studyReplacementBusy)return Promise.resolve(false);
+ const previous=p.mentor28;
+ p.mentor28=next;driveEdit++;pendingWrites++;
+ const write=studyQueue.then(()=>new Promise((resolve,reject)=>{
+  if(storageBlocked||state.plans[index]!==p)return reject(Error());
+  const tx=studyDB.transaction('records','readwrite'),store=tx.objectStore('records'),req=store.get('history');
+  req.onsuccess=()=>{
+   const row=req.result,target=row?.state?.plans?.[index];
+   if(!target||row.rev!==studyRev||target.setupOnly){tx.abort();return}
+   target.mentor28=next;row.rev++;store.put(row,'history');
+  };
+  tx.oncomplete=()=>{studyRev++;resolve(true)};
+  tx.onabort=()=>reject(Error());
+ })).catch(()=>{
+  if(p.mentor28===next){if(previous)p.mentor28=previous;else delete p.mentor28}
+  return false;
+ }).finally(()=>{pendingWrites--});
+ studyQueue=write.then(()=>{});
+ write.then(ok=>{if(ok)queueDrive();else showStorage('Resumo de 28 dias não salvo. Confira o espaço disponível e recarregue. Os estudos permanecem separados.')});
+ return write;
+}
+function pilotCloudDay(d){
+ return {date:d.date,route:d.route,planned:d.initialCount??d.original.length,capacity:d.capacity,current:d.route.length,currentCapacity:d.currentCapacity,done:d.importedDone??d.marks.filter(m=>m>0).length,changes:Math.min(64,(d.importedChanges||0)+d.edits.length)};
+}
+async function pilotCloudToggle(p,enable){
+ const current=mergeMentor28(p.mentor28),rev=(current?.rev||0)+1;
+ if(enable&&current&&!current.off||!enable&&(!current||current.off))return;
+ // Reactivation is a new decision, never an offline increment of the previous revision.
+ if(enable&&current){
+  const token=driveToken,slot=state.active;
+  if(!token||!navigator.onLine||driveBusy||!await driveSync()||token!==driveToken||slot!==state.active)return false;
+  const checked=mergeMentor28(plan().mentor28);
+  if(!checked?.off||!equalStudy(checked,current))return false;
+  p=plan();
+ }
+ const next=enable?{rev,uid:crypto.randomUUID(),days:{},...(current?{after:current.stop||String(current.rev)}:{})}:{rev,off:true,stop:crypto.randomUUID()};
+ if(enable&&(!current||current.conflict)){
+  // Only the consented local v2 summary for this exact objective can be imported.
+  for(const d of pilotLocalRead(p)?.days||[]){
+   if(!/^\d{4}-\d\d-\d\d$/.test(d.date))continue;
+   const route=d.route;
+   next.days[d.date]={first:0,last:0,original:route,capacity:d.capacity,route,currentCapacity:d.currentCapacity??d.capacity,initialCount:d.planned,importedDone:d.done,importedChanges:d.changes,marks:route.map(()=>0),edits:[]};
+  }
+ }
+ if(!await pilotSave28(p,mergeMentor28(next)))throw Error();
+ // Keep the original local copy dormant even after the first upload: another
+ // disconnected device can still submit an incompatible activation later.
+ if(!enable)pilotStop(p);
+ return true;
+}
+const pilotUndos=new WeakSet();
+let pilotReceiving28=false;
+function pilotObserve28(p,day){
+ if(!day||day.date!==dayKey(new Date())||storageBlocked||studyReplacementBusy)return;
+ const x=mergeMentor28(p.mentor28);
+ if(!x||x.off)return;
+ const d=x.days[day.date],route=day.slots.map(s=>[s.id,s.min,Mentor.activityLabel(s)]);
+ const capacity=Mentor.dayCapacity(new Date(),scheduleConfig().minutes,p.mentor?.pause,{...Mentor.cycle(p),change:p.dayChange});
+ if(d&&pilotReceiving28)return;
+ const changed=d&&!equalStudy(d.route,route),at=Math.max(Date.now(),(d?.last||0)+1);
+ const marks=day.slots.map((s,i)=>{
+  const old=!changed&&d?.marks[i]||0;
+  const undo=pilotUndos.delete(s);
+  return s.done?old>0?old:at:old>0&&undo?-at:old;
+ });
+ if(d&&d.last&&!changed&&capacity===d.currentCapacity&&equalStudy(d.marks,marks))return;
+ const edits=changed?[...d.edits,at].slice(-64):d?.edits||[];
+ x.days[day.date]={first:d?.first??at,initialCount:d?.initialCount,importedChanges:d?.importedChanges,original:d?.original||route,capacity:d?.capacity??capacity,last:at,route,currentCapacity:capacity,marks,edits};
+ const next=mergeMentor28(x);
+ if(!next?.days?.[day.date])return false;
+ void pilotSave28(p,next);
+}
+// Legacy device-only consent never grants automatic upload.
 // Local panel IDs live beside the IndexedDB snapshot, never in state or the Drive payload.
 const pilotIds=new WeakMap();
 function pilotBind(plans,ids){
@@ -4901,6 +4977,13 @@ function pilotLegacyKeys(){
  return keys;
 }
 function pilotRead(p){
+ if(p.mentor28){
+  const synced=mergeMentor28(p.mentor28);
+  return synced&&!synced.off?{days:Object.entries(synced.days).map(([date,d])=>pilotCloudDay({...d,date})),synced:true}:null;
+ }
+ return pilotLocalRead(p);
+}
+function pilotLocalRead(p){
  try{
   const key=pilotKey(p);if(!key)return null;
   const x=JSON.parse(smallGet(key));
@@ -4909,6 +4992,7 @@ function pilotRead(p){
  return null;
 }
 function pilotObserve(p,day){
+ if(p.mentor28)return pilotObserve28(p,day);
  const x=pilotRead(p);
  if(!x||!day||day.date!==dayKey(new Date()))return;
  const cutoff=dayKey(dayPlus(new Date(),-27));
@@ -4927,19 +5011,24 @@ function pilotObserve(p,day){
 }
 function pilotReport(p,x){
  const from=dayKey(dayPlus(new Date(),-27)),days=x.days.filter(d=>d.date>=from&&d.date<=dayKey(new Date()));
- const byId=new Map(studyItems().map(t=>[t.id,t.group])),minutes=new Map([...byId.values()].map(g=>[g,0]));
+ const byId=new Map((x.synced?topics():studyItems()).map(t=>[t.id,t.group])),minutes=new Map([...byId.values()].map(g=>[g,0]));
  let total=0,corrected=0,comparable=0;
- const seen=new Set(days.map(d=>d.date));
+ const seen=new Set(days.map(d=>d.date)),sessions=new Set(),studied=new Set(),today=dayKey(new Date());
  for(const f of p.focusHistory||[]){
   const g=byId.get(f.id);
-  if(!g||!seen.has(f.date||dayKey(new Date(f.ended)))||!(f.ms>0))continue;
+  const date=f.date||dayKey(new Date(f.ended));
+  if(!g||!(f.ms>0)||(x.synced?date<from||date>today:!seen.has(date)))continue;
+  const sid=f.sessionId||f.manualId;
+  if(x.synced&&sid&&sessions.has(sid))continue;
+  if(sid)sessions.add(sid);
+  studied.add(date);
   const mark=p.sessionChecks?.[f.sessionId||f.manualId];
   if(mark?.corrected)corrected++;
   if(mark?.comparable)comparable++;
   total+=f.ms/60000;minutes.set(g,minutes.get(g)+f.ms/60000);
  }
  const sum=k=>days.reduce((a,d)=>a+(Number(d[k])||0),0);
- return {dias:days.length,disponivel:days.reduce((n,d)=>n+(d.currentCapacity??d.capacity),0),atuais:days.reduce((n,d)=>n+(d.current??d.planned),0),realizado:Math.round(total),previstos:sum('planned'),concluidos:sum('done'),mudancas:sum('changes'),correcoes:corrected,comparaveis:comparable,
+ return {dias:days.length,...(x.synced?{diasEstudados:studied.size,semAgenda:[...studied].filter(k=>!seen.has(k)).length}:{}),disponivel:days.reduce((n,d)=>n+(d.currentCapacity??d.capacity),0),atuais:days.reduce((n,d)=>n+(d.current??d.planned),0),realizado:Math.round(total),previstos:sum('planned'),concluidos:sum('done'),mudancas:sum('changes'),correcoes:corrected,comparaveis:comparable,
   materias:[...minutes].map(([nome,m])=>({nome,minutos:Math.round(m),percentual:total?Math.round(m*1000/total)/10:0})).sort((a,b)=>b.minutos-a.minutos)};
 }
 function pilotPanel(p){
@@ -4948,14 +5037,23 @@ function pilotPanel(p){
  try{
   if(pilotLegacyKeys().length)body+='<p>Resumos antigos estão inativos. Não é possível identificar com segurança a qual objetivo pertencem. A exclusão desses resumos é opcional e vale para todos os objetivos neste navegador.</p>'+btn('Apagar resumos antigos de todos os objetivos','pilotClearLegacy');
  }catch{}
- if(!x)return '<details class="box"><summary>Distribuição e acompanhamento opcional</summary>'+body+'<p>Ao ativar neste objetivo, este navegador mantém uma janela de 28 dias, atualizada ao abrir o objetivo, com a agenda de Hoje, minutos previstos, blocos e alterações. Usa os registros de estudo existentes. Sem envio. Desativar apaga as observações locais.</p>'+btn('Ativar acompanhamento local','pilotStart')+'</details>';
+ if(!x?.synced){
+  if(p.mentor28){
+   const conflict=p.mentor28.conflict,local=conflict&&pilotLocalRead(p);
+   const reason=conflict?'Ativações conflitantes em aparelhos diferentes. O acompanhamento está pausado. '+(local?'O resumo local deste aparelho foi preservado e será aproveitado ao reativar.':'Escolha o aparelho com o resumo local que deseja aproveitar.'):'Acompanhamento sincronizado desativado. A reativação começa um novo resumo.';
+   return '<details class="box"><summary>'+(conflict?'Acompanhamento pausado por conflito':'Distribuição e acompanhamento opcional')+'</summary>'+body+'<p>'+reason+' Conecte o Drive e reative em um único aparelho. Depois sincronize os demais.</p>'+btn('Conferir Drive e reativar','pilotSync')+'</details>';
+  }
+  body+='<p>Com o Drive, este objetivo reúne os últimos 28 dias nos aparelhos sincronizados. Ative uma vez e sincronize antes de abrir nos outros aparelhos. O resumo local deste objetivo, se houver, será incluído na cópia dos estudos.</p>'+btn('Ativar acompanhamento sincronizado','pilotSync');
+ }
+ if(!x)return '<details class="box"><summary>Distribuição e acompanhamento opcional</summary>'+body+'<p>Na opção local, este navegador mantém uma janela de 28 dias, atualizada ao abrir o objetivo, com a agenda de Hoje, minutos previstos, blocos e alterações. Usa os registros de estudo existentes. Sem envio. Desativar apaga as observações locais.</p>'+btn('Ativar acompanhamento local','pilotStart')+'</details>';
  const r=pilotReport(p,x),missing=r.materias.filter(m=>!m.minutos).length;
  const alertText=r.dias>=7&&r.materias.length>=4&&r.materias[0].percentual>35?'Confira a concentração em '+esc(r.materias[0].nome)+'. ':'';
- return '<details class="box"><summary>'+alertText+'Acompanhamento local · '+r.dias+' dias observados</summary>'+body+
- '<p>Últimos 28 dias · apenas datas abertas em Hoje ou Semana neste aparelho. O percentual descreve esse período. O freio nas práticas leves usa o tempo registrado nas duas semanas completas anteriores, de segunda a domingo. A distribuição é uma estimativa e não comprova retenção, nota ou aprovação. '+r.realizado+' min registrados de '+r.disponivel+' disponíveis. '+r.concluidos+' blocos marcados como feitos de '+r.atuais+' na agenda atual e '+r.previstos+' previstos na primeira agenda. '+r.mudancas+' alterações observadas.</p>'+
+ return '<details class="box"><summary>'+alertText+(x.synced?'Acompanhamento sincronizado · ':'Acompanhamento local · ')+r.dias+' dias observados</summary>'+body+
+ (x.synced?'<p>Últimos 28 dias · '+r.diasEstudados+' dias com estudo e '+r.semAgenda+' sem agenda observada. '+r.realizado+' min registrados em todas as sessões vinculadas ao objetivo. As agendas observadas somam '+r.disponivel+' min disponíveis. '+r.concluidos+' de '+r.atuais+' blocos concluídos na última agenda de cada dia, '+r.previstos+' inicialmente previstos e '+r.mudancas+' mudanças observadas (até 64 por dia). Os aparelhos convergem após sincronizar com o Drive. Desativar apaga este resumo nos aparelhos ao sincronizar, sem apagar os estudos.</p>':
+ '<p>Últimos 28 dias · apenas datas abertas em Hoje ou Semana neste aparelho. O percentual descreve esse período. O freio nas práticas leves usa o tempo registrado nas duas semanas completas anteriores, de segunda a domingo. A distribuição é uma estimativa e não comprova retenção, nota ou aprovação. '+r.realizado+' min registrados de '+r.disponivel+' disponíveis. '+r.concluidos+' blocos marcados como feitos de '+r.atuais+' na agenda atual e '+r.previstos+' previstos na primeira agenda. '+r.mudancas+' alterações observadas.</p>')+
  '<p>'+r.correcoes+' sessões com correção e '+r.comparaveis+' marcadas como comparáveis. '+missing+' matérias sem tempo registrado.</p>'+
  r.materias.map(m=>'<small>'+esc(m.nome)+' · '+m.minutos+' min · '+m.percentual+'%</small>').join('')+
- btn('Exportar resumo JSON','pilotExport')+btn('Desativar e apagar resumo local','pilotStop')+'</details>';
+ btn('Exportar resumo JSON','pilotExport')+(x.synced?btn('Desativar e apagar resumo sincronizado','pilotSyncStop'):btn('Desativar e apagar resumo local','pilotStop'))+'</details>';
 }
 function weekView(){
  const days=weekly(),ts=topics(),p=plan(),ctx=planningContext(studyItems());
@@ -6109,6 +6207,38 @@ let driveLoginGeneration=0,driveLoginPending=false;
 const driveCache=new Map();
 const equalStudy=(a,b)=>a===b||JSON.stringify(a)===JSON.stringify(b);
 function driveMerge(base,left,right,path='estudos'){
+ // Keep panel edits out of the ordinary conflict checks, including rename and archive.
+ if(path==='estudos'&&[base,left,right].some(s=>s?.plans?.some(p=>p.mentor28!==undefined))){
+  const origin=new Map();
+  function strip(s){
+   if(!s?.plans)return s;
+   return {...s,plans:s.plans.map(p=>{const {mentor28,...rest}=p;origin.set(rest,p);return rest})};
+  }
+  const l=strip(left),r=strip(right),result=driveMerge(strip(base),l,r);
+  // Archiving the last goal can insert a temporary setup slot ahead of every plan.
+  const aligned=(s,i)=>{
+   if(!s?.plans)return;
+   const delta=s.plans.length-result.plans.length;
+   const shift=delta>0&&s.plans[0]?.setupOnly?1:delta<0&&result.plans[0]?.setupOnly?-1:0;
+   return s.plans[i+shift];
+  };
+  result.plans=result.plans.map((p,i)=>{
+   const x=aligned(l,i),y=aligned(r,i),prior=aligned(base,i),source=origin.get(p);
+   const compatible=x&&y&&(!p.setupOnly)&&(
+    x.name===y.name&&equalStudy(x.ids,y.ids)||
+    prior&&!prior.setupOnly&&prior.ids.length&&[x,y].every(q=>{
+     const ids=new Set(q.ids);return !q.setupOnly&&prior.ids.every(id=>ids.has(id));
+    }));
+   const a=compatible?origin.get(x):source,b=compatible?origin.get(y):null;
+   if(!a?.mentor28&&!b?.mentor28)return p;
+   try{
+    const report=mergeMentor28(a?.mentor28,b?.mentor28);
+    return report?{...p,mentor28:report}:p;
+   }catch{return p}
+  });
+  return result;
+ }
+
  // Active is a UI cursor, not a study record. Resolve it after plans have been merged.
  if(path==='estudos'&&left?.plans&&right?.plans){
   const {active:la,...l}=left,{active:ra,...r}=right,{active:ba,...b}=base||{};
@@ -6179,6 +6309,81 @@ function driveMerge(base,left,right,path='estudos'){
  }
  throw Error('Alterações incompatíveis em '+path+'. As duas versões foram preservadas.');
 }
+// Pure, worker-safe reduction. The study merge never sees optional report fields.
+function mergeMentor28(a,b){
+ const now=new Date(),key=d=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
+ const today=key(now);now.setDate(now.getDate()-27);const from=key(now);
+ const validInt=n=>Number.isSafeInteger(n)&&n>=0;
+ const validRoute=r=>Array.isArray(r)&&r.length<=64&&r.every(t=>Array.isArray(t)&&t.length===3&&typeof t[0]==='string'&&t[0].length<=160&&Number.isFinite(t[1])&&t[1]>=0&&typeof t[2]==='string'&&t[2].length<=160);
+ const validDay=d=>d&&validInt(d.first)&&validInt(d.last)&&d.last>=d.first&&validRoute(d.route)&&validRoute(d.original)&&Number.isFinite(d.capacity)&&Number.isFinite(d.currentCapacity)&&Array.isArray(d.marks)&&d.marks.length===d.route.length&&d.marks.every(m=>Number.isSafeInteger(m))&&Array.isArray(d.edits)&&d.edits.every(validInt);
+ const clean=x=>{
+  if(!x)return null;
+  if(!validInt(x.rev)||x.rev>1e12)return {rev:0,off:true};
+  if(x.off)return {rev:x.rev,off:true,...(typeof x.stop==='string'&&/^[0-9a-f-]{36}$/i.test(x.stop)?{stop:x.stop}:{}),...(x.conflict===true?{conflict:true}:{})};
+  if(typeof x.uid!=='string'||!/^[0-9a-f-]{36}$/i.test(x.uid)||!x.days||typeof x.days!=='object')return {rev:x.rev,off:true};
+  return {rev:x.rev,uid:x.uid,days:x.days,...(typeof x.after==='string'&&x.after.length<=36?{after:x.after}:{})};
+ };
+ const left=clean(a),right=clean(b);
+ if(!left&&!right)return;
+ const latest=(!right||left&&left.rev>=right.rev)?left:right;
+ if(left&&right&&left.rev===right.rev){
+  if(left.off&&right.off){
+   if(left.conflict!==right.conflict)return left.conflict?right:left;
+   return (left.stop||'')>(right.stop||'')?left:right;
+  }
+  if(left.off||right.off)return left.off?left:right;
+  if(left.uid!==right.uid)return {rev:latest.rev,off:true,conflict:true};
+ }
+ if(latest.off)return latest;
+ const older=latest===left?right:left;
+ // A stale client may send a larger number without ever seeing this stop.
+ if(older?.off&&(!latest.after||latest.rev===older.rev+1&&latest.after!==(older.stop||String(older.rev))))return {rev:latest.rev,off:true};
+ const days={},sources=[left,right].filter(x=>x&&x.rev===latest.rev&&x.uid===latest.uid);
+ const dates=[...new Set(sources.flatMap(x=>Object.keys(x.days)))].filter(k=>/^\d{4}-\d\d-\d\d$/.test(k)&&k>=from&&k<=today).sort().slice(-28);
+ for(const date of dates){
+  const rows=sources.map(x=>x.days[date]).filter(validDay);
+  if(!rows.length)continue;
+  const order=(x,y)=>{const a=JSON.stringify(x),b=JSON.stringify(y);return a===b?0:a<b?-1:1};
+  const first=rows.slice().sort((x,y)=>x.first-y.first||order([x.original,x.capacity,x.initialCount,x.importedChanges],[y.original,y.capacity,y.initialCount,y.importedChanges]))[0];
+  const last=rows.slice().sort((x,y)=>y.last-x.last||order([x.route,x.currentCapacity,x.importedDone],[y.route,y.currentCapacity,y.importedDone]))[0];
+  // A newer explicit undo beats a completion. An unchanged block never clears another device's mark.
+  const comparable=rows.filter(r=>JSON.stringify(r.route)===JSON.stringify(last.route));
+  const marks=last.marks.map((_,i)=>comparable.map(r=>r.marks[i]).sort((x,y)=>Math.abs(y)-Math.abs(x)||x-y)[0]);
+  const edits=[...new Set(rows.flatMap(r=>r.edits))].sort((x,y)=>x-y).slice(-64);
+  days[date]={first:first.first,original:first.original,capacity:first.capacity,last:last.last,route:last.route,currentCapacity:last.currentCapacity,marks,edits};
+  if(validInt(first.initialCount))days[date].initialCount=first.initialCount;
+  if(validInt(first.importedChanges))days[date].importedChanges=first.importedChanges;
+  if(!last.last&&validInt(last.importedDone))days[date].importedDone=last.importedDone;
+ }
+ return {rev:latest.rev,uid:latest.uid,days,...(latest.after?{after:latest.after}:{})};
+}
+// A previous app merges plans by name. Keep the optional payload outside that
+// collection on the wire so changing consent cannot conflict with a rename.
+function packMentor28(s){
+ if(!Array.isArray(s?.plans)||!s.plans.some(p=>p?.mentor28))return s;
+ const reports=[];
+ const plans=s.plans.map((p,i)=>{
+  if(!p.mentor28)return p;
+  const {mentor28,...rest}=p;
+  reports.push({i,anchors:p.ids.slice(0,3),report:mentor28});
+  return rest;
+ });
+ return {...s,plans,mentor28Reports:{setup:!!s.plans[0]?.setupOnly,count:plans.length,reports}};
+}
+function unpackMentor28(s){
+ if(!s?.mentor28Reports||!Array.isArray(s.plans))return s;
+ const {setup,count,reports}=s.mentor28Reports;
+ delete s.mentor28Reports;
+ if(!Array.isArray(reports)||!Number.isSafeInteger(count)||reports.length>count)return s;
+ const offset=setup&&s.plans.length<count?-1:!setup&&s.plans[0]?.setupOnly?1:0;
+ for(const entry of reports){
+  if(!Number.isInteger(entry?.i)||entry.i<0||entry.i>=count)continue;
+  const p=s.plans[entry.i+offset],anchors=entry.anchors;
+  if(!p||p.setupOnly||!Array.isArray(p.ids)||!Array.isArray(anchors)||!anchors.length||anchors.length>3||!anchors.every(id=>p.ids.includes(id)))continue;
+  if(!p.mentor28)p.mentor28=entry.report;
+ }
+ return s;
+}
 function driveWorkerMain(){
  let localSnapshot;
  function merge(base,left,right){
@@ -6191,7 +6396,7 @@ function driveWorkerMain(){
    if(operation==='decode'){
     value=await new Response(args[0].stream().pipeThrough(new DecompressionStream('gzip'))).json();
    }else if(operation==='encode'){
-    value=await new Response(new Blob([JSON.stringify(args[0])]).stream().pipeThrough(new CompressionStream('gzip'))).blob();
+    value=await new Response(new Blob([JSON.stringify(packMentor28(args[0]))]).stream().pipeThrough(new CompressionStream('gzip'))).blob();
    }else if(operation==='reconcile'){
     value=merge(localSnapshot,...args);
    }else{
@@ -6203,7 +6408,7 @@ function driveWorkerMain(){
  };
 }
 function openDriveWorker(){
- const source='const equalStudy='+equalStudy.toString()+';\n'+driveMerge.toString()+'\n('+driveWorkerMain.toString()+')();';
+ const source='const equalStudy='+equalStudy.toString()+';\n'+packMentor28.toString()+'\n'+mergeMentor28.toString()+'\n'+driveMerge.toString()+'\n('+driveWorkerMain.toString()+')();';
  const url=URL.createObjectURL(new Blob([source],{type:'text/javascript'}));
  let worker;
  try{worker=new Worker(url)}catch(e){URL.revokeObjectURL(url);throw e}
@@ -6271,6 +6476,8 @@ async function restoreStudyBackup(imported){
   if(edit!==driveEdit||previous!==state||(state.freeTimer||state.plans.some(p=>p.timer)))throw Error('Seu estudo mudou enquanto a gravação terminava. O histórico atual foi mantido; confira a cópia antes de restaurar novamente.');
   await createStudyCheckpoint('antes-restauracao',previous);
   if(storageBlocked||edit!==driveEdit||previous!==state||(state.freeTimer||state.plans.some(p=>p.timer)))throw Error('Seu estudo mudou durante a cópia de segurança. O histórico atual foi mantido; confira novamente.');
+  // A restored file must never restore tracking consent by itself.
+  for(const p of next.plans)delete p.mentor28;
   await commitStudyReplacement(next,{previous,edit,resetPanel:true});
   driveStatus('Cópia restaurada neste aparelho. A sincronização continuará pausada até você conferir os históricos.');
   return true;
@@ -6804,7 +7011,10 @@ async function driveSync(){
   }catch{offlineReady=false}
  }
  assertDriveConnection(connection);
- if(localChanged)refreshDriveView();
+ if(localChanged){
+  if(typeof pilotReceiving28==='undefined')refreshDriveView();
+  else{pilotReceiving28=true;try{refreshDriveView()}finally{pilotReceiving28=false}}
+ }
  if(needsUpload||committedEdit!==driveEdit){queueDrive();return}
  const checkedFiles=await driveFiles(connection),checked=heads(checkedFiles);if(checked.length!==1||checked[0]!==head){queueDrive();return}
  if(committedEdit!==driveEdit){queueDrive();return}
@@ -6829,6 +7039,7 @@ async function driveSync(){
   const label=document.querySelector('#driveHistoryMeasure');if(label)label.textContent=driveHistoryLabel();
  }
  if(connection===driveToken&&committedEdit!==driveEdit)queueDrive();
+ return connection===driveToken&&committedEdit===driveEdit&&driveBase===head;
  }catch(e){
   const conflict=driveConflictMessage(e);
   let message=e.name==='TimeoutError'?'O Drive demorou para responder. Tente sincronizar novamente.':e.message||'Não foi possível sincronizar o histórico.';
@@ -7072,6 +7283,7 @@ async function initStorage(){
 window.addEventListener('beforeunload',e=>{if(pendingWrites||storageBlocked){e.preventDefault();e.returnValue=''}});
 
 function validate(x){
+ if(x?.mentor28Reports)unpackMentor28(x);
  const str=v=>typeof v==='string',num=v=>typeof v==='number'&&Number.isFinite(v)&&v>=0;
  if(!x||!Array.isArray(x.topics)||!Array.isArray(x.plans)||!x.plans[x.active]||!Array.isArray(x.logs)||!Array.isArray(x.cards))throw Error();
  const validFreeId=id=>str(id)&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id);
@@ -7103,6 +7315,9 @@ function validate(x){
  for(const p of x.plans){if(p.quizHistory!==undefined&&(!Array.isArray(p.quizHistory)||!p.quizHistory.every(r=>r&&Array.isArray(r.ids)&&Array.isArray(r.missed)&&r.ids.every(i=>(Number.isInteger(i)&&challenges[i]||questionIds.has(i)))&&r.missed.every(i=>r.ids.includes(i))&&[0,1].includes(r.form)&&r.total===r.ids.length&&r.ok===r.total-r.missed.length)))throw Error()}
  if(x.notes!==undefined&&(!Array.isArray(x.notes)||!x.notes.every(n=>n&&ids.has(n.topic)&&[n.id,n.file,n.hash,n.quote,n.body].every(str)&&Number.isInteger(n.page)&&n.page>0)))throw Error();
  for(const p of x.plans){
+ if(p.mentor28!==undefined){
+  try{p.mentor28=mergeMentor28(p.mentor28)||{rev:0,off:true}}catch{p.mentor28={rev:0,off:true}}
+ }
  if(p.readingMaterials!==undefined&&(!p.readingMaterials||Array.isArray(p.readingMaterials)||typeof p.readingMaterials!=='object'||Object.entries(p.readingMaterials).some(([id,on])=>!ids.has(id)||on!==true)))throw Error('Materiais de leitura inválidos.');
  if(p.journeyClosed!==undefined&&!journeyValidClosures(p.journeyClosed))throw Error();
  if(p.resumePoints!==undefined&&(!p.resumePoints||typeof p.resumePoints!=='object'||Array.isArray(p.resumePoints)||!Object.entries(p.resumePoints).every(([key,r])=>key.startsWith('t:')&&p.ids.includes(key.slice(2))&&r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).length===2&&text(r.text)&&r.text===r.text.trim()&&r.text.length<=240&&Number.isSafeInteger(r.at)&&r.at>=0)))throw Error('Ponto de retomada inválido.');
@@ -7605,6 +7820,17 @@ document.onclick=e=>{const b=e.target.closest('[data-act]');if(!b)return;const i
   if(smallGet('mentor-distribuicao')!==mode)alert('Não foi possível salvar neste aparelho.');
   render();return
  }
+ case 'pilotSync':case 'pilotSyncStop':{
+  const enable=b.dataset.act==='pilotSync',p=plan();
+  if(!enable&&!confirm('Desativar e apagar o resumo deste objetivo nos aparelhos sincronizados? Os estudos serão preservados.'))return;
+  b.disabled=true;
+  void pilotCloudToggle(p,enable).then(ok=>{
+   b.disabled=false;
+   if(ok===false)alert('Reativação não realizada. Conecte o Drive, aguarde a sincronização e confira o objetivo antes de tentar novamente.');
+   render();
+  },()=>{b.disabled=false;alert('Não foi possível concluir a alteração do painel. Recarregue e confira o resumo.')});
+  return
+ }
  case 'pilotStart':{
   const p=plan();
   void pilotStart(p).then(()=>{if(plan()===p){pilotObserve(p,weekly()[0]);render()}},()=>alert('Não foi possível ativar o acompanhamento local. Recarregue e tente novamente.'));
@@ -7625,7 +7851,7 @@ document.onclick=e=>{const b=e.target.closest('[data-act]');if(!b)return;const i
  case 'weekEdit':weekEditor();return;
  case 'weekDone':{const [d,i]=id.split(',').map(Number),day=weekly()[d],slot=day?.slots[i];if(slot){
  if(day.date!==dayKey(new Date()))return;
- slot.done=!slot.done;if(slot.review)recordStudyReview(plan(),slot.id,day.date,slot.done);
+ slot.done=!slot.done;if(plan().mentor28&&!slot.done)pilotUndos.add(slot);if(slot.review)recordStudyReview(plan(),slot.id,day.date,slot.done);
  else if(Mentor.isTheorySlot(slot))recordStudyDay(plan(),slot.id,day.date,day.slots.some(s=>s.id===slot.id&&s.done&&Mentor.isTheorySlot(s)),'theoryDays');
  }persist();return}
  case 'deckOpen':tab='Flashcards';deckMode='auto';faceUp=false;break;
