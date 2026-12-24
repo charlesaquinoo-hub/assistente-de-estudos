@@ -1,11 +1,11 @@
 // Cache only the local app shell. Never cache Drive, Gemini, authentication or personal records.
-const VERSION='assistente-estudos-shell-20261224-pessoal1';
+const VERSION='assistente-estudos-shell-20261221-piloto5';
 const scope=new URL(self.registration.scope), shell=new URL('index.html',scope).href;
-const assets=['mentor.js?v=20261224-pessoal1','study-review.js?v=20261220-global-roteiro5','exam-programmatic-parser.js?v=estabilizacao-20261201','missions.js?v=20261202','simulados.js?v=20261219-quiz2','simulados-anexos.js?v=20261205','rotacao-drive.js?v=20261220-r3','missions.css?v=20261202','manifest.webmanifest','icon-192.png','icon-512.png'].map(p=>new URL(p,scope).href);
+const assets=['mentor.js?v=20261221-piloto1','study-review.js?v=20261220-global-roteiro5','exam-programmatic-parser.js?v=estabilizacao-20261201','missions.js?v=20261202','simulados.js?v=20261219-quiz2','simulados-anexos.js?v=20261205','rotacao-drive.js?v=20261220-r3','missions.css?v=20261202','manifest.webmanifest','icon-192.png','icon-512.png'].map(p=>new URL(p,scope).href);
 self.addEventListener('install',event=>event.waitUntil((async()=>{
  const response=await fetch(shell,{cache:'no-store',credentials:'same-origin'});
  if(!response.ok||response.redirected||!(response.headers.get('content-type')||'').includes('text/html'))throw Error('Shell indisponível');
- const text=await response.clone().text();if(!text.includes('personalRelease')||!text.includes('assistente-estudos-v1')||!text.includes('function priorityConfig('))throw Error('Resposta não é o aplicativo');
+ const text=await response.clone().text();if(!text.includes('assistente-estudos-v1')||!text.includes('function priorityConfig('))throw Error('Resposta não é o aplicativo');
  const cache=await caches.open(VERSION);await cache.put(shell,response);await cache.addAll(assets.map(url=>new Request(url,{cache:'reload'})));
  // Do not force a refresh of an open study session; activation on closing older tabs.
 })()));
