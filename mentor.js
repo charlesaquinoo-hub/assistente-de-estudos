@@ -1,4 +1,34 @@
 'use strict';
+function settleSegments(t,now,desired=elapsed(t,now)){
+ const by={...(t.dailyMs||{})};
+ if(!t.dailyMs&&t.ms)by[t.date||dayKey(new Date(now))]=t.ms;
+ let start=t.since;
+ while(start&&start<now){
+  const d=new Date(start),day=dayKey(d);
+  d.setHours(24,0,0,0);
+  const end=Math.min(now,d.getTime());
+  by[day]=(by[day]||0)+end-start;start=end;
+ }
+ let diff=desired-Object.values(by).reduce((a,b)=>a+b,0);
+ if(diff>0){const day=Object.keys(by).sort().at(-1)||t.date||dayKey(new Date(now));by[day]=(by[day]||0)+diff}
+ for(const day of Object.keys(by).sort().reverse()){
+  if(diff>=0)break;
+  const amount=Math.min(by[day],-diff);diff+=amount;by[day]-=amount;
+  if(!by[day])delete by[day];
+ }
+ t.dailyMs=by;
+}
+function dailyParts(f){
+ const entries=Object.entries(f.dailyMs||{});
+ if(entries.length&&entries.every(([d,n])=>/^\d{4}-\d\d-\d\d$/.test(d)&&n>0)&&entries.reduce((v,[,n])=>v+n,0)===f.ms)return entries;
+ return f.ms>0?[[f.date||dayKey(new Date(f.ended)),f.ms]]:[];
+}
+function effortSessions(p){
+ const rows=[...(p.focusHistory||[])];
+ if(p.timer&&p.timer.ms>0&&!timerPending(p.timer))rows.push({...p.timer,ended:Date.now(),pending:true});
+ return rows.flatMap(f=>!f.dailyMs?[f]:dailyParts(f).map(([date,ms])=>({...f,date,ms})));
+}
+
 const Mentor=(()=>{
  const sum=a=>a.reduce((n,v)=>n+v,0),time=m=>Math.floor(m/60)+'h'+String(Math.round(m%60)).padStart(2,'0'),br=d=>d.split('-').reverse().join('/');
  const date=s=>typeof s==='string'&&/^\d{4}-\d\d-\d\d$/.test(s)&&dayKey(localDay(s))===s;
@@ -504,13 +534,13 @@ function groupedEvidence(items,now){
   for(const s of slots)if(ids.has(s.id))add(locked,activityKey(s),s.min);
   for(const f of p.focusHistory||[]){
    if(!ids.has(f.id)||!Number.isFinite(f.ended)||f.ended>+now||!Number.isFinite(f.ms)||f.ms<=0)continue;
-   if((f.date||dayKey(new Date(f.ended)))===key)add(used,activityKey(f),f.ms/60000);
+   for(const [date,n] of dailyParts(f))if(date===key)add(used,activityKey(f),n/60000);
   }
   const t=p.timer;
-  if(t?.date===key&&ids.has(t.id)&&!(typeof timerPending==='function'&&timerPending(t))){
+  if(t&&ids.has(t.id)&&!(typeof timerPending==='function'&&timerPending(t))){
    const ms=t.duration===undefined?(t.ms||0)+(t.since?Math.max(0,+now-t.since):0):
     t.duration-(t.end?Math.max(0,t.end-+now):t.left);
-   if(ms>0)add(used,activityKey(t),ms/60000);
+   if(ms>0){const copy={...t};settleSegments(copy,+now,ms);const n=copy.dailyMs[key];if(n>0)add(used,activityKey(t),n/60000)}
   }
   // The same completed/active block and its timer are not two activities.
   return Math.ceil(sum([...new Set([...locked.keys(),...used.keys()])].map(id=>Math.max(locked.get(id)||0,used.get(id)||0))));
