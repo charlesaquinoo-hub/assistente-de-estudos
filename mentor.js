@@ -504,13 +504,13 @@ function groupedEvidence(items,now){
   for(const s of slots)if(ids.has(s.id))add(locked,activityKey(s),s.min);
   for(const f of p.focusHistory||[]){
    if(!ids.has(f.id)||!Number.isFinite(f.ended)||f.ended>+now||!Number.isFinite(f.ms)||f.ms<=0)continue;
-   if((f.date||dayKey(new Date(f.ended)))===key)add(used,activityKey(f),f.ms/60000);
+   for(const [date,n] of dailyParts(f))if(date===key)add(used,activityKey(f),n/60000);
   }
   const t=p.timer;
-  if(t?.date===key&&ids.has(t.id)&&!(typeof timerPending==='function'&&timerPending(t))){
+  if(t&&ids.has(t.id)&&!(typeof timerPending==='function'&&timerPending(t))){
    const ms=t.duration===undefined?(t.ms||0)+(t.since?Math.max(0,+now-t.since):0):
     t.duration-(t.end?Math.max(0,t.end-+now):t.left);
-   if(ms>0)add(used,activityKey(t),ms/60000);
+   if(ms>0){const copy={...t};settleSegments(copy,+now,ms);const n=copy.dailyMs[key];if(n>0)add(used,activityKey(t),n/60000)}
   }
   // The same completed/active block and its timer are not two activities.
   return Math.ceil(sum([...new Set([...locked.keys(),...used.keys()])].map(id=>Math.max(locked.get(id)||0,used.get(id)||0))));
