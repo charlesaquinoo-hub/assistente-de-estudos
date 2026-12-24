@@ -1653,6 +1653,8 @@ function automaticLesson(t,slot){
   const done=items.filter(t=>p.stages?.[t.id]===2);
   const recover=isRfb26(p)?completionCarry(p):[];
   const d=popup('Mentor · '+phaseLabel(phase),`
+   <section><h3>Próximos passos</h3><ol>${(off?['Retome a partir de '+br(phase.resume)+', no próximo horário disponível.']:data.acts).map(a=>'<li>'+esc(a)+'</li>').join('')}</ol></section>
+   <details><summary>Dados, critérios e descanso</summary>
    ${cyclePanel(phase)}
    ${recover.length?'<section><h3>Conclusões do plano anterior</h3><p>Os itens abaixo têm o mesmo conteúdo de blocos que você já marcou como concluídos. Reaproveitar muda só a situação dos itens. Não duplica horas, questões ou cartões.</p><ul>'+[...new Map(recover.flatMap(m=>m.pending.map(t=>[t.id,t.name]))).values()].map(n=>'<li>'+esc(n)+'</li>').join('')+'</ul><button class="primary" type="button" id="reuseCompletion">Aproveitar conclusões</button></section>':''}
    ${isRfb26(p)?(live?postInfo(p,now):''):today<'2027-03-21'&&isRevenueAnalyst(p)?'<section><p class="tag">EDITAL RFB 1/2026 · ANALISTA</p><h3>Prova prevista para 21/03/2027</h3><button type="button" id="post26" class="primary">Revisar e ativar pós-edital</button><p>Confira os vínculos antes de atualizar os pesos e a agenda neste objetivo. Os números abaixo ainda usam o objetivo anterior.</p></section>':''}
@@ -1663,10 +1665,10 @@ function automaticLesson(t,slot){
    ${data.weaknesses.length?'<details><summary>Assuntos com erros · amostra de 20 ou mais inéditas</summary>'+data.weaknesses.map(r=>'<p>'+esc(r.name)+' · '+r.ok+'/'+r.n+' acertos</p>').join('')+'</details>':'<small>Sem assunto com erros e pelo menos 20 inéditas nesta semana. O corte de 20 é uma regra de triagem.</small>'}
    ${isRfb26(p)?'<p><small>Área antiga do Estratégia: '+items.filter(t=>legacyLessonRows(t,p).length).length+' de '+items.length+' entradas têm ao menos uma aula relacionada. Um item amplo pode ter cobertura parcial no curso pré-edital.</small></p>':''}
    ${isRfb26(p)||isProvisionalRfb26(p)||isNit(p)?'<section>'+(p.hideCourseSuggestions?'':isNit(p)?nitPanel():legacyCoursePanel())+'<button type="button" id="toggleCourses">'+(p.hideCourseSuggestions?'Mostrar sugestões de cursos':'Ocultar sugestões do Estratégia neste objetivo')+'</button></section>':''}${priorPanel(items,now)}${matrixPanel(items,ctx,advice)}${report(items,now)}
-   <section><h3>Próximos passos</h3><ol>${(off?['Retome a partir de '+br(phase.resume)+', no próximo horário disponível.']:data.acts).map(a=>'<li>'+esc(a)+'</li>').join('')}</ol><small>Escolha o que couber nos blocos disponíveis. Sugestões calculadas localmente. Contagens de sessões e acertos não comprovam retenção.</small></section>
+   </details>
    <details><summary>Organizar a semana</summary><p>Desconte trabalho, deslocamentos, refeições, sono e compromissos antes de informar os minutos disponíveis. Reserve tempo para corrigir erros. O objetivo ativo concentra a agenda.</p><p>Nas quatro semanas finais, se houver pelo menos 60 minutos livres, o plano pode reservar um bloco misto de até 90 minutos. Use questões de assuntos diferentes da mesma disciplina. O tempo faz parte da agenda.</p></details>
    <section><h3>Simulados externos</h3><p>${trend}</p>${history||'Sem simulados até hoje.'}<small>Até cinco provas recentes. Pontuação de cada prova separada das questões inéditas.</small></section>
-   <section><h3>${live?'O que cabe até a prova?':'Planejar a continuidade'}</h3><p>${data.pending} assuntos sem conclusão. ${data.overrun?'Um assunto em andamento já ultrapassou a mediana. Informe os minutos restantes por assunto para simular.':data.unit?'Mediana de '+data.sample+' assuntos concluídos com tempo registrado, incluindo prática.':'Com menos de três assuntos concluídos e cronometrados, informe o esforço médio se souber.'}</p>
+   <details ${live?'':'open'}><summary>Simular agenda e ajustar horários</summary><section><h3>${live?'O que cabe até a prova?':'Planejar a continuidade'}</h3><p>${data.pending} assuntos sem conclusão. ${data.overrun?'Um assunto em andamento já ultrapassou a mediana. Informe os minutos restantes por assunto para simular.':data.unit?'Mediana de '+data.sample+' assuntos concluídos com tempo registrado, incluindo prática.':'Com menos de três assuntos concluídos e cronometrados, informe o esforço médio se souber.'}</p>
    <form><div class="mg">
    ${field('deadline','Data da prova · simulação','date',deadline,'max="9999-12-31"')}
    ${field('unit',isRfb26(p)?'Minutos por entrada':'Minutos restantes por assunto','number',pref.unit||data.unit||'','min="1" max="6000"')}
@@ -1679,7 +1681,7 @@ function automaticLesson(t,slot){
    <p>Deixe as duas datas vazias para remover a pausa. A fila de flashcards mantém os vencimentos.</p>
    ${verifiedCycle(p,phase)?'<label><input type="checkbox" name="prioritize" value="yes" '+(pref.prioritize?'checked':'')+'> Usar o recorte até a prova ao aplicar. Assuntos adiados continuam no objetivo.</label>':''}
    <button class="primary" type="submit">Simular sem alterar</button></form>
-   <div id="mResult" aria-live="polite"></div></section>
+   <div id="mResult" aria-live="polite"></div></section></details>
    <section><details><summary>Explicar com IA</summary>
    <p>Texto opcional para colar na IA de sua escolha. Confira os totais antes de compartilhar. A interpretação pode conter erros e não altera sua agenda.</p>
    <textarea readonly rows="7" id="mPayload" style="width:100%"></textarea>
