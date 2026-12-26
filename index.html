@@ -9693,9 +9693,13 @@ window.hybridLimit=(slots,cap,active,items,load,count,ctx,p,key,now,cfg)=>{
 };
 window.mentorCloud=(()=>{
  const url='https://ep-wild-block-bn2wi70p.apirest.c-10.us-east-2.aws.neon.tech/neondb/rest/v1/rpc/mentor_sync94',key='mentor.neon.s94',entry='mentor-connected-v1';
- let sdk,enabled=false,working=false,applying=null,clock,last=Date.now(),message='Entre uma vez neste aparelho.',waiting=false;
- function panel(){return '<section class="box"><h2>Sincronização automática</h2><p id="syncLabel">'+esc(message)+'</p><form method="post" id="mentorSign" '+(enabled?'hidden':'')+'><input required type="email" autocomplete="email" placeholder="Seu e-mail" aria-label="E-mail" name="email"><input hidden name="code" inputmode="numeric" autocomplete="one-time-code" placeholder="Código do e-mail" aria-label="Código do e-mail"><button type="submit">Entrar</button></form></section>'}
- function status(s){message=s;const l=document.getElementById('syncLabel');if(l)l.textContent=s;const f=document.getElementById('mentorSign');if(f)f.hidden=enabled}
+ // mentor-session-recovery-v2: this flag is consent, not an authentication credential.
+ let enabled=false,loginNeeded=false,loginWorking=false,permissionBlocked=false,working=false,applying=null,clock,last=Date.now(),message='Entre uma vez neste aparelho.',waiting=false,forceSession=true,permissionProbe=false;
+ const ownerKey='mentor-connected-owner-v1';
+ const showLogin=()=>!enabled||loginNeeded;
+ function bindOwner(owner){if(!owner)throw Error('owner');const known=smallGet(ownerKey);if(known&&known!==owner)throw Error('owner');if(!known)smallSet(ownerKey,owner);if(smallGet(ownerKey)!==owner)throw Error('auth-storage')}
+ function panel(){return '<section class="box"><h2>Sincronização automática</h2><p id="syncLabel">'+esc(message)+'</p><form method="post" id="mentorSign" '+(showLogin()?'':'hidden')+'><input required type="email" autocomplete="email" placeholder="Seu e-mail" aria-label="E-mail" name="email"><input hidden name="code" inputmode="numeric" autocomplete="one-time-code" placeholder="Código do e-mail" aria-label="Código do e-mail"><button type="submit">Entrar</button></form></section>'}
+ function status(s){message=s;const l=document.getElementById('syncLabel');if(l)l.textContent=s;const f=document.getElementById('mentorSign');if(f)f.hidden=!showLogin()}
  function auth(){
   if(window.mentorAuth)return Promise.resolve(window.mentorAuth);
   window.loadMentorAuth();return Promise.resolve(window.mentorAuth)
@@ -9703,7 +9707,7 @@ window.mentorCloud=(()=>{
  document.addEventListener('submit',async e=>{
   const f=e.target;if(f.id!=='mentorSign')return;e.preventDefault();e.stopImmediatePropagation();
   const button=f.querySelector('button'),input=f.elements.code,email=f.elements.email.value.trim();
-  if(button.disabled)return;button.disabled=true;
+  if(button.disabled||loginWorking||working)return;button.disabled=true;loginWorking=true;
   try{
    const client=await auth();
    if(input.hidden){
@@ -9713,16 +9717,71 @@ window.mentorCloud=(()=>{
    }
    const r=await client.signIn.emailOtp({email,otp:input.value.trim()});input.value='';
    if(r.error||!r.data?.user?.emailVerified)throw Error();
-   enabled=true;smallSet(entry,'yes');status('Atualizando…');schedule(0)
-  }catch{status('Entrada não confirmada. Confira o e-mail e tente novamente.')}
-  finally{button.disabled=false}
+   const owner=r.data.user.id,known=smallGet(ownerKey);
+   if(!owner||known&&known!==owner){permissionBlocked=true;throw Error('owner')}
+   bindOwner(owner);enabled=true;loginNeeded=false;permissionBlocked=false;forceSession=true;smallSet(entry,'yes');status('Atualizando…');schedule(0)
+  }catch(e){status(e.message==='owner'?'Conta diferente da vinculada neste aparelho. Os estudos locais foram preservados.':e.message==='auth-storage'?'Não foi possível vincular a conta neste aparelho. Os estudos locais foram preservados.':'Entrada não confirmada. Confira o e-mail e tente novamente.')}
+  finally{button.disabled=false;loginWorking=false}
  },true);
+ // Use the SDK's verified session (the bundled Neon client injects the JWT into
+ // getSession.data.session.token). Older SDK token() can return a session object
+ // instead of data.token after getSession. Never persist a bearer or a cookie here.
+ function validJwt(token,owner){
+  if(typeof token!=='string'||!/^[-\w]+\.[-\w]+\.[-\w]+$/.test(token))return false;
+  try{
+   const raw=token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/');
+   const p=JSON.parse(atob(raw.padEnd(Math.ceil(raw.length/4)*4,'=')));
+   return p.sub===owner&&Number.isFinite(p.exp)&&p.exp>Date.now()/1000+5;
+  }catch{return false}
+ }
+ async function verifiedSession(client,fresh=false){
+  // X-Force-Fetch is recognized by the pinned Neon SDK and removed before
+  // dispatch; this avoids using a cached expired session on cold start/retry.
+  let s;
+  try{s=await client.getSession(fresh?{fetchOptions:{headers:{'X-Force-Fetch':'true'}}}:undefined)}
+  catch(e){if(e?.status===401)throw Error('auth');if(e?.status===403)throw Error('permission');throw Error('auth-network')}
+  if(s?.error){if(s.error.status===401)throw Error('auth');if(s.error.status===403)throw Error('permission');throw Error('auth-network')}
+  const session=s?.data?.session,user=s?.data?.user;
+  if(!session||!user)throw Error('auth');
+  if(!user.id||user.emailVerified!==true)throw Error('permission');
+  const known=smallGet(ownerKey);
+  if(known&&known!==user.id)throw Error('owner');
+  return {session,user};
+ }
+ async function bearer(client){
+  const fresh=forceSession;
+  let {session,user}=await verifiedSession(client,fresh);
+  const initialOwner=user.id;
+  let token=session.token;
+  if(!validJwt(token,user.id)){
+   // An opaque session credential is not a Data API JWT. Ask the provider
+   // for a JWT, accepting either of the two SDK response shapes, but not opaque tokens.
+   let t;
+   try{t=await client.token()}catch{throw Error('auth-network')}
+   token=[t?.data?.token,t?.data?.session?.token].find(x=>validJwt(x,user.id));
+   if(!token){
+    ({session,user}=await verifiedSession(client,true));
+    if(user.id!==initialOwner)throw Error('owner');
+    token=session.token;
+    if(!validJwt(token,user.id))throw Error('auth-network');
+   }
+  }
+  // Bind only after a confirmed, matching provider identity and usable JWT.
+  // Legacy opt-ins retain their history and sync metadata; no schema change.
+  bindOwner(user.id);
+  forceSession=false;loginNeeded=false;
+  return token
+ }
  async function request(body){
-  const client=await auth(),t=await client.token();
-  if(t.error&&!t.error.status)throw Error();
-  if(!t.data?.token){if(t.error?.status>=500)throw Error();throw Error('auth')}
-  const r=await fetch(url,{method:'POST',redirect:'error',cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(45000),headers:{'Content-Type':'application/json',Authorization:'Bearer '+t.data.token},body:JSON.stringify(body)});
-  if([401,403].includes(r.status))throw Error('auth');
+  const client=await auth(),token=await bearer(client);
+  const r=await fetch(url,{method:'POST',redirect:'error',cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(45000),headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify(body)});
+  if([401,403].includes(r.status)){
+   // Do not replay a potentially mutating RPC. First recheck identity; the
+   // next full synchronization will reread revisions before any write.
+   forceSession=true;await verifiedSession(client,true);
+   if(r.status===403){permissionProbe=true;throw Error('permission-probe')}
+   throw Error('auth-refresh')
+  }
   if(!r.ok)throw Error('network');
   const v=await r.json();if(!v||typeof v!=='object')throw Error('network');
   return v
@@ -9922,13 +9981,16 @@ window.mentorCloud=(()=>{
  }
  function blocked(){return storageBlocked||pendingWrites||studyReplacementBusy||driveBusy||document.querySelector('dialog[open]')||document.activeElement?.matches('input,textarea,[contenteditable=true]')}
  async function sync(){
-  if(!studyDB||!enabled)return;
+  if(!studyDB||!enabled||loginWorking||permissionBlocked||loginNeeded&&document.activeElement?.closest('#mentorSign'))return;
   if(!navigator.onLine){status('Sem internet. Envio pendente neste aparelho.');return}
   if(working){waiting=true;return}
   if(!stableState()){status('Aguardando a gravação local.');if(!storageBlocked)schedule(3000);return}
   working=true;let partial=false;
   try{
    status('Conferindo com o banco…');
+   // A 403 with a verified owner is not proof of revoked access. Recheck the
+   // same account against a read-only RPC before any further mutation.
+   if(permissionProbe){await head();permissionProbe=false}
    const rev=studyRev,local=copy(state),snapshot=JSON.stringify(local);
    const stable=()=>rev===studyRev&&!blocked()&&snapshot===JSON.stringify(state);
    const session=await focus(local,rev);
@@ -9981,7 +10043,11 @@ window.mentorCloud=(()=>{
    status('Conferido com o banco às '+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}))
   }catch(e){
    if(e.message==='retry'){status('Alterações pendentes. Tentando de novo…');schedule(3000)}
-   else if(e.message==='auth'){enabled=false;status('Entre novamente para continuar a sincronização.')}
+   else if(e.message==='auth'){forceSession=true;loginNeeded=true;status('Sessão não disponível. Entre novamente quando puder. Seu histórico permanece neste aparelho.')}
+   else if(e.message==='auth-storage'){permissionBlocked=true;status('Não foi possível vincular a conta neste aparelho. O histórico local foi preservado.')}
+   else if(e.message==='owner'||e.message==='permission'){permissionBlocked=true;status(e.message==='owner'?'Conta diferente da vinculada. O histórico local foi preservado.':'Acesso ao banco não autorizado. O histórico permanece neste aparelho.')}
+   else if(e.message==='permission-probe'){forceSession=true;status('Acesso ao banco não autorizado nesta tentativa. Histórico local preservado; verificando novamente.');schedule(12000)}
+   else if(e.message==='auth-refresh'||e.message==='auth-network'){forceSession=true;status('Conferindo sua sessão. Estudos preservados neste aparelho; nova tentativa automática.');schedule(12000)}
    else{status((partial?'Tempo conferido. ':'')+(driveToken?'Histórico pendente. Conferindo o Drive…':'Histórico pendente. Nova tentativa automática.'));schedule(12000);if(driveToken&&!driveBusy&&!driveRecoveryBlocked())void driveSync()}
   }finally{working=false;if(waiting){waiting=false;schedule(500)}}
  }
