@@ -1081,4 +1081,19 @@ async function run(){
  checks.push('viewport móvel: cinco destinos, menu Mais, busca e ausência de transbordamento horizontal');
  console.log(JSON.stringify({passed:checks.length,checks,records:'sintéticos',externalAccounts:false,browser:browser.version()},null,2));
 }
-run().catch(error=>{console.error(error);process.exitCode=1}).finally(async()=>{await browser?.close();server.close()});
+run().catch(error=>{console.error(error);process.exitCode=1}).finally(async()=>{await browser?.close();server.close()}).then(()=>{
+ // Exercise the new session path and the scroll/sync scenarios in the same
+ // isolated browser battery. Measurements are printed, not assumed from CI hardware.
+ if(process.exitCode)return;
+ const {spawnSync}=require('node:child_process');
+ const scenarios=[
+  ['session-completion-browser.cjs',{}],
+  ['sync-scroll-benchmark.cjs',{QA_RECEIVE:'0',QA_RUNNING:'0'}],
+  ['sync-scroll-benchmark.cjs',{QA_RECEIVE:'1',QA_RUNNING:'0'}],
+  ['sync-scroll-benchmark.cjs',{QA_RECEIVE:'0',QA_RUNNING:'1'}]
+ ];
+ for(const [script,overrides] of scenarios){
+  const result=spawnSync(process.execPath,[path.join(__dirname,script)],{stdio:'inherit',env:{...process.env,...overrides}});
+  if(result.error||result.status!==0){console.error('Falhou:',script,overrides,result.error||result.status);process.exitCode=1;break}
+ }
+});

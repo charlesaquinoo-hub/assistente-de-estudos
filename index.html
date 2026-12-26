@@ -331,6 +331,8 @@ dialog.studyMoreDialog{width:min(430px,calc(100vw - 24px));max-height:calc(100vh
 #topicGroups [hidden],#topicSearchEmpty[hidden],#topicSearchClear[hidden],#topicReferences[hidden]{display:none!important}
 @media(max-width:620px){#topicGroups>details{padding:14px}#topicGroups .topicActions button,#topicGroups .stageLabel select{min-height:44px}.topicSearchControl button{padding-inline:10px}.topicTools .switcher button{font-size:.875rem;padding-inline:9px}}
 /* Contagem regressiva: número e controles legíveis no celular. */
+.timerCompletion{display:flex;align-items:center;gap:8px;font-size:14px;margin:0 0 8px;cursor:pointer}
+.timerCompletion input{margin:0;min-width:18px;min-height:18px;flex:none}
 .timerBox.timerCountdown strong#focusClock{font-size:clamp(2.55rem,10vw,4rem);line-height:1.02;font-variant-numeric:tabular-nums}
 .sessionLead [data-act="countdown"],.sessionLead [data-act="countdownReview"]{font-size:1.04rem;min-height:44px;font-weight:650}
 
@@ -5233,6 +5235,9 @@ function checkTimerTime(t,owner){
    return 'timerChecked';
   });
 }
+// This is only a transient form choice, never a study-status field.
+let timerCompletionDraft=null;
+function timerCompletionKey(t){return t.sessionId||t}
 function timerView(){
  const owner=state.plans.find(p=>p.timer),t=state.freeTimer||(owner&&watch(owner));if(!t)return '';
  const topic=owner&&state.topics.find(x=>x.id===t.id);
@@ -5242,7 +5247,8 @@ function timerView(){
    (t.since?'O tempo está em conferência. A contagem não foi retomada aqui.':'Pausada em '+clock(t.ms)+'.')+
    '</p></div><div class="actions">'+btn('Conferir tempo e assumir','timerAdjust','',true)+'</div></section>'
  }
- return '<section class="timerBox'+(t.countdown?' timerCountdown':'')+'"><div><small>'+esc(owner?(t.countdown?'Regressivo':'Crescente')+' · '+(topic?.name||owner.name):'Sessão sem vínculo')+'</small><strong id="focusClock">'+focusClockText(t)+'</strong></div><div class="actions">'+btn(t.since?'Pausar':'Retomar','timerToggle','',!t.since)+btn('Parar e salvar','timerFinish')+btn('Corrigir tempo','timerAdjust')+btn('Descartar sessão','timerDiscard')+(owner?btn(t.countdown?'Mudar para crescente':'Mudar para regressivo','timerMode'):'')+(t.goalMs?btn('Editar meta','timerGoal'):'')+'</div></section>'
+ const completion=owner&&topic&&!t.review&&owner.ids.includes(t.id)&&owner.stages?.[t.id]!==2?'<label class="timerCompletion"><input type="checkbox" id="timerCompleteTopic" '+(timerCompletionDraft===timerCompletionKey(t)?'checked':'')+'> Concluir assunto ao salvar</label>':'';
+ return '<section class="timerBox'+(t.countdown?' timerCountdown':'')+'"><div><small>'+esc(owner?(t.countdown?'Regressivo':'Crescente')+' · '+(topic?.name||owner.name):'Sessão sem vínculo')+'</small><strong id="focusClock">'+focusClockText(t)+'</strong></div><div>'+completion+'<div class="actions">'+btn(t.since?'Pausar':'Retomar','timerToggle','',!t.since)+btn('Parar e salvar','timerFinish')+btn('Corrigir tempo','timerAdjust')+btn('Descartar sessão','timerDiscard')+(owner?btn(t.countdown?'Mudar para crescente':'Mudar para regressivo','timerMode'):'')+(t.goalMs?btn('Editar meta','timerGoal'):'')+'</div></div></section>'
 }
 function startFocus(id,review=false,slotRef,goalMinutes=0,reviewReminder=false){
  if(state.freeTimer||state.plans.some(p=>p.timer)||storageBlocked||studyReplacementBusy)return false;
@@ -5259,7 +5265,7 @@ function startFocus(id,review=false,slotRef,goalMinutes=0,reviewReminder=false){
  p.timer={id,date,sessionId:crypto.randomUUID(),ms:0,since:Date.now(),block,...(ahead?{ahead:{activity:ahead.activity||'theory',mixed:!!ahead.mixed,discursive:!!ahead.discursive}}:{}),...(review?{review:true}:{}),...(reviewReminder?{reviewReminder:true}:{}),...(goalMinutes?{goalMs:goalMinutes*60000,countdown:true}:{})};claimTimer(p.timer);if(!goalMinutes)persist();return true
 }
 let latestReceipt=0;
-function timerAction(action){
+function timerAction(action,completeTopic=false){
  const owner=state.plans.find(p=>p.timer),free=state.freeTimer,t=free||(owner&&watch(owner));if(!t||studyReplacementBusy)return;const now=Date.now(),ms=elapsed(t,now);
  if(timerPending(t)||action==='timerAdjust'||action==='timerFinish'&&(ms>=120*60000||ms<60000)&&(t.since||t.checkedMs!==ms)){
   checkTimerTime(t,owner);return
@@ -5303,10 +5309,14 @@ function timerAction(action){
  if(!t.reviewReminder||ms>0)(owner.focusHistory??=[]).push({id:t.id,ms,...(Object.keys(t.dailyMs||{}).length>1?{dailyMs:t.dailyMs}:{}),date:t.date,ended:now,...(t.sessionId?{sessionId:t.sessionId}:{}),...(part?{partId:part}:{}),...(kind?.mixed?{mixed:true}:kind?.discursive?{discursive:true}:{}),...(kind?.activity?{activity:kind.activity}:{}),
   ...(t.review?{review:true,reviewDone:false}:{})});
  if(slot&&!t.review)slot.done=true;
+ // Save the canonical stage and the session in the SAME history write.
+ const completed=completeTopic&&ms>0&&!t.review&&owner.ids.includes(t.id)&&owner.stages?.[t.id]!==2;
+ const completionEvent=completed?journeySaveStages(t.id,2,owner,true):null;
  delete owner.timer;
  const viewPlan=plan(),viewTab=tab,receiptId=++latestReceipt;
  const saved=persist(true);
- const message=t.review?'Tempo salvo · confirme a revisão somente se terminou.':slot?'Bloco feito':pending.length?'Sessão parcial · '+Math.ceil((pending[0].min*60000-ms-prior)/60000)+' min abaixo da duração do bloco':'Sessão registrada';
+ if(completionEvent)journeyCelebrateSaved(owner,completionEvent,saved);
+ const message=(t.review?'Tempo salvo · confirme a revisão somente se terminou.':slot?'Bloco feito':pending.length?'Sessão parcial · '+Math.ceil((pending[0].min*60000-ms-prior)/60000)+' min abaixo da duração do bloco':'Sessão registrada')+(completed?' · Assunto concluído':'');
  saved.then(()=>{
   if(storageBlocked||receiptId!==latestReceipt||viewPlan!==plan()||viewTab!==tab||(state.freeTimer||state.plans.some(p=>p.timer))||!state.plans.includes(owner))return;
   const notice=document.querySelector('#sessionReceipt');
@@ -5841,14 +5851,16 @@ function journeyGroupControls(groups,block){
   return '<div class="actions">'+btn('Concluir matéria: '+g.subject,'journeyClose',g.key)+'</div><small>Encerre a matéria quando terminar o conteúdo que planejou estudar.</small>';
  }).join('');
 }
-function journeySaveStages(id,value){
- const p=plan(),items=syllabusTopics();
+function journeySaveStages(id,value,p=plan(),defer=false){
+ // Inactive owners can be finished from the same timer, without changing the active objective.
+ const items=p===plan()?syllabusTopics():[];
  if(!p.ids.includes(id)||![0,1,2].includes(value))return;
  const before=journeySnapshot(p,items);
  if(value!==2){const g=journeyGroups(p,items).find(g=>g.members.some(t=>t.id===id));if(g&&p.journeyClosed)delete p.journeyClosed[g.key]}
  (p.stages??={})[id]=value;
  const event=journeyTransition(before,journeySnapshot(p,items));
- journeyPersist(p,event);
+ if(!defer)journeyPersist(p,event);
+ return event;
 }
 function journeyCloseSubject(key){
  if(tab!=='Assuntos')return;
@@ -5866,6 +5878,9 @@ function journeyPersist(p,event){
  const open=[...document.querySelectorAll('#screen details')].map(d=>d.open);
  const saved=persist();
  document.querySelectorAll('#screen details').forEach((d,i)=>d.open=!!open[i]);
+ journeyCelebrateSaved(p,event,saved);
+}
+function journeyCelebrateSaved(p,event,saved){
  if(!event||!celebrationsEnabled())return;
  const token=journeyEpoch;
  saved.then(()=>{
@@ -6353,6 +6368,10 @@ function manageAsset(key,remove){
  practice=null;pairing=null;return true})
 }
 document.addEventListener('change',e=>{
+ if(e.target.id==='timerCompleteTopic'){
+  const t=state.plans.find(p=>p.timer)?.timer;
+  timerCompletionDraft=e.target.checked&&t?timerCompletionKey(t):null;
+ }
  if(e.target.dataset.stage)journeySaveStages(e.target.dataset.stage,Number(e.target.value));
  if(e.target.id==='catalogKind'){collectionKind=e.target.value;catalogPage=0;render()}
  if(e.target.id==='catalogSubject'){collectionSubject=e.target.value;catalogPage=0;render()}
@@ -6663,10 +6682,26 @@ function driveRecoverySummary(snapshot){
  return {plans:plans.length,cards:snapshot?.cards?.length||0,logs:snapshot?.logs?.length||0,focus:plans.reduce((n,p)=>n+(p.focusHistory?.length||0),snapshot?.freeFocusHistory?.length||0),quizzes:plans.reduce((n,p)=>n+(p.quizHistory?.length||0),0),reviewDays:snapshot?.reviewDays?.length||0};
 }
 // Keep an open form/menu intact, then show any history received meanwhile.
-let driveViewPending=false;
-function refreshDriveView(){driveViewPending=!!document.querySelector('dialog[open]');if(!driveViewPending)render()}
+let driveViewPending=false,syncInteractionAt=-Infinity,driveViewClock;
+const syncQuiet=()=>performance.now()-syncInteractionAt>=160;
+for(const type of ['scroll','wheel','touchstart','pointerdown'])addEventListener(type,()=>{syncInteractionAt=performance.now()},{passive:true,capture:true});
+async function waitSyncQuiet(){
+ // Never hold the editing lock while waiting for scrolling/touch to settle.
+ const start=performance.now();
+ while(!syncQuiet()){
+  if(performance.now()-start>3000)throw Error('retry');
+  await new Promise(ok=>setTimeout(ok,160));
+ }
+}
+function refreshDriveView(){
+ clearTimeout(driveViewClock);
+ driveViewPending=!!document.querySelector('dialog[open]')||!!document.activeElement?.matches('input,textarea,[contenteditable=true]')||!syncQuiet();
+ if(!driveViewPending){render();return}
+ if(!syncQuiet())driveViewClock=setTimeout(()=>{if(driveViewPending)refreshDriveView()},180);
+}
 function flushDriveView(event){if(driveViewPending&&event.target?.tagName==='DIALOG')refreshDriveView()}
 document.addEventListener('close',flushDriveView,true);
+document.addEventListener('focusout',()=>{if(driveViewPending)setTimeout(()=>{if(driveViewPending)refreshDriveView()},0)},true);
 
 function drivePanel(){
  return (typeof mentorCloud==='undefined'?'':mentorCloud.panel())+'<section class="box driveSettings" id="drivePanel"><h2>Seus estudos em outros aparelhos</h2><p>Conecte ao Google Drive para sincronizar seu histórico e seu acervo. Use a mesma conta e configuração nos seus aparelhos.</p><p id="driveStatus" role="status">'+esc(driveMessage||(driveRecoveryBlocked()?'Sincronização pausada para conferir os históricos.':'Desconectado'))+'</p><div class="actions">'+(driveToken?btn('Sincronizar agora','driveSync','',true)+btn('Desconectar','driveOff')+btn('Medir histórico no Drive','driveMeasure'):btn('Conectar ao Drive','driveConnect','',true))+'</div><p class="sub" id="driveHistoryMeasure" role="status">'+esc(driveHistoryLabel())+'</p><div id="driveRecovery" hidden><p class="sub" id="driveRecoveryHelp"></p><div class="actions">'+btn('Conferir e resolver','driveRecover','',true)+'</div></div><details class="advancedSettings"><summary>Configuração avançada da conexão</summary><p class="sub">Necessária na primeira conexão deste navegador. Se já usa o aplicativo em outro aparelho, utilize o mesmo ID público da configuração de lá.</p><label>ID público OAuth do Estudos<input id="driveClient" value="'+esc(smallGet('estudos-oauth')||'')+'" placeholder="….apps.googleusercontent.com" autocomplete="off" spellcheck="false"></label></details></section>';
@@ -8115,7 +8150,11 @@ document.onclick=e=>{const b=e.target.closest('[data-act]');if(!b)return;const i
   return
  }
  case 'studyResumePoint':editStudyResumePoint(id);return;
- case 'resetJourneyTime':resetJourneyTime();return;case 'timerGoal':focusGoal();return;case 'timerAdjust':case 'timerMode':case 'timerToggle':case 'timerDiscard':case 'timerFinish':timerAction(b.dataset.act);return;
+ case 'resetJourneyTime':resetJourneyTime();return;case 'timerGoal':focusGoal();return;case 'timerAdjust':case 'timerMode':case 'timerToggle':case 'timerDiscard':case 'timerFinish':{
+  timerAction(b.dataset.act,b.dataset.act==='timerFinish'&&!!document.getElementById('timerCompleteTopic')?.checked);
+  if(!state.plans.some(p=>p.timer))timerCompletionDraft=null;
+  return
+ }
  case 'pilotSwitch':{
   if(plan().timer||state.freeTimer){alert('Finalize a sessão antes de mudar a distribuição.');return}
   const mode=smallGet('mentor-distribuicao')==='anterior'?'alternada':'anterior';
@@ -9826,19 +9865,19 @@ window.mentorCloud=(()=>{
   }
   parts.root=JSON.stringify({meta,arrays});return parts
  }
- function decode(parts){
+ function decodeRaw(parts){
   const {meta,arrays}=JSON.parse(parts.root);
   for(const [k,n] of arrays){
    if(['constructor','__proto__','prototype'].includes(k)||!Number.isSafeInteger(n)||n<0||n>1000000)throw Error('invalid');
    meta[k]=Array.from({length:n},(_,i)=>JSON.parse(parts['a/'+k+'/'+i]))
   }
-  return validate(meta)
+  return meta
  }
  function diff(a,b){
   const out={};for(const k of new Set([...Object.keys(a),...Object.keys(b)]))if(a[k]!==b[k])out[k]=b[k]??null;return out
  }
  function empty(x){return !x.topics.length&&!x.logs.length&&!x.cards.length&&x.plans.length===1&&x.plans[0].setupOnly&&!x.freeTimer&&!x.freeFocusHistory?.length&&!x.notes?.length}
- function combine(base,local,remote){
+ async function combine(base,local,remote,cpu){
   if(!remote)return local;
   if(!base&&empty(local))return remote;
   if(!base&&empty(remote))return local;
@@ -9864,7 +9903,7 @@ window.mentorCloud=(()=>{
     p.timer=q.timer=p.timer.ms>q.timer.ms?p.timer:q.timer
    }
   }
-  const merged=driveMerge(base,local,remote);
+  const merged=await cpu.run('merge',base,local,remote);
   for(const p of merged.plans){
    if(p.timer?.sessionId&&p.focusHistory?.some(f=>f.sessionId===p.timer.sessionId)){
     if(p.timer.since||p.timer.ms>p.focusHistory.find(f=>f.sessionId===p.timer.sessionId).ms)throw Error('timer');
@@ -9874,7 +9913,7 @@ window.mentorCloud=(()=>{
   return validate(merged)
  }
  // A foreground pause is a separate, small, compare-and-swap exchange.
- const utf=new TextEncoder(),copy=x=>JSON.parse(JSON.stringify(x));
+ const utf=new TextEncoder();
  async function digest(s){return [...new Uint8Array(await crypto.subtle.digest('SHA-256',utf.encode(s)))].map(v=>v.toString(16).padStart(2,'0')).join('')}
  const stableState=()=>!storageBlocked&&!pendingWrites&&!studyReplacementBusy&&!driveBusy;
  function slotsOf(x){
@@ -9887,7 +9926,7 @@ window.mentorCloud=(()=>{
   return out
  }
  function focusMerge(x,events,old){
-  let conflict=false;
+  let conflict=false,changed=false;
   const own=slotsOf(x);
   for(const [id,value] of Object.entries(events)){
    const {plan:name,v,done}=JSON.parse(value);
@@ -9901,17 +9940,17 @@ window.mentorCloud=(()=>{
      if(t.since&&!timerPending(t)||t.ms>v.ms){conflict=true;continue}
      delete p.timer
     }
-    (p.focusHistory??=[]).push(v);continue
+    (p.focusHistory??=[]).push(v);changed=true;continue
    }
    if(t?.sessionId===id){
     if(t.since&&!timerPending(t)||t.ms>v.ms)continue;
     if(t.ms===v.ms&&JSON.stringify(own[id])!==old[id]&&(!t.since||t.runKey!==v.runKey))continue
    }else if(t||x.freeTimer||x.plans.some(q=>q.timer)){conflict=true;continue}
-   p.timer=v
+   if(!equalStudy(p.timer,v)){p.timer=v;changed=true}
   }
-  return conflict
+  return {conflict,changed}
  }
- async function focus(local,rev,saved,remote){
+ async function focus(local,rev,saved,remote,snapshot,steady){
   const fk=key+'.focus';
   if(!Number.isSafeInteger(remote.revision)||remote.revision<saved.revision||!remote.delta)throw Error('invalid');
   const events={...saved.events,...remote.delta},changes={};
@@ -9934,19 +9973,26 @@ window.mentorCloud=(()=>{
    const confirmed={...saved.events,...check.delta};if(check.revision!==revision||!check.delta||Object.keys(confirmed).length!==Object.keys(events).length||Object.keys(events).some(k=>confirmed[k]!==events[k]))throw Error('retry')
   }
   if(!stableState()||rev!==studyRev)throw Error('retry');
-  const x=structuredClone(local);
-  const conflict=focusMerge(x,events,saved.events);
-  if(!equalStudy(x,local)){
+  // Focus exchange only changes timers and focus-history arrays. Copy those
+  // containers first; clone/validate the full history only for an actual receive.
+  const x={...local,plans:local.plans.map(p=>({...p,...(p.focusHistory?{focusHistory:p.focusHistory.slice()}:{})}))};
+  const {conflict,changed}=focusMerge(x,events,saved.events);
+  if(changed){
    if(blocked())throw Error('retry');
-   const valid=validate(x);
+   await waitSyncQuiet();
+   if(!steady()||blocked())throw Error('retry');
+   const valid=validate(structuredClone(x));
    await createStudyCheckpoint('antes-restauracao',local);
-   if(blocked()||rev!==studyRev||!equalStudy(copy(state),local))throw Error('retry');
+   await waitSyncQuiet();
+   // Synchronous exact comparison at the atomic replacement boundary protects
+   // even a state mutation that has not yet reached the persistence queue.
+   if(!steady()||blocked()||snapshot!==JSON.stringify(state))throw Error('retry');
    const release=lockStudyEditing();studyReplacementBusy=true;
-   try{await dbWrite(valid,driveBase,valid.plans);state=valid;driveEdit++;render()}finally{studyReplacementBusy=false;release()}
-   queueDrive();schedule(300)
+   try{await dbWrite(valid,driveBase,valid.plans);state=valid;driveEdit++}finally{studyReplacementBusy=false;release()}
+   refreshDriveView();queueDrive();schedule(300)
   }
   if(revision!==saved.revision)await saveMeta(fk,{revision,events});
-  return {changed:!equalStudy(x,local),conflict,events,revision}
+  return {changed,conflict,events,revision}
  }
  function saveMeta(k,v){return new Promise((ok,no)=>{
   const tx=studyDB.transaction('records','readwrite');tx.objectStore('records').put(v,k);tx.oncomplete=ok;tx.onabort=no
@@ -9969,8 +10015,7 @@ window.mentorCloud=(()=>{
   }
   return blocks
  }
- async function unpack(ids,cache){
-  const parts=Object.create(null);let chunks=[];
+ async function unpack(ids,cache,cpu){
   // At most four missing immutable blocks in flight, preserving ordered
   // decompression. Every block is checked against its content hash.
   const bodies=new Map();
@@ -9983,6 +10028,10 @@ window.mentorCloud=(()=>{
     bodies.set(id,body)
    }))
   }
+  return {parts:await cpu.run('unpack',ids,[...bodies]),blocks:[...bodies]}
+ }
+ async function unpackBodies(ids,entries){
+  const parts=Object.create(null),bodies=new Map(entries);let chunks=[];
   async function flush(){
    if(!chunks.length)return;
    const group=await new Response(new Blob(chunks).stream().pipeThrough(new DecompressionStream('gzip'))).json();
@@ -9994,15 +10043,15 @@ window.mentorCloud=(()=>{
    if(body[0]==='s')await flush();
    chunks.push(Uint8Array.from(atob(body.slice(1)),c=>c.charCodeAt(0)))
   }
-  await flush();return {parts,blocks:[...bodies]}
+  await flush();return parts
  }
  async function head(known=0){
   const h=await request({op:'head',arg:{known}});
   if(!Number.isSafeInteger(h.revision)||h.revision<known)throw Error('invalid');
   return {revision:h.revision,ids:h.revision===known?[]:JSON.parse(h.delta.manifest)}
  }
- async function upload(parts,prior,known){
-  const blocks=await pack(parts),ids=blocks.map(b=>b.id),existing=new Set(prior);
+ async function upload(blocks,prior,known){
+  const ids=blocks.map(b=>b.id),existing=new Set(prior);
   const missing=blocks.filter(b=>!existing.has(b.id));let sent=0;
   for(const b of missing){
    if(missing.length>3)status('Enviando alterações ('+sent+'/'+missing.length+')…');
@@ -10014,6 +10063,41 @@ window.mentorCloud=(()=>{
   const check=await head();
   if(check.revision!==done.revision||!equalStudy(check.ids,ids))throw Error('retry');
   return {...check,blocks:blocks.map(b=>[b.id,b.body])}
+ }
+
+
+ // Serialize, compare, merge and compress off the UI thread. No account data
+ // leaves this local Worker; the existing authenticated request/CAS remains here.
+ // The synchronous fallback retains compatibility where Worker creation is unavailable.
+ let cpuPrepared;
+ async function cpuOperation(op,args){
+  if(op==='snapshot'){const snapshot=JSON.stringify(args[0]);return {snapshot,hash:await digest(snapshot)}}
+  if(op==='equal')return equalStudy(...args);
+  if(op==='decode')return decodeRaw(args[0]);
+  if(op==='merge')return driveMerge(...args);
+  if(op==='pack')return pack(args[0]);
+  if(op==='unpack')return unpackBodies(...args);
+  if(op==='prepare'){const target=encode(typeof args[0]==='string'?JSON.parse(args[0]):args[0]),changes=Object.keys(diff(args[1],target)).length;cpuPrepared=target;return {changes,blocks:changes?await pack(target):[]}}
+  if(op==='prepared'){const target=cpuPrepared;cpuPrepared=undefined;return target}
+  throw Error('invalid')
+ }
+ const yieldSyncUi=()=>new Promise(ok=>setTimeout(ok,0));
+ function openCloudCpu(){
+  const source='let cpuPrepared;const utf=new TextEncoder(),equalStudy='+equalStudy.toString()+';\n'+[digest,encode,decodeRaw,diff,pack,unpackBodies,mergeMentor28,driveMerge,cpuOperation].map(f=>f.toString()).join('\n')+'\nself.onmessage=async({data:{op,args}})=>{try{self.postMessage({value:await cpuOperation(op,args)})}catch(e){self.postMessage({error:e.message||"invalid"})}}';
+  let worker,url;
+  try{url=URL.createObjectURL(new Blob([source],{type:'text/javascript'}));worker=new Worker(url)}
+  catch(e){if(url)URL.revokeObjectURL(url);return {run:async(op,...args)=>{await yieldSyncUi();return cpuOperation(op,args)},close(){cpuPrepared=undefined}}}
+  return {
+   async run(op,...args){await yieldSyncUi();return new Promise((resolve,reject)=>{
+    let timer;
+    const finish=(fn,value)=>{clearTimeout(timer);worker.onmessage=worker.onerror=worker.onmessageerror=null;setTimeout(()=>fn(value),0)};
+    const fail=()=>finish(reject,Error('sync-worker'));
+    timer=setTimeout(fail,30000);worker.onerror=worker.onmessageerror=fail;
+    worker.onmessage=({data})=>data.error?finish(reject,Error(data.error)):finish(resolve,data.value);
+    try{worker.postMessage({op,args})}catch(e){finish(reject,e)}
+   })},
+   close(){worker.terminate();URL.revokeObjectURL(url)}
+  }
  }
 
  function schedule(delay=300){clearTimeout(clock);clock=setTimeout(sync,delay)}
@@ -10034,7 +10118,7 @@ window.mentorCloud=(()=>{
   if(!navigator.onLine){status('Sem internet. Envio pendente neste aparelho.');return}
   if(working){waiting=true;return}
   if(!stableState()){status('Aguardando a gravação local.');if(!storageBlocked)schedule(250);return}
-  working=true;cycleBearer=null;cycleOwner=null;let partial=false,busyBadge;
+  working=true;cycleBearer=null;cycleOwner=null;let partial=false,busyBadge,cpu;
   try{
    // Avoid flashing the indicator on every successful periodic revision
    // check. If it takes longer, show that work is happening.
@@ -10043,9 +10127,15 @@ window.mentorCloud=(()=>{
    // A 403 with a verified owner is not proof of revoked access. Recheck the
    // same account against a read-only RPC before any further mutation.
    if(permissionProbe){await head();permissionProbe=false}
-   const rev=studyRev,snapshot=JSON.stringify(state),localHash=await digest(snapshot);
-   const steady=()=>rev===studyRev&&stableState()&&snapshot===JSON.stringify(state);
+   const rev=studyRev,edit=driveEdit,source=state;
+   cpu=openCloudCpu();
+   const {snapshot,hash:localHash}=await cpu.run('snapshot',source);
+   // Persist increments the edit generation immediately, not just after disk I/O.
+   // Check it after every asynchronous boundary; isolate each byte-exact check
+   // in its own task before receipts and recheck immediately before replacement.
+   const steady=()=>rev===studyRev&&edit===driveEdit&&source===state&&stableState();
    const stable=()=>steady()&&!blocked();
+   const exact=async()=>{await yieldSyncUi();return steady()&&snapshot===JSON.stringify(state)};
    const [cursor,dirty]=await Promise.all([studyCheckpointRead(key+'.cursor'),studyCheckpointRead(key+'.dirty')]);
    // Check the two revision cursors before reading the large local memo.
    // A missing/changed cursor falls through to the established merge path.
@@ -10057,6 +10147,7 @@ window.mentorCloud=(()=>{
     if(!steady()){schedule();return}
     if(!Number.isSafeInteger(focusRemote.revision)||focusRemote.revision<cursor.focusRev||!focusRemote.delta)throw Error('invalid');
     if(remote.revision===cursor.history&&focusRemote.revision===cursor.focusRev&&!Object.keys(focusRemote.delta).length){
+     if(!await exact()){schedule();return}
      retryCount=0;status('Conferido com o banco às '+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}));return
     }
    }
@@ -10067,8 +10158,10 @@ window.mentorCloud=(()=>{
    if(!proven||cursor.history!==saved.revision||cursor.focusRev!==focusSaved.revision)[remote,focusRemote]=await readCursors(saved.revision,focusSaved.revision);
    if(!steady()){schedule();return}
    if(!Number.isSafeInteger(focusRemote.revision)||focusRemote.revision<focusSaved.revision||!focusRemote.delta)throw Error('invalid');
+   await yieldSyncUi();if(!steady()){schedule();return}
    const local=JSON.parse(snapshot);
-   const session=await focus(local,rev,focusSaved,focusRemote);
+   if(!await exact()){schedule();return}
+   const session=await focus(local,rev,focusSaved,focusRemote,snapshot,steady);
    partial=Object.keys(session.events).length>0&&!session.conflict;
    if(session.changed){status('Tempo recebido. Conferindo o restante…');return}
    if(!stable()){status('Alterações pendentes.');schedule(4000);return}
@@ -10079,50 +10172,61 @@ window.mentorCloud=(()=>{
    if(remote.revision!==saved.revision){
     // Legacy checkpoints contain parts but no compressed blocks. Rebuild
     // once locally; only matching immutable hashes are reusable.
-    if(!blocks.length&&saved.revision)blocks=(await pack(saved.parts)).map(b=>[b.id,b.body]);
-    const received=await unpack(remote.ids,new Map(blocks));
+    if(!blocks.length&&saved.revision)blocks=(await cpu.run('pack',saved.parts)).map(b=>[b.id,b.body]);
+    const received=await unpack(remote.ids,new Map(blocks),cpu);
     parts=received.parts;blocks=received.blocks
    }
    if(!remote.revision&&empty(local)){status(session.conflict?'Há tempo no banco. Aguardando o objetivo.':'Conectado. Ainda sem histórico no banco.');return}
-   const base=saved.revision?decode(saved.parts):null;
+   const base=saved.revision?validate(await cpu.run('decode',saved.parts)):null;
    let next;
-   try{next=combine(base,structuredClone(local),remote.revision?decode(parts):null)}
+   try{next=await combine(base,remote.revision?structuredClone(local):local,remote.revision?validate(await cpu.run('decode',parts)):null,cpu)}
    catch{status((partial?'Tempo conferido. ':'')+'Históricos diferentes. Cópias preservadas, conciliação pendente.');return}
-   const updated=!equalStudy(next,local);
+   const updated=next!==local&&!await cpu.run('equal',next,local);
    if(updated){
+    await waitSyncQuiet();
+    if(!stable()){schedule();return}
     await createStudyCheckpoint('antes-restauracao',local);
     if(!stable()){schedule();return}
    }
-   const target=encode(next),changes=diff(parts,target);
+   const {changes,blocks:packed}=await cpu.run('prepare',updated?next:snapshot,parts);
    let revision=remote.revision,ids=revision===saved.revision?saved.ids:remote.ids;
-   if(Object.keys(changes).length){
-    if(!stable()){schedule();return}
-    const result=await upload(target,ids,revision);
+   if(changes){
+    if(!stable()||!await exact()||!stable()){schedule();return}
+    const result=await upload(packed,ids,revision);
     revision=result.revision;ids=result.ids;blocks=result.blocks
    }
    if(!stable()){schedule();return}
    if(updated||revision!==saved.revision){
+    // The network receipt is ready. Defer the large local memo/IDB serialization
+    // to a short quiet window; do not lock or suppress any user input meanwhile.
+    await waitSyncQuiet();if(!stable()){schedule();return}
+    const target=await cpu.run('prepared');
+    if(!stable()){schedule();return}
     const credits=new Map(globalThis.mentorCredits);
     for(const p of next.plans)for(const f of p.focusHistory||[])if(f.credit9530&&!credits.has(f.credit9530)&&!f.sessionId&&!f.manualId&&!f.dailyMs)
      credits.set(f.credit9530,JSON.stringify([f.id,f.ended,f.date,f.ms]));
     const memo={revision,ids,parts:target,credits:[...credits],blocks};
     if(updated){
+     await waitSyncQuiet();
+     if(!stable()||snapshot!==JSON.stringify(state)){schedule();return}
      const release=lockStudyEditing();studyReplacementBusy=true;applying=memo;
-     try{await dbWrite(next,driveBase,next.plans);state=next;driveEdit++;globalThis.mentorCredits=credits;render()}
+     try{await dbWrite(next,driveBase,next.plans);state=next;driveEdit++;globalThis.mentorCredits=credits}
      finally{applying=null;studyReplacementBusy=false;release()}
-     queueDrive()
-    }else await new Promise((ok,no)=>{
+     refreshDriveView();queueDrive()
+    }else {await waitSyncQuiet();if(!stable()){schedule();return}
+     await new Promise((ok,no)=>{
      const tx=studyDB.transaction('records','readwrite'),st=tx.objectStore('records'),req=st.get('history');
      req.onsuccess=()=>{if((req.result?.rev||0)!==rev){tx.abort();return}st.put(memo,key);st.delete(key+'.dirty')};
      tx.oncomplete=ok;tx.onabort=no
-    })
+    })}
    }
    if(updated||!stable()){status('Conferindo alterações…');schedule(100);return}
    if(session.conflict){status('Sessão pendente de conferência. Cópias preservadas.');return}
    const proof=await head(revision);
    if(!stable()||proof.revision!==revision){status('Alterações pendentes.');schedule();return}
+   await waitSyncQuiet();if(!stable()||!await exact()||!stable()){schedule();return}
    await finishCursor(rev,localHash,revision,session.revision);
-   if(!steady()){schedule();return}
+   if(!await exact()){schedule();return}
    retryCount=0;status('Conferido com o banco às '+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}))
   }catch(e){
    if(e.message==='retry'){status('Alterações pendentes. Tentando de novo…');retrySoon()}
@@ -10133,7 +10237,7 @@ window.mentorCloud=(()=>{
    else if(e.message==='sync-timeout'){forceSession=true;status('Sincronização pendente: resposta demorou. Estudos preservados; tentando novamente.');retrySoon()}
    else if(e.message==='auth-refresh'||e.message==='auth-network'){forceSession=true;status('Conferindo sua sessão. Estudos preservados neste aparelho; nova tentativa automática.');retrySoon()}
    else{status((partial?'Tempo conferido. ':'')+(driveToken?'Histórico pendente. Conferindo o Drive…':'Histórico pendente. Nova tentativa automática.'));retrySoon();if(driveToken&&!driveBusy&&!driveRecoveryBlocked())void driveSync()}
-  }finally{clearTimeout(busyBadge);cycleBearer=null;cycleOwner=null;working=false;if(waiting){waiting=false;schedule(200)}}
+  }finally{cpu?.close();clearTimeout(busyBadge);cycleBearer=null;cycleOwner=null;working=false;if(waiting){waiting=false;schedule(200)}}
  }
  function start(){
   if(!studyDB||storageBlocked)return;
