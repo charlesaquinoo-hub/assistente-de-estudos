@@ -2359,7 +2359,7 @@ function installOfficialProgram(data) {
 }
 function referenceRanking() {
  const entries=historicalReferenceEntries(),p=plan(),allowed=historicalReferenceAllowed(p),items=studyItems();
- return '<details class="box" data-historical-reference><summary>Consultar o ranking de Auditor-Fiscal · '+entries.length+' itens</summary><p>Referência histórica de Auditor-Fiscal da Receita Federal. Cada percentual pertence à amostra da matéria indicada no PDF; não é peso oficial nem previsão da próxima prova. Duas tabelas informam somente a ordem dos capítulos.</p><p>'+ (allowed?'Escolha uma categoria e confira sua correspondência com um assunto do seu edital. O vínculo exige seleção e confirmação; nenhuma associação é feita pelo nome.':'Consulta disponível. Para vincular percentuais, selecione um objetivo de Auditor-Fiscal da Receita Federal. Esta referência não altera o plano de Analista ou de outro cargo.')+'</p>'+rankingAFRFB.map((page,pageIndex)=>'<details><summary>'+esc(page.subject)+' · p. '+page.page+'</summary><ol>'+entries.filter(row=>row.pageIndex===pageIndex).map(row=>{
+ return '<details class="box" data-historical-reference><summary>'+(allowed?'Ranking histórico de Auditor-Fiscal':'Outro cargo · Auditor-Fiscal da Receita Federal')+' · '+entries.length+' itens</summary><p>Referência histórica de Auditor-Fiscal da Receita Federal. '+(allowed?'Confiança para a próxima prova não avaliada.':'Confiança para este objetivo não comprovada. Só para consulta.')+' '+entries.filter(e=>e.value!==null).length+' itens com percentual e '+entries.filter(e=>e.value===null).length+' apenas com ordem. Cada percentual pertence à amostra da matéria indicada no PDF; não é peso oficial nem previsão da próxima prova. Duas tabelas informam somente a ordem dos capítulos.</p><p>'+ (allowed?'Escolha uma categoria e confira sua correspondência com um assunto do seu edital. O vínculo exige seleção e confirmação; nenhuma associação é feita pelo nome.':'Consulta disponível. Para vincular percentuais, selecione um objetivo de Auditor-Fiscal da Receita Federal. Esta referência não altera o plano de Analista ou de outro cargo.')+'</p>'+rankingAFRFB.map((page,pageIndex)=>'<details><summary>'+esc(page.subject)+' · p. '+page.page+'</summary><ol>'+entries.filter(row=>row.pageIndex===pageIndex).map(row=>{
   const linked=historicalReferenceLink(p,row),topic=items.find(t=>t.id===linked);
   return '<li class="row"><strong>'+esc(row.name)+'</strong><small>'+(row.value===null?'Ordem histórica · sem percentual informado':esc(fmt(row.value))+'% na amostra de '+esc(row.subject))+' · PDF incorporado, p. '+row.page+'</small>'+(topic?'<small>Vinculado a: '+esc(topic.group)+' · '+esc(topic.name)+'</small>':'')+(allowed&&row.value!==null?'<button type="button" data-reference-link="'+row.key+'">'+(linked?'Conferir vínculo':'Vincular ao meu assunto')+'</button>'+(linked?' <button type="button" data-reference-unlink="'+row.key+'">Remover vínculo</button>':''):'')+'</li>';
  }).join('')+'</ol></details>').join('')+'</details>';
@@ -3096,7 +3096,7 @@ function priorityReason(t,ctx){
  const groupShare=ctx.total>0?fmt(Math.round(1000*row.value/ctx.total)/10)+'% da base de prioridade':'';
  const part=e.part?(e.estimatedShare?'Divisão estimada · ':'Divisão informada · ')+e.part.name+' '+fmt(Math.round(e.share*1000)/10)+'% do bloco':'';
  const topic=e.examPercent===null?'':fmt(Math.round(e.examPercent*100)/100)+'% estimados da prova';
- const detail=topic||(e.inc!==null?'Incidência de '+fmt(e.inc)+'% na amostra':'Ordem do programa');
+ const detail=e.inc===null?'Ordem do programa':incidenceLabel(t,plan())+' · '+(topic||fmt(e.inc)+'% na origem')+' · '+incidenceSample(t,plan()).source;
  return [row.kind,groupShare,row.source,part,detail,rowInfo.weighted?'Cobertura por incidência de '+Math.round(rowInfo.coverage*100)+'%':null,e.moduleAttention?'Risco possível. Confira com inéditas em outro dia.':e.moduleMissing?'Disciplina sem medição. Faça um diagnóstico para completar a avaliação do módulo.':null,rowInfo.holdFinish?'Sem avanço confirmado após correção. O incentivo de conclusão está suspenso. Mude a abordagem e teste novamente.':null,rowInfo.overrun?'Ritmo variável, sem estimativa automática de conclusão':rowInfo.cost?'Tempo estimado para os assuntos pendentes de '+Math.round(rowInfo.cost)+' min pelo ritmo registrado':null,e.novelty?'Novo no edital · '+(e.noveltySeen?'já iniciado':e.earlyNovelty?'vale diagnosticar cedo':'seguir no ciclo normal'):null,e.decision?e.decision.action+' · relevância '+e.decision.relevance.toLowerCase()+' · '+Mentor.evidenceLabel(e.decision):null,e.performance?.action].filter(Boolean).join(' · ');
 }
 function priorityEditor(){
@@ -3124,11 +3124,18 @@ function incidenceEditor(id){
   (p.incidence??={})[id]={value,source,...(novelty?{novelty}:{}),...(source===current?.source&&current?.sampleId?{sampleId:current.sampleId}:{}),sampleGroup:f.get('sampleGroup').trim(),priority:+f.get('priority'),scope:f.get('scope'),prerequisites:f.getAll('prerequisite')};
  });
 }
+function incidenceLabel(t,p){
+ const kind=evidenceKind(t,p);
+ if(kind==='neighbor')return 'Outro cargo · confiança limitada para este objetivo';
+ if(kind==='uncertain')return 'Cargo de origem não confirmado · confiança desconhecida';
+ if(kind==='missing')return 'Sem dado de incidência';
+ return 'Mesmo cargo · dado histórico';
+}
 function viewPriorityRanking(){
  const p=plan(),items=studyItems(),groups=incidenceRankingGroups(items,p),known=groups.reduce((n,g)=>n+g.rows.length,0),scopes={materia:'na amostra da matéria',bloco:'na amostra do bloco',prova:'na amostra da prova'};
- let html='<details class="box" data-priority-ranking><summary>Incidências do objetivo · '+known+'/'+items.length+' assuntos com percentual</summary><p>Referências históricas para orientar o estudo. Os percentuais são ordenados dentro da matéria e da base da amostra; não são pesos oficiais. Fontes ou bases diferentes não devem ser somadas. Assuntos sem dados continuam no planejamento.</p>';
- if(!known)html+='<p>Nenhuma incidência informada neste objetivo. Use Incidência no assunto para registrar uma fonte.</p>';
- for(const group of groups)html+='<details open><summary>'+esc(group.group)+(normal(group.sampleGroup)!==normal(group.group)?' · Amostra: '+esc(group.sampleGroup):'')+' · '+scopes[group.scope]+'</summary><ol>'+group.rows.map(row=>'<li class="row"><strong>'+esc(row.topic.name)+'</strong><small>'+esc(fmt(row.value))+'% '+scopes[group.scope]+'</small><small>Fonte: '+esc(row.source||'Não informada no registro antigo; confira antes de usar.')+'</small>'+btn('Conferir incidência','incidenceEdit',row.topic.id)+'</li>').join('')+'</ol></details>';
+ let html='<details class="box" data-priority-ranking><summary>'+(known?'Percentuais cadastrados':'Sem dados de incidência')+' · '+known+'/'+items.length+' assuntos com percentual</summary><p>Referências históricas para orientar o estudo. Os percentuais são ordenados dentro da matéria e da base da amostra; não são pesos oficiais. Fontes ou bases diferentes não devem ser somadas. Assuntos sem dados continuam no planejamento.</p>';
+ if(!known)html+='<p>Não há dados para dizer o que mais cai neste objetivo. Você pode registrar uma fonte em Incidência.</p>';
+ for(const group of groups)html+='<details open><summary>'+esc(group.group)+(normal(group.sampleGroup)!==normal(group.group)?' · Amostra: '+esc(group.sampleGroup):'')+' · '+scopes[group.scope]+'</summary><ol>'+group.rows.map(row=>'<li class="row"><strong>'+esc(row.topic.name)+'</strong><small>'+esc(incidenceLabel(row.topic,p))+' · '+esc(fmt(row.value))+'% '+scopes[group.scope]+'</small><small>Fonte: '+esc(row.source||'Não informada no registro antigo; confira antes de usar.')+'</small>'+btn('Conferir incidência','incidenceEdit',row.topic.id)+'</li>').join('')+'</ol></details>';
  if(known){
   const ctx=planningContext(items,p),estimates=[...ctx.entries.values()].filter(e=>Number.isFinite(e.examPercent)&&p.incidence?.[e.t.id]?.scope!=='prova').sort((a,b)=>b.examPercent-a.examPercent||a.t.name.localeCompare(b.t.name,'pt'));
   if(estimates.length)html+='<details><summary>Estimativas para planejamento · '+estimates.length+' assuntos</summary><p>Cálculo que combina a incidência da amostra com a proporção dos pesos ou das questões de referência. A base pode ser histórica ou informada por você. O resultado não é uma frequência observada nem uma previsão da próxima prova.</p><ol>'+estimates.map(e=>{
@@ -5163,9 +5170,25 @@ function pilotObserve(p,day){
  smallSet(pilotKey(p),value);
  return smallGet(pilotKey(p))===value;
 }
-function pilotReport(p,x){
+// Presentation only. Keep IDs, course bindings, weights, closures and exports separate.
+function subjectLabels(names){
+ const labels=new Map(),groups=new Map();
+ for(const name of new Set(names)){
+  const clean=name.trim().replace(/\s+/g,' '),lower=clean.toLocaleLowerCase('pt-BR');
+  const k=/^(?:português|língua portuguesa)$/.test(lower)?'português':lower;
+  if(!groups.has(k))groups.set(k,[]);
+  groups.get(k).push(name);
+ }
+ for(const [key,list] of groups){
+  const both=key==='português'&&new Set(list.map(n=>n.trim().replace(/\s+/g,' ').toLocaleLowerCase('pt-BR'))).size>1;
+  for(const name of list)labels.set(name,both?'Português / Língua Portuguesa':list[0]);
+ }
+ return labels;
+}
+function pilotReport(p,x,display=false){
  const from=dayKey(dayPlus(new Date(),-27)),days=x.days.filter(d=>d.date>=from&&d.date<=dayKey(new Date()));
- const byId=new Map((x.synced?topics():studyItems()).map(t=>[t.id,t.group])),minutes=new Map([...byId.values()].map(g=>[g,0]));
+ const all=x.synced?topics():studyItems(),labels=display?subjectLabels(all.map(t=>t.group)):null;
+ const byId=new Map(all.map(t=>[t.id,labels?.get(t.group)??t.group])),minutes=new Map([...byId.values()].map(g=>[g,0]));
  let total=0,corrected=0,comparable=0;
  const seen=new Set(days.map(d=>d.date)),sessions=new Set(),studied=new Set(),today=dayKey(new Date());
  for(const f of p.focusHistory||[]){
@@ -5183,7 +5206,7 @@ function pilotReport(p,x){
  }
  const sum=k=>days.reduce((a,d)=>a+(Number(d[k])||0),0);
  return {dias:days.length,...(x.synced?{diasEstudados:studied.size,semAgenda:[...studied].filter(k=>!seen.has(k)).length}:{}),disponivel:days.reduce((n,d)=>n+(d.currentCapacity??d.capacity),0),atuais:days.reduce((n,d)=>n+(d.current??d.planned),0),realizado:Math.round(total),previstos:sum('planned'),concluidos:sum('done'),mudancas:sum('changes'),correcoes:corrected,comparaveis:comparable,
-  materias:[...minutes].map(([nome,m])=>({nome,minutos:Math.round(m),percentual:total?Math.round(m*1000/total)/10:0})).sort((a,b)=>b.minutos-a.minutos)};
+  materias:[...minutes].map(([nome,m])=>({nome,minutos:Math.round(m),...(display?{hasTime:m>0}:{}),percentual:total?Math.round(m*1000/total)/10:0})).sort((a,b)=>b.minutos-a.minutos)};
 }
 function pilotPanel(p){
  const x=pilotRead(p),legacy=smallGet('mentor-distribuicao')==='anterior';
@@ -5200,13 +5223,14 @@ function pilotPanel(p){
   body+='<p>Com o Drive, este objetivo reúne os últimos 28 dias nos aparelhos sincronizados. Ative uma vez e sincronize antes de abrir nos outros aparelhos. O resumo local deste objetivo, se houver, será incluído na cópia dos estudos.</p>'+btn('Ativar acompanhamento sincronizado','pilotSync');
  }
  if(!x)return '<details class="box"><summary>Distribuição e acompanhamento opcional</summary>'+body+'<p>Na opção local, este navegador mantém uma janela de 28 dias, atualizada ao abrir o objetivo, com a agenda de Hoje, minutos previstos, blocos e alterações. Usa os registros de estudo existentes. Sem envio. Desativar apaga as observações locais.</p>'+btn('Ativar acompanhamento local','pilotStart')+'</details>';
- const r=pilotReport(p,x),missing=r.materias.filter(m=>!m.minutos).length;
+ const r=pilotReport(p,x,true),missing=r.materias.filter(m=>!m.hasTime).length;
  const alertText=r.dias>=7&&r.materias.length>=4&&r.materias[0].percentual>35?'Confira a concentração em '+esc(r.materias[0].nome)+'. ':'';
  return '<details class="box"><summary>'+alertText+(x.synced?'Acompanhamento sincronizado · ':'Acompanhamento local · ')+r.dias+' dias observados</summary>'+body+
  (x.synced?'<p>Últimos 28 dias · '+r.diasEstudados+' dias com estudo e '+r.semAgenda+' sem agenda observada. '+r.realizado+' min registrados em todas as sessões vinculadas ao objetivo. As agendas observadas somam '+r.disponivel+' min disponíveis. '+r.concluidos+' de '+r.atuais+' blocos concluídos na última agenda de cada dia, '+r.previstos+' inicialmente previstos e '+r.mudancas+' mudanças observadas (até 64 por dia). Os aparelhos convergem após sincronizar com o Drive. Desativar apaga este resumo nos aparelhos ao sincronizar, sem apagar os estudos.</p>':
  '<p>Últimos 28 dias · apenas datas abertas em Hoje ou Semana neste aparelho. O percentual descreve esse período. O freio nas práticas leves usa o tempo registrado nas duas semanas completas anteriores, de segunda a domingo. A distribuição é uma estimativa e não comprova retenção, nota ou aprovação. '+r.realizado+' min registrados de '+r.disponivel+' disponíveis. '+r.concluidos+' blocos marcados como feitos de '+r.atuais+' na agenda atual e '+r.previstos+' previstos na primeira agenda. '+r.mudancas+' alterações observadas.</p>')+
  '<p>'+r.correcoes+' sessões com correção e '+r.comparaveis+' marcadas como comparáveis. '+missing+' matérias sem tempo registrado.</p>'+
- r.materias.map(m=>'<small>'+esc(m.nome)+' · '+m.minutos+' min · '+m.percentual+'%</small>').join('')+
+ r.materias.filter(m=>m.hasTime).map(m=>'<small>'+esc(m.nome)+' · '+(m.minutos?m.minutos+' min':'menos de 1 min')+' · '+fmt(m.percentual)+'%</small>').join('')+
+ (missing?'<details><summary>Ver matérias sem tempo registrado ('+missing+')</summary>'+r.materias.filter(m=>!m.hasTime).map(m=>'<small>'+esc(m.nome)+'</small>').join('')+'</details>':'')+
  btn('Exportar resumo JSON','pilotExport')+(x.synced?btn('Desativar e apagar resumo sincronizado','pilotSyncStop'):btn('Desativar e apagar resumo local','pilotStop'))+'</details>';
 }
 function weekView(){
@@ -5730,7 +5754,8 @@ function dashboardOverview(){
  const cards=state.cards.filter(c=>p.ids.includes(c.id)&&!c.removed),reviewed=cards.filter(c=>c.lastReview||c.step>0).length;
  const onlySubjects=subjectsOnly(p,items),closed=onlySubjects?journeyGroups(p,items).filter(g=>g.complete).length:done;
  const objectiveMs=focusTimeBySubject(p,topics()).total;
- const weekGoal=goal?'Disponibilidade '+Math.floor(goal/60)+'h '+goal%60+'min · '+ratio+'%':'Sem minutos disponíveis';
+ const duration=[goal>=60?Math.floor(goal/60)+'h':'',goal%60?goal%60+'min':''].filter(Boolean).join(' ');
+ const weekGoal=goal?ratio+'% do tempo disponível na semana ('+duration+')':'Sem disponibilidade definida para a semana';
  const goalBar=goal?'<progress aria-label="Progresso em relação à disponibilidade semanal" max="100" value="'+Math.min(100,ratio)+'"></progress>':'';
  const time='<section class="dashTime"><h2>'+(weekMs===objectiveMs?'Semana (seg–dom) e total do objetivo':'Semana (seg–dom)')+'</h2><strong class="dashWeekValue">'+clock(weekMs)+'</strong>'
    +goalBar+'<small>'+esc(weekGoal)+'</small>'+(weekMs===objectiveMs?'':'<div class="dashTimeTotal"><span>Tempo registrado neste objetivo</span><strong>'+clock(objectiveMs)+'</strong></div>')+'</section>';
@@ -5762,13 +5787,14 @@ function dashboardOverview(){
 function dashboard(){
  const p=plan(),rows=new Map(),cutoff=new Date();cutoff.setHours(0,0,0,0);cutoff.setDate(cutoff.getDate()-6);
  if(period==='all')cutoff.setTime(0);
+ const labels=subjectLabels(topics().map(t=>t.subject));
  for(const t of syllabusTopics()){
- const row=rows.get(t.subject)||{n:0,ok:0,ms:0};
+ const label=labels.get(t.subject)??t.subject,row=rows.get(label)||{n:0,ok:0,ms:0};
  const s=sums(Mentor.planLogs(p).filter(l=>l.id===t.id&&l.fresh&&l.time>=+cutoff));row.n+=s.n;row.ok+=s.ok;
- rows.set(t.subject,row)
+ rows.set(label,row)
  }
  const times=focusTimeBySubject(p,topics(),+cutoff);
- for(const [subject,ms] of times.rows){const row=rows.get(subject)||{n:0,ok:0,ms:0};row.ms=ms;rows.set(subject,row)}
+ for(const [subject,ms] of times.rows){const label=labels.get(subject)??subject,row=rows.get(label)||{n:0,ok:0,ms:0};row.ms+=ms;rows.set(label,row)}
  const total=[...rows.values()].reduce((a,r)=>({ms:a.ms+r.ms,n:a.n+r.n,ok:a.ok+r.ok}),{ms:0,n:0,ok:0});
  const subjects=[...rows].sort((a,b)=>Number(!a[1].n)-Number(!b[1].n)||(a[1].ok/(a[1].n||1)-b[1].ok/(b[1].n||1))||a[0].localeCompare(b[0],'pt'));
  const active=subjects.filter(([,r])=>r.n||r.ms),empty=subjects.filter(([,r])=>!r.n&&!r.ms);
@@ -7786,7 +7812,7 @@ function validate(x){
  return installOfficialProgram(preserveReviewDays(x))
 }
 function persist(){const urgent=arguments[0]===true;if(studyReplacementBusy){const blocked=Promise.reject(Error('Aguarde a gravação da alteração atual.'));blocked.catch(()=>{});return blocked}driveEdit++;const saved=scheduleSave(state);saved.then(()=>{if(!storageBlocked){if(storageMode==='IndexedDB')showStorage('');queueDrive(urgent)}}).catch(()=>{});render();return saved}
-const plan=()=>state.plans[state.active],topics=()=>state.topics.filter(t=>plan().ids.includes(t.id)).map(t=>plan().edital?.bindings?.[t.id]?{...t,...plan().edital.bindings[t.id]}:plan().own&&!(plan().localIds||[]).includes(t.id)?{...t,inc:null,source:'Sem referência de incidência para este objetivo'}:t),fmt=n=>Number(n).toLocaleString('pt-BR'),pct=t=>effectiveInc(t)===null?'Incidência desconhecida':fmt(effectiveInc(t))+'% na amostra',btn=(label,act,id='',primary=false)=>'<button type="button" data-act="'+act+'" data-id="'+esc(id)+'" class="'+(primary?'primary':'')+'">'+esc(label)+'</button>';
+const plan=()=>state.plans[state.active],topics=()=>state.topics.filter(t=>plan().ids.includes(t.id)).map(t=>plan().edital?.bindings?.[t.id]?{...t,...plan().edital.bindings[t.id]}:plan().own&&!(plan().localIds||[]).includes(t.id)?{...t,inc:null,source:'Sem referência de incidência para este objetivo'}:t),fmt=n=>Number(n).toLocaleString('pt-BR'),pct=t=>effectiveInc(t)===null?'Incidência desconhecida':esc(incidenceLabel(t,plan())+' · '+fmt(effectiveInc(t))+'% na origem · '+incidenceSample(t,plan()).source),btn=(label,act,id='',primary=false)=>'<button type="button" data-act="'+act+'" data-id="'+esc(id)+'" class="'+(primary?'primary':'')+'">'+esc(label)+'</button>';
 function sums(rows){return rows.reduce((a,l)=>({n:a.n+l.n,ok:a.ok+l.ok}),{n:0,ok:0})}
 function stats(id){return sums(Mentor.planLogs(plan()).filter(l=>l.id===id&&l.fresh))}
 function ranked(){
@@ -8059,11 +8085,14 @@ function render(){
   const last=activity?'<small class="topicLastActivity">Última sessão de questões '+new Date(activity.last).toLocaleDateString('pt-BR')+' · Total de '+fmt(activity.ok)+' acertos em '+fmt(activity.n)+' questões</small>':'';
   return '<div class="topicProgress" data-topic-search="'+esc(t.name+' '+t.subject+' '+t.group)+'">'+topicRow(t)+last+stagePicker(t,practiced)+'</div>';
  };
- const byGroup=Object.keys(p.weights).map(g=>{
+ const names=Object.keys(p.weights),labels=subjectLabels(names);
+ const variants=new Set(names.filter((name,i)=>names.some((other,j)=>j!==i&&labels.get(other)===labels.get(name))));
+ const byGroup=names.map(g=>{
   const group=items.filter(t=>t.group===g),shown=group.filter(visible),key=JSON.stringify(['group',g]);
   if(!shown.length)return '';
   const {done,going,n}=syllabusProgress(group,practiced);
   return '<details data-subject-group="'+esc(key)+'" '+((displayedGroups.get(key)??studied)?'open':'')+'><summary>'+esc(g)+' · '+done+'/'+n+' concluídos'+(going?' · '+going+' em estudo':'')+' · '+(p.unknown?.includes(g)?(Mentor.manualPlan(p)?'peso opcional':'peso a conferir'):fmt(p.weights[g])+' pontos')+'</summary>'
+   +(variants.has(g)?'<small>Nome semelhante a '+esc([...variants].filter(n=>n!==g&&labels.get(n)===labels.get(g)).join(', '))+'. Cadastros separados. O resumo agrupa os tempos.</small>':'')
    +(p.edital?.notes?.[g]?'<p class="sub">'+esc(p.edital.notes[g])+'</p>':'')
    +(p.officialATRFB&&g==='Português'?'<p>O edital orienta estudar estes itens sob o ponto de vista textual e de sua participação na construção do sentido dos textos.</p>':'')
    +shown.map(topicProgress).join('')+journeyGroupControls(journey,g)+'</details>';
@@ -9871,8 +9900,9 @@ window.mentorCloud=(()=>{
  function status(s){message=s;const l=document.getElementById('syncLabel');if(l)l.textContent=s;const f=document.getElementById('mentorSign');if(f)f.hidden=!showLogin();
   const badge=document.getElementById('mentorSyncBadge');if(!badge)return;
   badge.hidden=!enabled&&!loginNeeded&&!permissionBlocked;
-  const mode=s.startsWith('Conferido com o banco')?'ok':/não autorizado|Conta diferente|Sessão não disponível|Não foi possível vincular|Históricos diferentes/.test(s)?'error':/pendente|Sem internet|Aguardando/i.test(s)?'pending':'busy';
-  const label=mode==='ok'?'Sincronizado':mode==='error'?'Sincronização: atenção':mode==='pending'?'Sincronização pendente':'Sincronizando…';
+  const emptyBank=s==='Conectado. Ainda sem histórico no banco.';
+  const mode=emptyBank||s.startsWith('Conferido com o banco')?'ok':/não autorizado|Conta diferente|Sessão não disponível|Não foi possível vincular|Históricos diferentes/.test(s)?'error':/pendente|Sem internet|Aguardando|nova tentativa automática|Tempo recebido/i.test(s)?'pending':'busy';
+  const label=emptyBank?'Conectado · sem histórico':mode==='ok'?'Sincronizado':mode==='error'?'Sincronização: atenção':mode==='pending'?'Sincronização pendente':'Sincronizando…';
   if(badge.dataset.status!==mode||badge.textContent!==label){badge.dataset.status=mode;badge.textContent=label}
   badge.title=s
  }
@@ -9887,16 +9917,16 @@ window.mentorCloud=(()=>{
   try{
    const client=await auth();
    if(input.hidden){
-    const r=await client.emailOtp.sendVerificationOtp({email,type:'sign-in'});if(r.error)throw Error();
+    const r=await bounded(client.emailOtp.sendVerificationOtp({email,type:'sign-in'}));if(r.error)throw Error();
     input.hidden=false;input.required=true;f.elements.email.readOnly=true;button.textContent='Confirmar';input.focus();
     status('Digite aqui o código recebido no e-mail.');return
    }
-   const r=await client.signIn.emailOtp({email,otp:input.value.trim()});input.value='';
+   const r=await bounded(client.signIn.emailOtp({email,otp:input.value.trim()}));input.value='';
    if(r.error||!r.data?.user?.emailVerified)throw Error();
    const owner=r.data.user.id,known=smallGet(ownerKey);
    if(!owner||known&&known!==owner){permissionBlocked=true;throw Error('owner')}
    bindOwner(owner);enabled=true;loginNeeded=false;permissionBlocked=false;forceSession=true;smallSet(entry,'yes');status('Atualizando…');schedule(0)
-  }catch(e){status(e.message==='owner'?'Conta diferente da vinculada neste aparelho. Os estudos locais foram preservados.':e.message==='auth-storage'?'Não foi possível vincular a conta neste aparelho. Os estudos locais foram preservados.':'Entrada não confirmada. Confira o e-mail e tente novamente.')}
+  }catch(e){status(e.message==='sync-timeout'?'Entrada pendente. O serviço demorou. Tente novamente.':e.message==='owner'?'Conta diferente da vinculada neste aparelho. Os estudos locais foram preservados.':e.message==='auth-storage'?'Não foi possível vincular a conta neste aparelho. Os estudos locais foram preservados.':'Entrada não confirmada. Confira o e-mail e tente novamente.')}
   finally{button.disabled=false;loginWorking=false}
  },true);
  // Use the SDK's verified session (the bundled Neon client injects the JWT into
@@ -10313,7 +10343,7 @@ window.mentorCloud=(()=>{
    if(!await exact()){schedule();return}
    const session=await focus(local,rev,focusSaved,focusRemote,snapshot,steady);
    partial=Object.keys(session.events).length>0&&!session.conflict;
-   if(session.changed){status('Tempo recebido. Conferindo o restante…');return}
+   if(session.changed){status('Tempo recebido. Histórico pendente.');schedule(300);return}
    if(!stable()){status('Alterações pendentes.');schedule(4000);return}
    if(driveRecoveryBlocked()){status((partial?'Tempo conferido. ':'')+'Histórico pendente de conferência no Drive.');return}
    if(!stable()){schedule();return}
@@ -10385,7 +10415,7 @@ window.mentorCloud=(()=>{
    else if(e.message==='owner'||e.message==='permission'){permissionBlocked=true;status(e.message==='owner'?'Conta diferente da vinculada. O histórico local foi preservado.':'Acesso ao banco não autorizado. O histórico permanece neste aparelho.')}
    else if(e.message==='permission-probe'){forceSession=true;status('Acesso ao banco não autorizado nesta tentativa. Histórico local preservado; verificando novamente.');retrySoon()}
    else if(e.message==='sync-timeout'){forceSession=true;status('Sincronização pendente: resposta demorou. Estudos preservados; tentando novamente.');retrySoon()}
-   else if(e.message==='auth-refresh'||e.message==='auth-network'){forceSession=true;status('Conferindo sua sessão. Estudos preservados neste aparelho; nova tentativa automática.');retrySoon()}
+   else if(e.message==='auth-refresh'||e.message==='auth-network'){forceSession=true;status('Sessão pendente. Estudos preservados neste aparelho; nova tentativa automática.');retrySoon()}
    else{status((partial?'Tempo conferido. ':'')+(driveToken?'Histórico pendente. Conferindo o Drive…':'Histórico pendente. Nova tentativa automática.'));retrySoon();if(driveToken&&!driveBusy&&!driveRecoveryBlocked())void driveSync()}
   }finally{cpu?.close();clearTimeout(busyBadge);cycleBearer=null;cycleOwner=null;working=false;if(waiting){waiting=false;schedule(200)}}
  }

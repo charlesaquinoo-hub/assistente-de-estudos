@@ -1,4 +1,5 @@
 """Run with Python + playwright + chromium. Point OLD_APP at a checkout of main before migration."""
+from drive_v2_fixture import metadata_v2
 import gzip, json, os, shutil
 from pathlib import Path
 from urllib.parse import urlsplit, parse_qs
@@ -47,6 +48,8 @@ def api(route):
         return route.fulfill(status=204)
     if 'alt' in query:
         return route.fulfill(body=payloads[key])
+    if url.path.startswith('/drive/v2/files/'):
+        return route.fulfill(json=metadata_v2(files[key],tag))
     return route.fulfill(json=files[key], headers={'etag':tag,'Access-Control-Expose-Headers':'ETag'})
 
 def open_app(ctx, path):
@@ -63,7 +66,7 @@ def open_app(ctx, path):
     page.route('**/*', handle)
     page.on('pageerror', lambda e: print('page error',e))
     page.goto(origin,wait_until="domcontentloaded",timeout=8000)
-    page.wait_for_function("typeof studyDB!=='undefined' && studyDB && !storageBlocked",timeout=5000)
+    page.wait_for_function("typeof studyDB!=='undefined' && studyDB && storageMode==='IndexedDB' && !storageBlocked",timeout=5000)
     return page
 
 def sync(page):

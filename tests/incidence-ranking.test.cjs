@@ -54,11 +54,11 @@ function harness() {
   });
   const run=source=>vm.runInContext(source,context,{timeout:2000});
   run(fs.readFileSync(path.join(__dirname,'..','mentor.js'),'utf8'));
-  run(declaration('normal'));run(declaration('historical'));run(declaration('historicalGroups'));
+  run('let ownConfirmed=false');run(declaration('normal'));run(declaration('historical'));run(declaration('historicalGroups'));
   for (const name of [
     'historicalReferenceEntries','historicalReferenceSource','historicalReferenceSample','historicalReferenceAllowed','historicalReferenceLink',
     'applyHistoricalReference','removeHistoricalReference','historicalReferenceDialog','referenceRanking',
-    'effectiveInc','isPractice','studyItems','incidenceSample','incidenceRankingGroups','viewPriorityRanking','priorityConfig','priorityBands',
+    'incidenceLabel','evidenceKind','effectiveInc','isPractice','studyItems','incidenceSample','incidenceRankingGroups','viewPriorityRanking','priorityConfig','priorityBands',
     'planningContext','resolveExamWeights','historicalQuestions','isRevenueAnalyst','examStudyRules','cleanExamRules',
     'examParts','matchExamPart','subjectCategory','studySubjectMatch','dayKey','localDay','dayPlus',
   ]) run(functionSource(name));
@@ -215,4 +215,15 @@ test('catálogo mantém identidade comum entre categorias/páginas, inclusive em
  assert.equal(h.run('incidenceRankingGroups(studyItems(),plan()).length'),1);
  delete p.incidence.a.sampleId;delete p.incidence.b.sampleId;p.incidence.b.source=p.incidence.b.source.replace('p. 6','p. 7');
  assert.equal(h.run('incidenceRankingGroups(studyItems(),plan()).length'),1);assert.equal(h.run('priorityBands(studyItems(),plan()).get("b")'),'later');
+});
+
+test('referência de Auditor em Analista não vira evidência do cargo nem estimativa da prova',()=>{
+ const h=harness();h.state.active=1;
+ h.state.plans[1].incidence={a:{value:20,source:'Auditor Fiscal da Receita Federal',scope:'prova'}};
+ const s=h.run('viewPriorityRanking()');
+ assert.match(s,/Outro cargo · confiança limitada/);
+ assert.match(s,/Auditor Fiscal da Receita Federal/);
+ assert.doesNotMatch(s,/20% calculados/);
+ h.state.plans[1].incidence.a.source='Sem fonte';
+ assert.match(h.run('viewPriorityRanking()'),/confiança desconhecida/);
 });

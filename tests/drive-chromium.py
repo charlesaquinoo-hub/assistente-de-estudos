@@ -1,4 +1,5 @@
 """python tests/drive-chromium.py (Playwright + Chromium). All HTTP is intercepted."""
+from drive_v2_fixture import metadata_v2
 import os, asyncio, gzip, json, re, shutil
 from pathlib import Path
 from urllib.parse import urlparse, parse_qs
@@ -113,6 +114,11 @@ class Drive:
             return await route.fulfill(status=204,headers=headers)
         if 'alt' in q:
             return await route.fulfill(body=data,headers=headers)
+        if u.path.startswith('/drive/v2/files/'):
+            record = metadata_v2(meta, None if self.mode=='hidden' else tag)
+            if self.mode=='incomplete':
+                del record['labels']
+            return await reply(record)
         headers['ETag'] = tag
         if self.mode!='hidden':
             headers['Access-Control-Expose-Headers']='ETag'
@@ -148,6 +154,9 @@ async def run():
                 props['rotacao']='r2'
             drive.put(dict(name='estudos-revisao-v1',appProperties=props),gzip.compress(json.dumps(state).encode()))
         del drive.files['f1'][0]['appProperties']['rotacao']
+        drive.mode='incomplete'
+        msg = await pc.evaluate('sync()')
+        assert 'Versão alterada' in msg and drive.deletes==0 and len(drive.copies())==83,msg
         drive.mode='hidden'
         msg = await pc.evaluate('sync()')
         assert 'exclusão segura' in msg and drive.deletes==0,msg

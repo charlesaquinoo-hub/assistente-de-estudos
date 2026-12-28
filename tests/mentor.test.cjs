@@ -425,3 +425,27 @@ test('Retomada da Receita respeita risco eliminatório de simulado registrado re
  JSON.stringify([group(old),group(same),group(fresh),group(resume),group(manual),ctx.entries.get(fresh[0].slots[0].id).measuredMinimumRisk,!!resume[0].slots[0].automatic])`));
  assert.deepEqual(result,['Legislação Aduaneira','Legislação Aduaneira','Português','Português','Português',true,false]);
 });
+
+test('Resumo agrupa só para exibição e preserva exportação, IDs, tempos curtos e homônimos',()=>{
+ const r=app();
+ r(`var namesQA=['Contabilidade Geral','Contabilidade geral','Português','Língua Portuguesa','Direito Tributário','Direito tributário','Previdenciário',...Array.from({length:27},(_,i)=>'Disciplina '+i)];
+ state=initial();state.topics=namesQA.map((group,i)=>({id:'t'+i,group,subject:group,name:'Mesmo nome',inc:null,source:'Teste'}));
+ var qPlan=plan(),syncedQA={days:[],synced:true};
+ Object.assign(qPlan,{own:true,setupOnly:false,ids:state.topics.map(t=>t.id),weights:Object.fromEntries(namesQA.map(n=>[n,1])),focusHistory:[]});
+ var rowsQA=()=>pilotReport(qPlan,syncedQA,true).materias;
+ `);
+ assert.equal(r('rowsQA().length'),31);
+ assert.equal(r('pilotReport(qPlan,syncedQA).materias.length'),34);
+ r(`qPlan.focusHistory=[{id:'t0',ended:Date.now()-2,ms:6300000},{id:'t1',ended:Date.now()-1,ms:10000},{id:'t6',ended:Date.now()-3,ms:10000}];var beforeQA=JSON.stringify(state)`);
+ assert.equal(r('rowsQA().filter(m=>m.hasTime).length'),2);
+ assert.equal(r('rowsQA().filter(m=>!m.hasTime).length'),29);
+ assert.equal(r('rowsQA().find(m=>m.nome==="Previdenciário").hasTime'),true);
+ assert.equal(r('rowsQA()[0].minutos'),105);
+ assert.equal(r('JSON.stringify(state)'),r('beforeQA'));
+});
+test('Painel mostra o denominador de tempo e trata disponibilidade zero',()=>{
+ const r=app();r(`plan().capacity={auto:false,minutes:Array(7).fill(0),block:30}`);
+ assert.match(r('dashboardOverview()'),/Sem disponibilidade definida/);
+ r('plan().capacity.minutes[0]=45');
+ assert.match(r('dashboardOverview()'),/tempo disponível na semana \(45min\)/);
+});
