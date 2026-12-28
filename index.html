@@ -10148,10 +10148,11 @@ window.mentorCloud=(()=>{
   badge.hidden=!enabled&&!loginNeeded&&!permissionBlocked;
   const emptyBank=s==='Conectado. Ainda sem histórico no banco.';
   const mode=emptyBank||s.startsWith('Conferido com o banco')?'ok':/não autorizado|Conta diferente|Sessão não disponível|Não foi possível vincular|Históricos diferentes/.test(s)?'error':/pendente|Sem internet|Aguardando|nova tentativa automática|Tempo recebido/i.test(s)?'pending':'busy';
-  const label=emptyBank?'Conectado · sem histórico':mode==='ok'?'Sincronizado':mode==='error'?'Sincronização: atenção':mode==='pending'?'Sincronização pendente':'Sincronizando…';
+  const bankOnly=s.startsWith('Conferido com o banco')&&s.includes('Drive segue pausado');
+  const label=emptyBank?'Conectado · sem histórico':bankOnly?'Banco OK · Drive pausado':mode==='ok'?'Sincronizado':mode==='error'?'Sincronização: atenção':mode==='pending'?'Sincronização pendente':'Sincronizando…';
   if(badge.dataset.status!==mode||badge.textContent!==label){badge.dataset.status=mode;badge.textContent=label}
   if(enabled&&mode!=='busy'){
-   const detail=mode==='ok'?'Conferido com o banco':s;
+   const detail=bankOnly?'Conferido com o banco · Drive segue pausado.':mode==='ok'?'Conferido com o banco':s;
    if(smallGet('mentor-ultimo-estado')!==detail){
     smallSet('mentor-ultimo-estado',detail);
     smallSet('mentor-mudanca-estado',String(Date.now()))
@@ -10309,6 +10310,56 @@ window.mentorCloud=(()=>{
   const merged=driveMerge(base,local,remote);
   for(const p of merged.plans)if(p.focusHistory)p.focusHistory=canonicalFocusOrder(p.focusHistory);
   return merged
+ }
+ // A Drive pause may represent restoration of an older copy. Keep it
+ // intact. Allow the separate bank to reconcile ONLY a proven union of
+ // immutable, identified score/session additions on a verified common base.
+ // Every other field and every prior row must survive identically on both ends.
+ function pausedBankUnion(base,local,remote,next){
+  if(!base||!remote||!next)return false;
+  const states=[base,local,remote,next],fieldEqual=(a,b)=>equalStudy(a,b);
+  const mapRows=(rows,key)=>{
+   const map=new Map();
+   for(const row of rows||[]){const k=key(row);if(map.has(k))return null;map.set(k,row)}
+   return map
+  };
+  const rowEqual=(a,b)=>equalStudy(Object.keys(a).sort().map(k=>[k,a[k]]),Object.keys(b).sort().map(k=>[k,b[k]]));
+  const union=(lists,key,validNew)=>{
+   const maps=lists.map(rows=>mapRows(rows,key));if(maps.some(m=>!m))return false;
+   const [prior,l,r,result]=maps;
+   for(const [k,v] of prior)if(!l.has(k)||!r.has(k)||!rowEqual(v,l.get(k))||!rowEqual(v,r.get(k)))return false;
+   for(const m of [l,r])for(const [k,v] of m){
+    if(!result.has(k)||!rowEqual(v,result.get(k))||!prior.has(k)&&!validNew(v))return false
+   }
+   return [...result.keys()].every(k=>l.has(k)||r.has(k))
+  };
+  const other=(items,excluded)=>items.every(x=>{
+   const keys=new Set([...Object.keys(items[0]),...Object.keys(x)]);
+   return [...keys].every(k=>excluded.includes(k)||fieldEqual(items[0][k],x[k]))
+  });
+  if(!other(states,['logs','plans'])||states.some(x=>x.plans.length!==base.plans.length))return false;
+  const sessionKey=f=>f.sessionId?'s:'+f.sessionId:f.manualId?'m:'+f.manualId:JSON.stringify([f.id,f.ended]);
+  const sessionMap=new Map();
+  for(const [i,p] of base.plans.entries()){
+   const plans=states.map(x=>x.plans[i]);
+   if(!other(plans,['focusHistory'])||!union(plans.map(q=>q.focusHistory),sessionKey,f=>typeof f.sessionId==='string'&&p.ids.includes(f.id)&&f.ms>0))return false;
+   for(const f of plans[3].focusHistory||[]){
+    if(!f.sessionId)continue;
+    if(sessionMap.has(f.sessionId))return false;
+    sessionMap.set(f.sessionId,{p:plans[3],f})
+   }
+  }
+  const scoreKey=l=>l.eventId?'event:'+l.eventId:JSON.stringify(Object.keys(l).sort().map(k=>[k,l[k]]));
+  const validNew=l=>{
+   const match=sessionMap.get(l.sessionId),topic=match&&(match.p.edital?.bindings?.[l.id]||next.topics.find(t=>t.id===l.id));
+   return typeof l.eventId==='string'&&!!l.eventId&&l.origin==='cronometro'&&!!match&&match.f.id===l.id&&!!topic&&
+    l.subject===topic.subject&&l.topicName===topic.name&&l.activity?.session===l.sessionId&&l.activity?.topic===l.id&&l.activity?.subject===l.subject&&l.activity?.name===l.topicName&&l.activity?.origin===l.origin&&
+    (!match.f.scoreTopic||match.f.scoreTopic.id===l.id&&match.f.scoreTopic.name===l.topicName&&match.f.scoreTopic.subject===l.subject)
+  };
+  if(!union(states.map(x=>x.logs),scoreKey,validNew))return false;
+  const newSessions=new Set();
+  for(const row of next.logs)if(row.origin==='cronometro'&&row.sessionId){if(newSessions.has(row.sessionId))return false;newSessions.add(row.sessionId)}
+  return true
  }
  async function combine(base,local,remote,cpu){
   if(!remote)return local;
@@ -10509,6 +10560,7 @@ window.mentorCloud=(()=>{
   if(op==='equal')return equalStudy(...args);
   if(op==='decode')return decodeRaw(args[0]);
   if(op==='merge')return mergeCloudHistory(...args);
+  if(op==='paused-proof')return pausedBankUnion(...args);
   if(op==='pack')return pack(args[0]);
   if(op==='unpack')return unpackBodies(...args);
   if(op==='prepare'){const target=encode(typeof args[0]==='string'?JSON.parse(args[0]):args[0]),changes=Object.keys(diff(args[1],target)).length;cpuPrepared=target;return {changes,blocks:changes?await pack(target):[]}}
@@ -10517,7 +10569,7 @@ window.mentorCloud=(()=>{
  }
  const yieldSyncUi=()=>new Promise(ok=>setTimeout(ok,0));
  function openCloudCpu(){
-  const source='let cpuPrepared;const utf=new TextEncoder(),equalStudy='+equalStudy.toString()+';\n'+[digest,encode,decodeRaw,diff,pack,unpackBodies,mergeMentor28,driveMerge,canonicalFocusOrder,mergeCloudHistory,cpuOperation].map(f=>f.toString()).join('\n')+'\nself.onmessage=async({data:{op,args}})=>{try{self.postMessage({value:await cpuOperation(op,args)})}catch(e){self.postMessage({error:e.message||"invalid"})}}';
+  const source='let cpuPrepared;const utf=new TextEncoder(),equalStudy='+equalStudy.toString()+';\n'+[digest,encode,decodeRaw,diff,pack,unpackBodies,mergeMentor28,driveMerge,canonicalFocusOrder,mergeCloudHistory,pausedBankUnion,cpuOperation].map(f=>f.toString()).join('\n')+'\nself.onmessage=async({data:{op,args}})=>{try{self.postMessage({value:await cpuOperation(op,args)})}catch(e){self.postMessage({error:e.message||"invalid"})}}';
   let worker,url;
   try{url=URL.createObjectURL(new Blob([source],{type:'text/javascript'}));worker=new Worker(url)}
   catch(e){if(url)URL.revokeObjectURL(url);return {run:async(op,...args)=>{await yieldSyncUi();return cpuOperation(op,args)},close(){cpuPrepared=undefined}}}
@@ -10575,14 +10627,14 @@ window.mentorCloud=(()=>{
    // A missing/changed cursor falls through to the established merge path.
    let remote,focusRemote;
    const readCursors=(h,f)=>Promise.all([head(h),request({op:'focus',arg:{known:f,batch:null,changes:{}}})]);
-   const proven=cursor&&cursor.rev===rev&&cursor.hash===localHash&&!dirty&&Number.isSafeInteger(cursor.history)&&Number.isSafeInteger(cursor.focusRev)&&!driveRecoveryBlocked();
+   const proven=cursor&&cursor.rev===rev&&cursor.hash===localHash&&!dirty&&Number.isSafeInteger(cursor.history)&&Number.isSafeInteger(cursor.focusRev);
    if(proven){
     [remote,focusRemote]=await readCursors(cursor.history,cursor.focusRev);
     if(!steady()){schedule();return}
     if(!Number.isSafeInteger(focusRemote.revision)||focusRemote.revision<cursor.focusRev||!focusRemote.delta)throw Error('invalid');
     if(remote.revision===cursor.history&&focusRemote.revision===cursor.focusRev&&!Object.keys(focusRemote.delta).length){
      if(!await exact()){schedule();return}
-     retryCount=0;status('Conferido com o banco às '+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}));return
+     retryCount=0;status('Conferido com o banco às '+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})+(driveRecoveryBlocked()?' · Drive segue pausado.':''));return
     }
    }
    const [saved,focusSaved]=await Promise.all([
@@ -10599,7 +10651,9 @@ window.mentorCloud=(()=>{
    partial=Object.keys(session.events).length>0&&!session.conflict;
    if(session.changed){status('Tempo recebido. Histórico pendente.');schedule(300);return}
    if(!stable()){status('Alterações pendentes.');schedule(4000);return}
-   if(driveRecoveryBlocked()){status((partial?'Tempo conferido. ':'')+'Histórico pendente de conferência no Drive.');return}
+   const pausedBank=driveRecoveryBlocked();
+   const pausePending=()=>status((partial?'Tempo conferido. ':'')+'Histórico pendente de conferência no Drive. Cópias preservadas.');
+   if(pausedBank&&(!saved.revision||session.conflict)){pausePending();return}
    if(!stable()){schedule();return}
    let blocks=Array.isArray(saved.blocks)?saved.blocks:[];
    let parts=saved.parts;
@@ -10612,9 +10666,16 @@ window.mentorCloud=(()=>{
    }
    if(!remote.revision&&empty(local)){status(session.conflict?'Há tempo no banco. Aguardando o objetivo.':'Conectado. Ainda sem histórico no banco.');return}
    const base=saved.revision?validate(await cpu.run('decode',saved.parts)):null;
-   let next;
-   try{next=await combine(base,remote.revision?structuredClone(local):local,remote.revision?validate(await cpu.run('decode',parts)):null,cpu)}
-   catch{status((partial?'Tempo conferido. ':'')+'Históricos diferentes. Cópias preservadas, conciliação pendente.');return}
+   let next,cloud;
+   try{
+    cloud=remote.revision?validate(await cpu.run('decode',parts)):null;
+    next=await combine(base,remote.revision?structuredClone(local):local,pausedBank&&cloud?structuredClone(cloud):cloud,cpu)
+   }catch{status((partial?'Tempo conferido. ':'')+'Históricos diferentes. Cópias preservadas, conciliação pendente.');return}
+   if(pausedBank){
+    await waitSyncQuiet();if(!stable()){schedule();return}
+    if(!await cpu.run('paused-proof',base,local,cloud,next)){pausePending();return}
+   }
+   if(driveRecoveryBlocked()!==pausedBank){schedule();return}
    const updated=next!==local&&!await cpu.run('equal',next,local);
    if(updated){
     await waitSyncQuiet();
@@ -10625,7 +10686,7 @@ window.mentorCloud=(()=>{
    const {changes,blocks:packed}=await cpu.run('prepare',updated?next:snapshot,parts);
    let revision=remote.revision,ids=revision===saved.revision?saved.ids:remote.ids;
    if(changes){
-    if(!stable()||!await exact()||!stable()){schedule();return}
+    if(!stable()||!await exact()||!stable()||driveRecoveryBlocked()!==pausedBank){schedule();return}
     const result=await upload(packed,ids,revision);
     revision=result.revision;ids=result.ids;blocks=result.blocks
    }
@@ -10642,7 +10703,7 @@ window.mentorCloud=(()=>{
     const memo={revision,ids,parts:target,credits:[...credits],blocks};
     if(updated){
      await waitSyncQuiet();
-     if(!stable()||snapshot!==JSON.stringify(state)){schedule();return}
+     if(!stable()||snapshot!==JSON.stringify(state)||driveRecoveryBlocked()!==pausedBank){schedule();return}
      const release=lockStudyEditing();studyReplacementBusy=true;applying=memo;
      try{await dbWrite(next,driveBase,next.plans);state=next;driveEdit++;globalThis.mentorCredits=credits}
      finally{applying=null;studyReplacementBusy=false;release()}
@@ -10661,7 +10722,7 @@ window.mentorCloud=(()=>{
    await waitSyncQuiet();if(!stable()||!await exact()||!stable()){schedule();return}
    await finishCursor(rev,localHash,revision,session.revision);
    if(!await exact()){schedule();return}
-   retryCount=0;status('Conferido com o banco às '+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}))
+   retryCount=0;status('Conferido com o banco às '+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})+(driveRecoveryBlocked()?' · Drive segue pausado.':''))
   }catch(e){
    if(e.message==='retry'){status('Alterações pendentes. Tentando de novo…');retrySoon()}
    else if(e.message==='auth'){forceSession=true;loginNeeded=true;status('Sessão não disponível. Entre novamente quando puder. Seu histórico permanece neste aparelho.')}

@@ -8,13 +8,13 @@ const root=process.env.QA_ROOT||path.join(__dirname,'..');
 const topics=['A','B','C','D'].map((label,i)=>({id:'topic'+i,name:'Assunto fictício '+label,subject:'Matéria fictícia',group:'Matéria fictícia',inc:null,source:'Amostra fictícia'}));
 const ids=topics.map(t=>t.id);
 const seed={topics,plans:[{name:'Objetivo fictício',own:true,ids,localIds:ids,weights:{'Matéria fictícia':1},ref:'Dados fictícios',capacity:{auto:false,minutes:Array(7).fill(60),block:30},stages:Object.fromEntries(ids.map(id=>[id,1]))}],active:0,onboarded:true,logs:[],notes:[],cards:[],myQuestions:[]};
-if(process.env.QA_IDENTITY){
+if(process.env.QA_IDENTITY||process.env.QA_PAUSE){
  const labels=['Legislação Aduaneira','Legislação Tributária','Contabilidade Geral','Direito Tributário e Previdenciário','Prática'];
  seed.plans[0].weights=Object.fromEntries(labels.map(l=>[l,1]));
  topics.push({...topics[0],id:'topic4'});ids.push('topic4');
  topics.forEach((t,i)=>{t.subject=t.group=labels[i]});
  seed.plans[0].practiceOnly=['topic4'];
- seed.logs=[{id:'topic4',time:1,n:20,ok:15,fresh:true},...[200001,200002].map(time=>({id:'topic3',time,n:30,ok:26,fresh:true}))]
+ seed.logs=[{id:'topic4',time:1,n:20,ok:15,fresh:true},...(process.env.QA_PAUSE?[]:[200001,200002].map(time=>({id:'topic3',time,n:30,ok:26,fresh:true})))]
 }
 const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css','.png':'image/png','.webmanifest':'application/manifest+json'};
 const server=http.createServer((req,res)=>{
@@ -85,6 +85,38 @@ let browser;
  let A,B;
  times.push(await measure('open-A',async()=>{A=await setup({width:390,height:844},true);await synced(A.page)}));
  times.push(await measure('open-B',async()=>{B=await setup({width:1365,height:900},false);await synced(B.page)}));
+ if(process.env.QA_PAUSE){
+  const P=[A.page,B.page];
+  const online=(p,v)=>p.evaluate(v=>{window.qaOnline=v;sessionStorage.setItem('qa-offline',v?'0':'1');window.dispatchEvent(new Event(v?'online':'offline'))},v);
+  const snapshot=p=>p.evaluate(()=>({logs:state.logs.map(l=>[l.id,l.n,l.ok,l.eventId,l.sessionId]).sort(),focus:(plan().focusHistory||[]).map(f=>[f.id,f.sessionId,f.ms]).sort(),pause:driveRecoveryBlocked(),sum:sums(Mentor.planLogs(plan()).filter(l=>l.id!=='topic4'))}));
+  const before=revision;
+  for(const p of P)await online(p,false);
+  if(process.env.QA_PAUSE!=='normal')await A.page.evaluate(()=>drivePauseSync(true));
+  for(const [j,p] of P.entries())await p.evaluate(async j=>{
+   for(const i of (j?[1,2]:[0])){
+    const id='topic'+i,sessionId=crypto.randomUUID();(plan().focusHistory??=[]).push({id,ms:94000,ended:Date.now(),date:dayKey(new Date()),sessionId});
+    study(id,sessionId);const f=document.querySelector('#form');f.elements.n.value=i===2?'35':'30';f.elements.ok.value=i===2?'28':'26';f.requestSubmit();await studyQueue;
+   }
+  },j);
+  if(process.env.QA_PAUSE==='block')await A.page.evaluate(async()=>{state.logs=state.logs.filter(l=>l.id!=='topic4');await persist(true);await studyQueue});
+  const pausedLocal=await snapshot(A.page);
+  await A.page.reload();await A.page.waitForFunction(()=>storageMode==='IndexedDB'&&!storageBlocked);assert.deepEqual(await snapshot(A.page),pausedLocal);
+  if(process.env.QA_PAUSE==='BA'){await online(B.page,true);await synced(B.page)}
+  if(process.env.QA_PAUSE==='both')await Promise.all(P.map(p=>online(p,true)));else await online(A.page,true);
+  await A.page.waitForFunction(()=>document.querySelector('#mentorSyncBadge')?.dataset.status==='ok'||document.querySelector('#mentorSyncBadge')?.title.includes('Drive'),{},{timeout:6000});
+  console.log('paused source after reconnect',await snapshot(A.page),'revision',before,revision,'focusRev',focusRev,await A.page.locator('#mentorSyncBadge').getAttribute('title'));
+  if(['diagnose','block'].includes(process.env.QA_PAUSE)){
+   assert.equal(revision,before,'full history blocked while Drive paused');assert.equal(focusRev,1);assert.equal((await snapshot(B.page)).sum.n,65);await A.context.close();await B.context.close();return
+  }
+  await synced(A.page);
+  await online(B.page,true);await synced(B.page);
+  await A.page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+  for(const p of P){await p.waitForFunction(()=>sums(Mentor.planLogs(plan()).filter(l=>l.id!=='topic4')).n===95,{},{timeout:15000});await synced(p)}
+  const x=await snapshot(A.page),y=await snapshot(B.page);
+  assert.deepEqual(x.sum,{ok:80,n:95});assert.deepEqual(y.sum,x.sum);assert.deepEqual(x.logs,y.logs);assert.deepEqual(x.focus,y.focus);assert.equal(x.pause,process.env.QA_PAUSE!=='normal');assert.equal(y.pause,false);if(x.pause)assert.equal(await A.page.locator('#mentorSyncBadge').innerText(),'Banco OK · Drive pausado');
+  const rev=revision;for(const p of P){await p.reload();await p.waitForFunction(()=>storageMode==='IndexedDB'&&!storageBlocked);await synced(p);assert.deepEqual((await snapshot(p)).sum,x.sum)}assert.equal(revision,rev);
+  console.log('pause safe additive sync',JSON.stringify({x,y,revision,focusRev,rpcCount}));assert.deepEqual(errors,[]);await A.context.close();await B.context.close();return
+ }
  if(process.env.QA_IDENTITY){
   const devices=[A.page,B.page],order=process.env.QA_IDENTITY==='BA'?[B.page,A.page]:devices;
   const online=async(p,value)=>p.evaluate(v=>{window.qaOnline=v;sessionStorage.setItem('qa-offline',v?'0':'1');window.dispatchEvent(new Event(v?'online':'offline'))},value);

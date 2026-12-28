@@ -17,14 +17,34 @@ function show(s,title){
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(s)],{type:'application/json'}));
   a.download='Mentor-aparelho-'+Date.now()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
  };
+ const candidates=id=>{
+  const raw=byId.get(id);
+  return s.plans.filter(p=>p.ids?.includes(id)).map(p=>({plan:p.name,subject:p.edital?.bindings?.[id]?.subject||raw?.subject,name:p.edital?.bindings?.[id]?.name||raw?.name}));
+ };
+ const identity=(item,id,stored)=>{
+  const choices=candidates(id),distinct=new Set(choices.map(x=>JSON.stringify([x.subject,x.name])));
+  const label=stored?.subject&&stored?.name?stored:distinct.size===1?choices[0]:null;
+  add(item,'strong',label?label.subject+' · '+label.name:'Matéria/assunto '+(distinct.size?'ambíguos':'não localizados'));
+  if(stored?.subject&&stored?.name)add(item,'small','Identidade gravada no lançamento.');
+  else add(item,'small','Lançamento antigo: o objetivo original não está gravado.');
+  if(choices.length)add(item,'p','Vínculos atuais: '+choices.map(x=>x.plan+' — '+(x.subject||'Sem matéria')+' · '+(x.name||'Assunto ausente')).join(' | '));
+  if(stored?.subject&&stored?.name&&!choices.some(x=>x.subject===stored.subject&&x.name===stored.name))add(item,'p','Nenhum vínculo atual coincide com a identidade gravada. Preserve para conferência.');
+ };
  const list=add(box,'ol','');
  for(const l of s.logs.slice().sort((a,b)=>b.time-a.time)){
-  const t=p.edital?.bindings?.[l.id]||byId.get(l.id);
   const item=add(list,'li','');
-  add(item,'strong',l.ok+'/'+l.n+' · '+(t?.subject||'Sem matéria'));
-  add(item,'div',t?.name||'Assunto ausente');
-  add(item,'small',new Date(l.time).toLocaleString('pt-BR')+' · '+(l.origin||'Antigo')+' · '+l.id);
-  if(l.subject&&(t?.subject!==l.subject||t?.name!==l.topicName))add(item,'p','Divergência com o lançamento original de '+l.subject+' · '+l.topicName)
+  add(item,'strong',l.ok+'/'+l.n+' · ');
+  identity(item,l.id,l.subject&&l.topicName?{subject:l.subject,name:l.topicName}:null);
+  add(item,'small',new Date(l.time).toLocaleString('pt-BR')+' · '+(l.origin||'Antigo')+' · '+l.id+(l.sessionId?' · Sessão '+l.sessionId:''));
+ }
+ const timers=s.plans.flatMap(p=>[...(p.timer?[{plan:p.name,t:p.timer,active:true}]:[]),...(p.focusHistory||[]).map(t=>({plan:p.name,t,active:false}))]);
+ if(timers.length){
+  const details=add(box,'details','');add(details,'summary','Cronômetros e sessões registradas ('+timers.length+')');
+  const ul=add(details,'ol','');
+  for(const {plan,t,active} of timers){
+   const item=add(ul,'li','');add(item,'strong',plan+' · '+(active?(t.since?'Em andamento':'Pausada'):'Salva')+' · '+Math.floor((t.ms||0)/60000)+' min '+Math.floor((t.ms||0)/1000)%60+' s');
+   identity(item,t.id,t.scoreTopic);add(item,'small',(t.date||'Sem data')+' · '+t.id+(t.sessionId?' · Sessão '+t.sessionId:''));
+  }
  }
 }
 function read(db,key){return new Promise((resolve,reject)=>{
@@ -39,15 +59,15 @@ async function inspect(){
  }).catch(()=>null);
  out.textContent='';
  const [row,cursor,dirty,index]=db?await Promise.all(['history','mentor.neon.s94.cursor','mentor.neon.s94.dirty','study-checkpoint-index-v1'].map(k=>read(db,k))):[];
- add(out,'p','Última revisão conferida neste aparelho — '+(cursor?.history??'sem recibo')+' · '+(dirty||cursor?.rev!==row?.rev?'Conferência pendente':'Sem pendência indicada pelo recibo')+'.');
+ add(out,'p','Última revisão conferida neste aparelho — '+(cursor?.history??'sem recibo')+' · '+(!cursor?'Sem recibo local; não confirma sincronização':dirty||cursor.rev!==row?.rev?'Conferência pendente':'Sem pendência indicada pelo recibo')+'.');
  const last=localStorage.getItem('mentor-ultimo-estado');
  if(last)add(out,'p','Última mudança de estado · '+new Date(Number(localStorage.getItem('mentor-mudanca-estado'))).toLocaleString('pt-BR')+' · '+last);
- if(localStorage.getItem('estudos-drive-sync-paused-v1')!==null)add(out,'p','Pausa do Drive ativa. O envio do histórico ao Neon também aguarda conferência.');
+ if(localStorage.getItem('estudos-drive-sync-paused-v1')!==null)add(out,'p','Pausa do Drive ativa. O banco pode conciliar apenas acréscimos identificados e comprovados; outras diferenças aguardam conferência.');
  if(localStorage.getItem('mentor-connected-v1')!=='yes')add(out,'p','Sincronização automática não habilitada neste navegador.');
  if(row?.state)show(row.state,'Histórico local');
  else add(out,'p','Sem histórico principal aqui. Confira o perfil do navegador usado para estudar.');
  const old=localStorage.getItem('assistente-estudos-v1');
- if(old)show(JSON.parse(old),'Cópia antiga do navegador');
+ if(old)try{show(JSON.parse(old),'Cópia antiga do navegador')}catch{add(out,'p','A cópia antiga não pôde ser lida. O histórico principal continua preservado.')}
  if(index?.length){
   const details=add(out,'details','');add(details,'summary','Consultar cópias automáticas');
   for(const entry of index.slice().sort((a,b)=>b.created-a.created)){

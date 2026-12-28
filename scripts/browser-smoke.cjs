@@ -1093,6 +1093,12 @@ run().catch(error=>{console.error(error);process.exitCode=1}).finally(async()=>{
   ['sync-lifecycle-browser.cjs',{}],
   ['sync-lifecycle-browser.cjs',{QA_IDENTITY:'AB'}],
   ['sync-lifecycle-browser.cjs',{QA_IDENTITY:'BA'}],
+  ['sync-lifecycle-browser.cjs',{QA_PAUSE:'normal'}],
+  ['sync-lifecycle-browser.cjs',{QA_PAUSE:'prove'}],
+  ['sync-lifecycle-browser.cjs',{QA_PAUSE:'BA'}],
+  ['sync-lifecycle-browser.cjs',{QA_PAUSE:'both'}],
+  ['sync-lifecycle-browser.cjs',{QA_PAUSE:'block'}],
+  ['cache-compat-browser.cjs',{}],
   ['sync-scroll-benchmark.cjs',{QA_RECEIVE:'0',QA_RUNNING:'0'}],
   ['sync-scroll-benchmark.cjs',{QA_RECEIVE:'1',QA_RUNNING:'0'}],
   ['sync-scroll-benchmark.cjs',{QA_RECEIVE:'0',QA_RUNNING:'1'}]
