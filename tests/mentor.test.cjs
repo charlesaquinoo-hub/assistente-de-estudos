@@ -449,3 +449,51 @@ test('Painel mostra o denominador de tempo e trata disponibilidade zero',()=>{
  r('plan().capacity.minutes[0]=45');
  assert.match(r('dashboardOverview()'),/tempo disponível na semana \(45min\)/);
 });
+
+test('26/30 sobrevive a reenvio legado, JSON reordenado e restauração sem apagar linhas',()=>{
+ const r=app();
+ r(`var q=studyItems()[0],l={id:q.id,n:30,ok:26,fresh:true,time:Date.now()-5000},again=Object.fromEntries(Object.entries(l).reverse());
+ state.logs=driveMerge([], [l],[again],'estudos.logs')`);
+ assert.equal(r('state.logs.length'),1);
+ r('state.logs=[l,again];state=validate(JSON.parse(JSON.stringify(state)))');
+ assert.equal(r('state.logs.length'),2);
+ assert.equal(r('stats(q.id).n'),30);
+ assert.equal(r('questionActivity().get(q.id).ok'),26);
+ assert.equal(r('Mentor.records(studyItems(),Date.now()).get(q.id).n'),30);
+ r('state.logs.push({...l,time:l.time+1})');
+ assert.equal(r('stats(q.id).n'),60);
+ r("state.logs=[{...l,eventId:'a'},{...l,eventId:'b'}]");
+ assert.equal(r('stats(q.id).ok'),52);
+ r("state.logs=[l,{...l,gap:'Outro registro'}]");
+ assert.equal(r('stats(q.id).n'),60);
+});
+test('Um formulário aceita uma sessão e dois formulários geram eventos diferentes',()=>{
+ const r=app();r(`var t=studyItems()[0],f=new Map([['n','30'],['ok','26'],['kind','Inéditas'],['q',''],['a',''],['uncertain','']]);study(t.id);onSave(f);onSave(f)`);
+ assert.equal(r('state.logs.length'),1);assert.equal(r('stats(t.id).ok'),26);
+ r('study(t.id);onSave(f)');
+ assert.ok(r('state.logs[0].eventId&&state.logs[0].eventId!==state.logs[1].eventId&&stats(t.id).n===60'));
+});
+test('Painel identifica duas sessões da matéria, sem duplicar IDs nem confundir com última sessão',()=>{
+ const r=app();r(`state=initial();Object.assign(plan(),{name:'Analista Tributário Receita Federal',ref:'Receita Federal'});var p=Mentor.update26(state);
+ var a=studyItems().filter(t=>t.group==='Direito Tributário e Previdenciário').slice(0,2);
+ state.logs=a.map((t,i)=>({id:t.id,time:Date.now()-1000-i,n:30,ok:26,fresh:true}));p.ids.push(a[0].id);var html=dashboard()`);
+ assert.match(r('html'),/Total de 2 sessões · 87% · 52\/60/);
+ assert.equal(r("html.split('26/30').length-1"),2);
+ assert.equal(r('Mentor.evidence26(p,Date.now())[8].latest.n'),30);
+});
+test('Mapa Analista 2026 é apenas consulta, independente dos IDs e separado da incidência própria',()=>{
+ const r=app();r(`state=initial();Object.assign(plan(),{name:'Analista Tributário Receita Federal',ref:'Receita Federal'});var p=Mentor.update26(state),items=studyItems(),snapshot=JSON.stringify(state),refs=analystReferences(p,items);
+ var sample=items.find(t=>t.name==='2.2. Seguridade Social.'),tax=items.find(t=>t.name.startsWith('1.18. Código de Defesa')),rank=historicalReferenceEntries()`);
+ assert.equal(r('items.length'),766);
+ assert.equal(r('refs.size'),546);
+ assert.equal(r('[...refs.values()].filter(x=>Number.isFinite(x.value)).length'),474);
+ assert.equal(r('[...refs.values()].filter(x=>x.value===0).length'),14);
+ assert.equal(r('refs.get(sample.id).value'),33.09);
+ assert.ok(r('!refs.has(tax.id)&&items.every(t=>effectiveInc(t)===null)&&JSON.stringify(state)===snapshot'));
+ assert.ok(r('items.every(t=>!refs.has(t.id)||rank.some(row=>JSON.stringify(row)===JSON.stringify(refs.get(t.id))))'));
+ assert.equal(r("analystReferences(p,items.map((t,i)=>({...t,id:'other'+i}))).size"),546);
+ assert.equal(r("analystReferences(p,[{...sample,name:'2.2. Texto diferente.'}]).size"),0);
+ assert.equal(r("analystReferences(p,[sample,{...sample,id:'other'}]).size"),0);
+ assert.equal(r("analystReferences({...p,ref:'Outro edital'},items).size"),0);
+ assert.match(r('analystPanel(items,refs)'),/Confiança limitada para Analista/);
+});

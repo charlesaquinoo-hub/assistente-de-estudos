@@ -114,5 +114,35 @@ let browser;
  assert.equal(await A.page.evaluate(()=>smallGet('mentor-connected-v1')),'yes');
  assert.equal(Object.keys(focusEvents).length,process.env.QA_SIMPLE==='1'?0:2);assert.deepEqual(errors,[]);
  console.log(JSON.stringify({times,combined,rpcCount,revision,focusRev,rejected401,errors},null,2));
+ // A single form must not count twice after retries, reopening and JSON restore.
+ const checkScore=async(page,phase)=>{
+  const score=await page.evaluate(()=>stats('topic2'));
+  assert.deepEqual(score,{n:30,ok:26});console.log(phase,score);
+ };
+ await A.page.evaluate(async()=>{
+  study('topic2');
+  const form=document.querySelector('#form');
+  form.elements.n.value='30';form.elements.ok.value='26';
+  form.requestSubmit();await studyQueue
+ });
+ await synced(A.page);await checkScore(A.page,'gravação');
+ await B.page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+ await B.page.waitForFunction(()=>stats('topic2').n>0,null,{timeout:25000});
+ await synced(B.page);await checkScore(B.page,'segundo perfil');
+ for(const p of [A.page,B.page]){
+  await p.reload();await p.waitForFunction(()=>storageMode==='IndexedDB');await synced(p);
+  await checkScore(p,'reabertura');
+ }
+ await B.page.evaluate(async()=>{
+  const copy=JSON.parse(JSON.stringify(state)),row=copy.logs.find(l=>l.id==='topic2');
+  if(!row.eventId)throw Error('Evento sem ID');
+  copy.logs.push(Object.fromEntries(Object.entries(row).reverse()));
+  await restoreStudyBackup(copy);await studyQueue
+ });
+ await checkScore(B.page,'importação com repetição');
+ await B.page.reload();await B.page.waitForFunction(()=>storageMode==='IndexedDB');
+ await checkScore(B.page,'reabertura da importação');
+ assert.equal(await B.page.evaluate(()=>state.logs.filter(l=>l.id==='topic2').length),2);
+ assert.deepEqual(errors,[]);
  await A.context.close();await B.context.close()
 })().catch(e=>{console.error(e);process.exitCode=1}).finally(async()=>{await browser?.close();server.close()});

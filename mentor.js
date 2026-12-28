@@ -210,7 +210,19 @@ function correlate(previous,active){
 }
 function planLogs(p){
  const current=p||(typeof plan==='function'?plan():null),rows=state.logs||[];
- return current?.journey?.mode==='clean'?rows.filter(l=>l.journeyEvidence===current.journey.evidenceId):rows
+ // Preserve every raw row for export/recovery. A legacy replay requires the
+ // same topic, millisecond and every payload field, independent of key order.
+ const seen=new Map(),clean=current?.journey?.mode==='clean';
+ return rows.filter(l=>{
+  if(clean&&l.journeyEvidence!==current.journey.evidenceId)return false;
+  if(!l.id||!Number.isFinite(l.time))return true;
+  const key=JSON.stringify([l.id,l.time,l.eventId]);
+  const prior=seen.get(key);
+  if(!prior){seen.set(key,[l]);return true}
+  const fields=Object.keys(l);
+  if(prior.some(x=>Object.keys(x).length===fields.length&&fields.every(k=>Object.hasOwn(x,k)&&JSON.stringify(x[k])===JSON.stringify(l[k]))))return false;
+  prior.push(l);return true
+ })
 }
 function groupedEvidence(items,now){
  const earlier=new Set(plan().practiceOnly||[]),logs=new Map();
@@ -781,7 +793,7 @@ function evidence26(p,now){
  for(const l of planLogs(p)){
   const i=ids.get(l.id),s=scores[i];
   if(!s||!l.fresh||!Number.isFinite(l.time)||l.time>now||l.time<+cut||!(l.n>0))continue;
-  s.n+=l.n;s.ok+=l.ok;
+  s.n+=l.n;s.ok+=l.ok;s.sessions=(s.sessions||0)+1;if(!s.latest||l.time>s.latest.time)s.latest={time:l.time,ok:l.ok,n:l.n};
   if(!checks)continue;
   const date=dayKey(new Date(l.time));
   if(date>exam.date){
@@ -813,7 +825,7 @@ function postInfo(p,now){
  <p>Discursiva pela manhã · 20 a 30 linhas sobre Tributário e Previdenciário. Mínimo de 15/30. A correção depende da classificação.</p>
  <p>${data[0].exam?'Último simulado compatível em '+br(data[0].exam)+(data[0].stale?' · histórico antigo, refaça o diagnóstico. Sem prioridade automática por este resultado':''):'Ainda sem simulado compatível'}. Inéditas dos últimos 28 dias incluem o histórico da disciplina.</p>
  ${[0,7].map((start,i)=>'<details><summary>'+(i?'Específicas · 160 pontos':'Básicas · 60 pontos')+(data[start].moduleBelow?' · abaixo do mínimo':'')+'</summary>'+subjects.slice(start,i?11:7).map(s=>{
-  const a=data[s.k];return '<p><strong>'+esc(s.name)+' · '+s.points+' pts</strong><br>'+(a.n?a.ok+'/'+a.n+' inéditas':'Sem inéditas recentes')+(a.exam?' · simulado '+a.correct+'/'+s.n:'')+(a.zero?(a.recovered?' · recuperação no reteste':a.confirmed?' · risco confirmado':' · zero, confira com inéditas')+' · fator do zero ×'+a.zeroFactor.toLocaleString('pt-BR',{maximumFractionDigits:2}):'')+'</p>'
+  const a=data[s.k];return '<p><strong>'+esc(s.name)+' · '+s.points+' pts</strong><br>'+(a.sessions>1?'Última sessão '+a.latest.ok+'/'+a.latest.n+' · Total de '+a.sessions+' sessões · ':'')+(a.n?a.ok+'/'+a.n+' inéditas':'Sem inéditas recentes')+(a.exam?' · simulado '+a.correct+'/'+s.n:'')+(a.zero?(a.recovered?' · recuperação no reteste':a.confirmed?' · risco confirmado':' · zero, confira com inéditas')+' · fator do zero ×'+a.zeroFactor.toLocaleString('pt-BR',{maximumFractionDigits:2}):'')+'</p>'
  }).join('')+'</details>').join('')}
  <small>Critérios do Mentor, ajustados sobre os pesos oficiais. O zero no simulado compatível mais recente vale até ×2 e perde força após sete dias, até expirar aos 28. Com 20 inéditas em dois dias posteriores, o reteste pode confirmar o risco ou reduzir o efeito. Recuperação sustentada retira a urgência do simulado. Aplicamos ×1,25 se o módulo falhou e a matéria ficou abaixo de 50% sem recuperação e por 1,2 se os acertos recentes ficaram abaixo da metade em pelo menos 20 inéditas. Os fatores podem se combinar. Não são previsões de nota.</small>
  <p><a href="${link26}" target="_blank" rel="noopener noreferrer">Edital oficial e conteúdo detalhado ↗</a></p></section>`
