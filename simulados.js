@@ -65,6 +65,37 @@
   }
   return {accepted,rejected};
  }
+ function parseQuestionPaste(text){
+  if(typeof text!=='string'||text.length>2000000)throw Error('Cole até 2 milhões de caracteres.');
+  const rows=[];let current=null,phase='',lastOption='';
+  const begin=(n,type)=>({number:n,type,source:'',prompt:'',options:{},correct:'',explanation:'',errors:[]});
+  const append=(a,b)=>a?a+'\n'+b:b;
+  for(const raw of text.replace(/^\uFEFF/,'').split(/\r\n?|\n/)){
+   const line=raw.trim(),header=line.match(/^Quest[aã]o\s+(\d+)\s*\(\s*(Erro|D[uú]vida)\s*\)\s*$/i);
+   if(header){current=begin(header[1],questionKey(header[2])==='erro'?'Erro':'Dúvida');rows.push(current);phase='prompt';lastOption='';if(rows.length>2000)throw Error('Use até 2.000 questões por lote.');continue}
+   if(!current){if(line)throw Error('Comece com Questão N (Erro) ou Questão N (Dúvida).');continue}
+   if(phase==='explanation'){current.explanation=append(current.explanation,line);continue}
+   const src=line.match(/^Fonte\s*:\s*(.*)$/i),ans=line.match(/^Gabarito\s*:\s*(.*)$/i),exp=line.match(/^Explica[cç][aã]o\s*:\s*(.*)$/i),opt=line.match(/^([A-E])\s*[).:\-]\s*(.*)$/i);
+   if(src&&phase==='prompt'&&!current.prompt){current.source=src[1].trim();continue}
+   if(ans){if(current.correct)current.errors.push('Gabarito repetido.');current.correct=ans[1].trim().toUpperCase();phase='answer';continue}
+   if(exp){current.explanation=exp[1];phase='explanation';continue}
+   if(opt&&phase!=='answer'){const k=opt[1].toUpperCase();if(Object.hasOwn(current.options,k))current.errors.push('Alternativa '+k+' repetida.');current.options[k]=opt[2];lastOption=k;phase='options';continue}
+   if(phase==='options')current.options[lastOption]=append(current.options[lastOption],line);
+   else if(phase==='prompt')current.prompt=append(current.prompt,line);
+   else if(line)current.errors.push('Texto inesperado após o gabarito.');
+  }
+  if(!rows.length)throw Error('Nenhum cabeçalho Questão N (Erro/Dúvida) encontrado.');
+  for(const r of rows){
+   r.prompt=r.prompt.trim();r.explanation=r.explanation.trim();for(const k of Object.keys(r.options))r.options[k]=r.options[k].trim();
+   const letters=Object.keys(r.options).sort().join('');
+   if(!r.prompt||r.prompt.length>12000)r.errors.push('Enunciado ausente ou muito longo.');
+   if(!['ABCD','ABCDE'].includes(letters)||Object.values(r.options).some(v=>!v||v.length>6000)||new Set(Object.values(r.options).map(questionKey)).size!==letters.length)r.errors.push('Use quatro ou cinco alternativas contínuas (A–D ou A–E), distintas e completas.');
+   if(!/^[A-E]$/.test(r.correct)||!r.options[r.correct])r.errors.push('Gabarito ausente ou inválido.');
+   if(!r.explanation||r.explanation.length>12000)r.errors.push('Explicação ausente ou muito longa.');
+   if(r.source&&(r.source+' · questão '+r.number+' · #'+'0'.repeat(16)).length>180)r.errors.push('Fonte muito longa (máximo 180 caracteres com número e referência).');
+  }
+  return rows;
+ }
  function evaluateMinimums(rows,rules){
   if(!rules)return null;
   const by=new Map(rows.map(r=>[r.subject,r]));
@@ -108,5 +139,5 @@
   });
   return {...totals,rawPct:100*totals.correct/totals.total,scorePct:100*totals.points/totals.max,rows};
  }
- return {validate,validCollection,score,questionKey,roster,evaluateMinimums,previewImport};
+ return {validate,validCollection,score,questionKey,roster,evaluateMinimums,previewImport,parseQuestionPaste};
 });

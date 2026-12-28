@@ -29,7 +29,7 @@
  function createQueue({items=[],studies=[],attempts=[],today,lookback=35}={}){
   const stop=ordinal(today);
   if(stop===null)return [];
-  const age=validCount(lookback)?Math.min(365,lookback):35;
+  const age=lookback===null?Infinity:validCount(lookback)?Math.min(365,lookback):35;
   const byId=new Map();
   for(const item of items)if(item&&typeof item.id==='string'&&typeof item.subject==='string'&&!byId.has(item.id)){
    byId.set(item.id,{id:item.id,subject:item.subject,priority:Number.isFinite(item.priority)?item.priority:0,lastStudy:null,byDay:new Map()})

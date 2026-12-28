@@ -1088,6 +1088,9 @@ run().catch(error=>{console.error(error);process.exitCode=1}).finally(async()=>{
  const {spawnSync}=require('node:child_process');
  const scenarios=[
   ['session-completion-browser.cjs',{}],
+  ['question-paste-browser.cjs',{}],
+  ['week-goal-browser.cjs',{}],
+  ['sync-lifecycle-browser.cjs',{}],
   ['sync-scroll-benchmark.cjs',{QA_RECEIVE:'0',QA_RUNNING:'0'}],
   ['sync-scroll-benchmark.cjs',{QA_RECEIVE:'1',QA_RUNNING:'0'}],
   ['sync-scroll-benchmark.cjs',{QA_RECEIVE:'0',QA_RUNNING:'1'}]
