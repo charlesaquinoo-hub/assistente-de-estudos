@@ -212,8 +212,10 @@ function planLogs(p){
  const current=p||(typeof plan==='function'?plan():null),rows=state.logs||[];
  // Preserve every raw row for export/recovery. A legacy replay requires the
  // same topic, millisecond and every payload field, independent of key order.
+ const check=current&&typeof scoreCheck==='function'?scoreCheck(current):null;
  const seen=new Map(),clean=current?.journey?.mode==='clean';
  return rows.filter(l=>{
+  if(check&&(check.held.has(scoreKey(l))||check.invalid.has(scoreKey(l))))return false;
   if(clean&&l.journeyEvidence!==current.journey.evidenceId)return false;
   if(!l.id||!Number.isFinite(l.time))return true;
   const key=JSON.stringify([l.id,l.time,l.eventId]);
@@ -358,7 +360,7 @@ function groupedEvidence(items,now){
  }
  function reviewList(ids,now){
   const latest=new Map();
-  for(const l of state.logs)if(ids.has(l.id)&&l.time<=+now&&l.time>=(latest.get(l.id)?.time??0))latest.set(l.id,l);
+  for(const l of planLogs())if(ids.has(l.id)&&l.time<=+now&&l.time>=(latest.get(l.id)?.time??0))latest.set(l.id,l);
   const flagged=[...latest.values()].filter(l=>l.uncertain||l.cause||l.gap||l.ok<l.n).sort((a,b)=>b.time-a.time);
   if(!flagged.length)return '';
   return '<details><summary>O que conferir na revisão · '+flagged.length+'</summary><p>Última sessão por assunto, incluindo revisões. Tente responder antes de consultar a anotação.</p>'+flagged.map(l=>'<details><summary>'+esc(ids.get(l.id).name)+' · '+l.ok+'/'+l.n+(l.uncertain?' · '+l.uncertain+' acerto(s) com dúvida':'')+'</summary><p>'+esc(Object.hasOwn(reasons,l.cause)?reasons[l.cause].join(' · '):'Justifique a alternativa correta e descarte as demais.')+'</p>'+(l.gap?'<p>'+esc(l.gap)+'</p>':'')+'</details>').join('')+'</details>';

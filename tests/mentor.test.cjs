@@ -497,3 +497,36 @@ test('Mapa Analista 2026 é apenas consulta, independente dos IDs e separado da 
  assert.equal(r("analystReferences({...p,ref:'Outro edital'},items).size"),0);
  assert.match(r('analystPanel(items,refs)'),/Confiança limitada para Analista/);
 });
+test('O resultado guarda a sessão, a matéria, o assunto e o aparelho e rejeita troca antes ou depois do envio',()=>{
+ const r=app();
+ r(`var a=studyItems()[0],b=studyItems()[1],sid=crypto.randomUUID(),alerts=[],alert=m=>alerts.push(m),f=new Map([['n','35'],['ok','28'],['kind','Inéditas'],['q',''],['a',''],['uncertain','']]);
+ plan().focusHistory=[{id:a.id,sessionId:sid,ms:1000,ended:Date.now(),scoreTopic:{id:a.id,name:a.name,subject:a.subject}}]`);
+ assert.equal(r("study(b.id,sid)"),false);
+ r('study(a.id,sid);plan().focusHistory[0].id=b.id;onSave(f)');
+ assert.equal(r("state.logs.length"),0);
+ r('plan().focusHistory[0].id=a.id;study(a.id,sid);onSave(f);var saved=structuredClone(state.logs[0])');
+ assert.ok(r("saved.sessionId===sid&&saved.deviceId&&saved.eventId&&saved.createdAt===saved.time&&saved.subject===a.subject&&saved.topicName===a.name&&stats(a.id).ok===28"));
+ assert.equal(r('study(a.id,sid)'),false);
+ for(const patch of ["{id:b.id}","{subject:'Outra'}","{topicName:'Outro'}","{sessionId:crypto.randomUUID()}","{activity:null}"]){
+  assert.ok(r("state.logs=[{...saved,..."+patch+"}];state=validate(JSON.parse(JSON.stringify(state)));!Mentor.planLogs(plan()).length&&scorePanel(plan()).includes('Fora dos totais')"))
+ }
+ r("state.logs=[saved];plan().focusHistory[0].scoreTopic.subject='Mudou'");
+ assert.equal(r("stats(a.id).n"),0)
+});
+test('Suspensões paralelas não são anuladas por uma decisão antiga nem por troca de ordem no Drive',()=>{
+ const r=app();
+ r(`var row={id:studyItems()[0].id,time:100,n:30,ok:26,fresh:true},one={id:'1',at:1,reason:'A',row},two={...one,id:'2'},undo={...one,id:'3',undo:['1']};
+ state.logs=[row];var left={scoreActions:[one,undo]},right={scoreActions:[two]};
+ state.scoreActions=driveMerge({},left,right).scoreActions`);
+ assert.ok(r("equalStudy(state.scoreActions,driveMerge({},right,left).scoreActions)&&!Mentor.planLogs(plan()).length"));
+ assert.equal(r("state.scoreActions.push({...one,id:'4',undo:['2']});Mentor.planLogs(plan()).length"),1)
+});
+test('Recuperação unitária preserva o histórico, bloqueia assunto alterado e não reaplica o arquivo',async()=>{
+ const r=app();
+ r(`var a=studyItems()[0],copy=structuredClone(state),l={id:a.id,time:500,n:30,ok:27,fresh:true},checkpoint=0;copy.logs=[l];
+ createStudyCheckpoint=async()=>checkpoint++;commitStudyReplacement=async x=>state=validate(x)`);
+ await r('recoverScore(copy,l)');
+ assert.ok(r('checkpoint===1&&stats(a.id).ok===27&&scoreRecovery(copy).length===0'));
+ await assert.rejects(r('recoverScore(copy,l)'));
+ assert.throws(()=>r("copy.logs=[{...l,time:501}];copy.plans[copy.active].edital={bindings:{[a.id]:{name:'Alterado'}}};scoreRecovery(copy)"),/divergente/)
+});

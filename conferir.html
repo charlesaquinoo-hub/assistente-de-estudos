@@ -1,0 +1,68 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Conferir este aparelho · Mentor</title>
+<style>body{font:16px/1.5 system-ui;max-width:680px;margin:2rem auto;padding:0 1rem;color:#17334b;background:#f5f8fa}h1{font-size:24px}section,details{background:white;border:1px solid #dae3ec;border-radius:14px;padding:1rem;margin:1rem 0}button{padding:.8rem;border:none;border-radius:10px;background:#146859;color:white;font:inherit}li{margin-bottom:1rem;overflow-wrap:anywhere}summary{cursor:pointer;font-weight:bold}</style>
+<h1>Conferir este aparelho</h1>
+<p>Somente leitura. Esta página não sincroniza nem restaura dados. Guarde a cópia em local privado. Ela inclui o histórico completo.</p>
+<main id="result">Lendo o navegador…</main>
+<script>
+const out=document.querySelector('main');
+function add(parent,tag,text){const e=document.createElement(tag);e.textContent=text;parent.append(e);return e}
+function show(s,title){
+ const box=add(out,'section',''),p=s.plans[s.active],byId=new Map(s.topics.map(t=>[t.id,t]));
+ add(box,'h2',title);add(box,'p',p.name+' · '+s.logs.length+' registros brutos, inclusive suspensos e outros objetivos.');
+ const button=add(box,'button','Baixar cópia completa');
+ button.onclick=()=>{
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(s)],{type:'application/json'}));
+  a.download='Mentor-aparelho-'+Date.now()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
+ };
+ const list=add(box,'ol','');
+ for(const l of s.logs.slice().sort((a,b)=>b.time-a.time)){
+  const t=p.edital?.bindings?.[l.id]||byId.get(l.id);
+  const item=add(list,'li','');
+  add(item,'strong',l.ok+'/'+l.n+' · '+(t?.subject||'Sem matéria'));
+  add(item,'div',t?.name||'Assunto ausente');
+  add(item,'small',new Date(l.time).toLocaleString('pt-BR')+' · '+(l.origin||'Antigo')+' · '+l.id);
+  if(l.subject&&(t?.subject!==l.subject||t?.name!==l.topicName))add(item,'p','Divergência com o lançamento original de '+l.subject+' · '+l.topicName)
+ }
+}
+function read(db,key){return new Promise((resolve,reject)=>{
+ const r=db.transaction('records','readonly').objectStore('records').get(key);
+ r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)
+})}
+async function inspect(){
+ const db=await new Promise((resolve,reject)=>{
+  const r=indexedDB.open('assistente-estudos-local-v2');
+  r.onupgradeneeded=()=>r.transaction.abort();
+  r.onerror=()=>reject(r.error);r.onsuccess=()=>resolve(r.result)
+ }).catch(()=>null);
+ out.textContent='';
+ const [row,cursor,dirty,index]=db?await Promise.all(['history','mentor.neon.s94.cursor','mentor.neon.s94.dirty','study-checkpoint-index-v1'].map(k=>read(db,k))):[];
+ add(out,'p','Última revisão conferida neste aparelho — '+(cursor?.history??'sem recibo')+' · '+(dirty||cursor?.rev!==row?.rev?'Conferência pendente':'Sem pendência indicada pelo recibo')+'.');
+ const last=localStorage.getItem('mentor-ultimo-estado');
+ if(last)add(out,'p','Última mudança de estado · '+new Date(Number(localStorage.getItem('mentor-mudanca-estado'))).toLocaleString('pt-BR')+' · '+last);
+ if(localStorage.getItem('estudos-drive-sync-paused-v1')!==null)add(out,'p','Pausa do Drive ativa. O envio do histórico ao Neon também aguarda conferência.');
+ if(localStorage.getItem('mentor-connected-v1')!=='yes')add(out,'p','Sincronização automática não habilitada neste navegador.');
+ if(row?.state)show(row.state,'Histórico local');
+ else add(out,'p','Sem histórico principal aqui. Confira o perfil do navegador usado para estudar.');
+ const old=localStorage.getItem('assistente-estudos-v1');
+ if(old)show(JSON.parse(old),'Cópia antiga do navegador');
+ if(index?.length){
+  const details=add(out,'details','');add(details,'summary','Consultar cópias automáticas');
+  for(const entry of index.slice().sort((a,b)=>b.created-a.created)){
+   const title=new Date(entry.created).toLocaleString('pt-BR'),button=add(details,'button',title);
+   button.onclick=async()=>{
+    try{
+     const r=await read(db,'study-checkpoint:'+entry.id);
+     const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await r.data.arrayBuffer())),n=>n.toString(16).padStart(2,'0')).join('');
+     if(hash!==r.checksum)throw Error();
+     const stream=r.encoding==='gzip'?r.data.stream().pipeThrough(new DecompressionStream('gzip')):r.data.stream();
+     show(await new Response(stream).json(),'Cópia de '+title);button.disabled=true;out.lastChild.scrollIntoView()
+    }catch{button.textContent='Cópia indisponível'}
+   }
+  }
+ }
+}
+inspect().catch(()=>add(out,'p','Leitura incompleta. Preserve os dados deste navegador.'));
+</script></html>

@@ -14,7 +14,11 @@ const fixture=()=>{
   cards:[{id:'tributario',lastReview:+new Date('2026-03-08T09:00:00')},{id:'tributario',lastReview:+new Date('2026-03-08T11:00:00')}],
   reviewDays:[{id:'complemento',day:'2026-03-09'},{id:'tributario',day:'2026-03-10'},{id:'tributario',day:'2026-99-01'},{id:'tributario',day:'2026-04-20'}]};
  const ctx=vm.createContext({state,now});
- const names=['dayKey','dayPlus','studyRhythm','studyRhythmLabel','studyRhythmMessage'];
+ const mentor=fs.readFileSync(path.join(__dirname,'..','mentor.js'),'utf8');
+ const start=mentor.indexOf('function planLogs(');
+ assert.ok(start>=0);
+ vm.runInContext(mentor.slice(start,mentor.indexOf('\n}',start)+2)+';const Mentor={planLogs}',ctx);
+ const names=['scoreKey','scoreCheck','scoreSession','dayKey','dayPlus','studyRhythm','studyRhythmLabel','studyRhythmMessage'];
  vm.runInContext(names.map(extract).join('\n')+'; function plan(){return state.plans[state.active]} function studyRecordedToday(){return false}',ctx);
  return {state,measure:()=>JSON.parse(vm.runInContext('JSON.stringify(studyRhythm({withRecord:true,now}))',ctx)), caption:()=>vm.runInContext('studyRhythmMessage(0,studyRhythm({withRecord:true,now}).record)',ctx)};
 };

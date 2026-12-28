@@ -8,6 +8,14 @@ const root=process.env.QA_ROOT||path.join(__dirname,'..');
 const topics=['A','B','C','D'].map((label,i)=>({id:'topic'+i,name:'Assunto fictício '+label,subject:'Matéria fictícia',group:'Matéria fictícia',inc:null,source:'Amostra fictícia'}));
 const ids=topics.map(t=>t.id);
 const seed={topics,plans:[{name:'Objetivo fictício',own:true,ids,localIds:ids,weights:{'Matéria fictícia':1},ref:'Dados fictícios',capacity:{auto:false,minutes:Array(7).fill(60),block:30},stages:Object.fromEntries(ids.map(id=>[id,1]))}],active:0,onboarded:true,logs:[],notes:[],cards:[],myQuestions:[]};
+if(process.env.QA_IDENTITY){
+ const labels=['Legislação Aduaneira','Legislação Tributária','Contabilidade Geral','Direito Tributário e Previdenciário','Prática'];
+ seed.plans[0].weights=Object.fromEntries(labels.map(l=>[l,1]));
+ topics.push({...topics[0],id:'topic4'});ids.push('topic4');
+ topics.forEach((t,i)=>{t.subject=t.group=labels[i]});
+ seed.plans[0].practiceOnly=['topic4'];
+ seed.logs=[{id:'topic4',time:1,n:20,ok:15,fresh:true},...[200001,200002].map(time=>({id:'topic3',time,n:30,ok:26,fresh:true}))]
+}
 const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css','.png':'image/png','.webmanifest':'application/manifest+json'};
 const server=http.createServer((req,res)=>{
  const name=new URL(req.url,'http://localhost').pathname.slice(1)||'index.html',file=path.resolve(root,name);
@@ -77,6 +85,71 @@ let browser;
  let A,B;
  times.push(await measure('open-A',async()=>{A=await setup({width:390,height:844},true);await synced(A.page)}));
  times.push(await measure('open-B',async()=>{B=await setup({width:1365,height:900},false);await synced(B.page)}));
+ if(process.env.QA_IDENTITY){
+  const devices=[A.page,B.page],order=process.env.QA_IDENTITY==='BA'?[B.page,A.page]:devices;
+  const online=async(p,value)=>p.evaluate(v=>{window.qaOnline=v;sessionStorage.setItem('qa-offline',v?'0':'1');window.dispatchEvent(new Event(v?'online':'offline'))},value);
+  const pull=async(p,n)=>{
+   await p.evaluate(()=>window.dispatchEvent(new Event('focus')));
+   await p.waitForFunction(n=>state.logs.length===6&&(state.scoreActions||[]).length===n,n,{timeout:25000});await synced(p)
+  };
+  const check=async(p,label,total=81,n=95)=>{
+   const r=await p.evaluate(()=>{
+    const rows=Mentor.planLogs(plan()).filter(l=>l.time>100000);
+    return {sum:sums(rows),subjects:rows.filter(l=>l.eventId).map(l=>[l.subject,l.ok,l.n]).sort(),old:state.logs.filter(l=>l.time===1&&l.ok===15&&l.n===20).length}
+   });
+   assert.deepEqual(r.sum,{ok:total,n});assert.equal(r.old,1);
+   assert.deepEqual(r.subjects,[['Contabilidade Geral',28,35],['Legislação Aduaneira',26,30],['Legislação Tributária',27,30]]);
+   console.log(process.env.QA_IDENTITY,label,r.sum)
+  };
+  for(const p of devices)await online(p,false);
+  for(const [j,p] of devices.entries())await p.evaluate(async j=>{
+   for(const i of (j?[1]:[0,2])){
+    const id='topic'+i,sessionId=crypto.randomUUID();
+    (plan().focusHistory??=[]).push({id,ms:94000,ended:Date.now(),date:dayKey(new Date()),sessionId});
+    if(study('topic3',sessionId)!==false)throw Error('Aceitou troca de matéria');
+    study(id,sessionId);
+    const f=document.querySelector('#form');f.elements.n.value=i===2?'35':'30';f.elements.ok.value=String(26+i);
+    f.requestSubmit();await studyQueue
+   }
+  },j);
+  for(const p of order){await online(p,true);await synced(p)}
+  for(const p of devices){await pull(p,0);await check(p,'antes da suspensão',133,155)}
+  const copy=await A.page.evaluate(()=>JSON.parse(JSON.stringify(state)));
+  // This pre-suspension copy predates the latest score as well.
+  copy.logs=copy.logs.filter(l=>l.id!=='topic2');
+  for(const p of devices)await online(p,false);
+  for(const [i,p] of devices.entries())await p.evaluate(async i=>{
+   await reviewScore(scoreKey(state.logs.find(l=>l.time===200001+i)),'Lançamento questionado')
+  },i);
+  for(const p of order){await online(p,true);await synced(p)}
+  for(const p of devices){
+   await pull(p,2);await check(p,'suspensão sincronizada');
+   await p.reload();await p.waitForFunction(()=>storageMode==='IndexedDB');await synced(p);await check(p,'reabertura')
+  }
+  const diag=await B.context.newPage();let calls=0;diag.on('request',r=>{if(r.url().includes('/rpc/'))calls++});await diag.goto(origin+'/conferir.html');
+  await diag.getByText('Histórico local',{exact:true}).waitFor({timeout:5000});
+  assert.match(await diag.locator('main').innerText(),/28\/35/);
+  const [download]=await Promise.all([diag.waitForEvent('download'),diag.getByText('Baixar cópia completa').first().click()]);
+  assert.equal(JSON.parse(fs.readFileSync(await download.path())).logs.length,6);
+  assert.equal(calls,0);await diag.close();
+  for(let i=0;i<2;i++){
+   await online(B.page,false);
+   await B.page.evaluate(async copy=>{await restoreStudyBackup(copy);await studyQueue},copy);
+   await check(B.page,'cópia antiga');
+   await B.page.reload();await B.page.waitForFunction(()=>storageMode==='IndexedDB');
+   await check(B.page,'cópia reaberta');
+   // Only the sandbox RPC is reachable. Simulate reconciliation after inspection.
+   await B.page.evaluate(()=>drivePauseSync(false));await online(B.page,true);
+   await pull(B.page,2);await pull(A.page,2);
+   for(const p of devices)await check(p,'reenvio '+i)
+  }
+  for(const [i,p] of devices.entries()){
+   await p.evaluate(async()=>reviewScore(scoreKey(state.logs.find(l=>l.time===200001)),'Conferido'));
+   await synced(p);
+   for(const q of devices){await pull(q,3+i);await check(q,i?'suspender novamente':'desfazer',i?81:107,i?95:125)}
+  }
+  assert.deepEqual(errors,[]);await A.context.close();await B.context.close();return
+ }
  let combined;
  if(process.env.QA_SIMPLE!=='1'){
  const offline=async(page,value)=>page.evaluate(v=>{window.qaOnline=!v;sessionStorage.setItem('qa-offline',v?'1':'0');window.dispatchEvent(new Event(v?'offline':'online'))},value);
