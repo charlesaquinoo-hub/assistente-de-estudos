@@ -85,6 +85,58 @@ let browser;
  let A,B;
  times.push(await measure('open-A',async()=>{A=await setup({width:390,height:844},true);await synced(A.page)}));
  times.push(await measure('open-B',async()=>{B=await setup({width:1365,height:900},false);await synced(B.page)}));
+ if(process.env.QA_LIVE){
+  const phone=A.page,book=B.page;
+  const sample=p=>p.evaluate(()=>{const t=plan().timer,m=mentorCloud.activeMirror(),v=m?.v||t;
+   return {sid:v?.sessionId,ms:v?.ms,since:v?.since,step:v?.liveStep,epoch:v?.liveEpoch||0,owner:!!t&&!m&&!timerPending(t),view:document.querySelector('.timerBox')?.innerText,rows:plan().focusHistory?.length||0,status:document.querySelector('#mentorSyncBadge')?.textContent}
+  });
+  const mirror=async(p,paused)=>p.waitForFunction(stopped=>{const m=mentorCloud.activeMirror();return m&&!m.v.since===stopped&&!!document.querySelector('#mirrorClock')},paused,{timeout:15000});
+  const settle=async(p,since,ms)=>{await p.waitForFunction(([running,ms])=>{
+   const t=plan().timer;
+   return !!t&&!!t.since===running&&t.ms===ms&&document.querySelector('#mentorSyncBadge')?.dataset.status==='ok'
+  },[since,ms],{timeout:90000})};
+  const t0=Date.now();
+  await book.evaluate(()=>{const original=Date.now,when=original()-178000;Date.now=()=>when;try{startFocus('topic0')}finally{Date.now=original}});
+  await mirror(phone,false);console.log('start ms',Date.now()-t0,await sample(phone));
+  const sid=(await sample(book)).sid;
+  async function pause(from,to,label){
+   const start=Date.now();await from.getByRole('button',{name:'Pausar',exact:true}).click();
+   const one=await sample(from);
+   await mirror(to,true);
+   const duration=Date.now()-start,two=await sample(to);
+   console.log(label,{duration,one,two});
+   assert.equal(one.ms,two.ms);assert.equal(two.since,0);assert.equal(two.sid,sid);
+   assert.ok(two.view.includes('Pausada em '+await to.evaluate(n=>clock(n),one.ms)));
+   assert.equal(two.view.includes('Conferir tempo'),false);
+   await Promise.all([settle(from,false,one.ms),settle(to,false,one.ms)]);
+   assert.equal((await sample(to)).ms,one.ms);assert.equal((await sample(from)).ms,one.ms);
+   return one.ms
+  }
+  async function take(to,from,label){
+   const before=await sample(to),at=Date.now();await to.locator('[data-act=takeLiveTimer]').click();
+   await to.locator('#focusClock').waitFor({timeout:15000});
+   await mirror(from,false);
+   const after=await sample(to),other=await sample(from);
+   console.log(label,{duration:Date.now()-at,before,after,other});
+   assert.ok(after.owner&&!other.owner);assert.equal(after.sid,sid);assert.equal(other.sid,sid);
+   assert.equal(before.ms,after.ms);assert.equal(after.since,other.since);
+   if(before.since)assert.equal(after.since,before.since);
+   await Promise.all([settle(to,true,after.ms),settle(from,true,after.ms)])
+  }
+  await pause(book,phone,'Chromebook -> celular');
+  await take(phone,book,'Retomar no celular');
+  await pause(phone,book,'Celular -> Chromebook');
+  await take(book,phone,'Retomar no Chromebook');
+  await take(phone,book,'Transferência em andamento');
+  const total=await pause(phone,book,'Pausa após transferência');
+  await phone.getByRole('button',{name:'Parar e salvar',exact:true}).click();
+  for(const p of [phone,book]){
+   await p.waitForFunction(()=>!plan().timer&&plan().focusHistory?.length===1&&document.querySelector('#mentorSyncBadge')?.dataset.status==='ok',null,{timeout:90000});
+   const rows=(await result(p)).sessions;assert.deepEqual(rows,[[sid,total]]);console.log('final',await sample(p),rows)
+  }
+  assert.deepEqual(errors,[]);console.log('LIVE PASS',{revision,focusRev,errors});
+  await A.context.close();await B.context.close();return
+ }
  if(process.env.QA_PAUSE){
   const P=[A.page,B.page];
   const online=(p,v)=>p.evaluate(v=>{window.qaOnline=v;sessionStorage.setItem('qa-offline',v?'0':'1');window.dispatchEvent(new Event(v?'online':'offline'))},v);

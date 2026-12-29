@@ -5376,7 +5376,7 @@ function checkTimerTime(t,owner){
    if(!String(f.get('minutes')??'').trim()||!Number.isSafeInteger(m)||m<0||!Number.isInteger(s)||s<0||s>59||!Number.isSafeInteger(ms)||ms<=0&&f.get('after')!=='resume'){
     alert('Informe o tempo estudado em minutos e segundos.');return false
    }
-   settleSegments(t,Date.now(),ms);claimTimer(t);t.ms=ms;t.since=f.get('after')==='resume'?Date.now():0;
+   settleSegments(t,Date.now(),ms);if(!t.runKey||pending)claimTimer(t);if(t.sessionId)t.liveStep=(t.liveStep||0)+1;t.ms=ms;t.since=f.get('after')==='resume'?Date.now():0;
    if(!t.since)t.checkedMs=ms;else delete t.checkedMs;
    return 'timerChecked';
   });
@@ -5385,6 +5385,7 @@ function checkTimerTime(t,owner){
 let timerCompletionDraft=null;
 function timerCompletionKey(t){return t.sessionId||t}
 function timerView(){
+ if(typeof mentorCloud!=='undefined'&&mentorCloud.mirrorView?.())return mentorCloud.mirrorView();
  const owner=state.plans.find(p=>p.timer),t=state.freeTimer||(owner&&watch(owner));if(!t)return '';
  const topic=owner&&state.topics.find(x=>x.id===t.id);
  if(timerPending(t)){
@@ -5397,6 +5398,7 @@ function timerView(){
  return '<section class="timerBox'+(t.countdown?' timerCountdown':'')+'"><div><small>'+esc(owner?(t.countdown?'Regressivo':'Crescente')+' · '+(topic?.name||owner.name):'Sessão sem vínculo')+'</small><strong id="focusClock">'+focusClockText(t)+'</strong></div><div>'+completion+'<div class="actions">'+btn(t.since?'Pausar':'Retomar','timerToggle','',!t.since)+btn('Parar e salvar','timerFinish')+btn('Corrigir tempo','timerAdjust')+btn('Descartar sessão','timerDiscard')+(owner?btn(t.countdown?'Mudar para crescente':'Mudar para regressivo','timerMode'):'')+(t.goalMs?btn('Editar meta','timerGoal'):'')+'</div></div></section>'
 }
 function startFocus(id,review=false,slotRef,goalMinutes=0,reviewReminder=false){
+ if(typeof mentorCloud!=='undefined'&&mentorCloud.activeMirror?.())return false;
  if(state.freeTimer||state.plans.some(p=>p.timer)||storageBlocked||studyReplacementBusy)return false;
  const subject=topics().find(t=>t.id===id);if(!subject)return false;
  latestReceipt++;
@@ -5408,27 +5410,34 @@ function startFocus(id,review=false,slotRef,goalMinutes=0,reviewReminder=false){
  if(slotRef?.date&&slotRef.date!==date&&(!ahead||ahead.id!==id||ahead.done||ahead.review||review))return false;
  const index=slotRef?.date===date?slotRef.index:-1,s=day?.slots[index];
  const block=s&&!s.done&&s.id===id&&!!s.review===review?{index,key:focusSlotKey(s),sig:p.week.sig,mixed:!!s.mixed,discursive:!!s.discursive,...(s.activity?{activity:s.activity}:{})}:null;
- p.timer={id,date,scoreTopic:{id,name:subject.name,subject:subject.subject},sessionId:crypto.randomUUID(),ms:0,since:Date.now(),block,...(ahead?{ahead:{activity:ahead.activity||'theory',mixed:!!ahead.mixed,discursive:!!ahead.discursive}}:{}),...(review?{review:true}:{}),...(reviewReminder?{reviewReminder:true}:{}),...(goalMinutes?{goalMs:goalMinutes*60000,countdown:true}:{})};claimTimer(p.timer);if(!goalMinutes)persist();return true
+ p.timer={id,date,scoreTopic:{id,name:subject.name,subject:subject.subject},sessionId:crypto.randomUUID(),ms:0,since:Date.now(),block,...(ahead?{ahead:{activity:ahead.activity||'theory',mixed:!!ahead.mixed,discursive:!!ahead.discursive}}:{}),...(review?{review:true}:{}),...(reviewReminder?{reviewReminder:true}:{}),...(goalMinutes?{goalMs:goalMinutes*60000,countdown:true}:{})};p.timer.liveStep=1;claimTimer(p.timer);if(!goalMinutes)persist();return true
 }
 let latestReceipt=0;
 function timerAction(action,completeTopic=false){
  const owner=state.plans.find(p=>p.timer),free=state.freeTimer,t=free||(owner&&watch(owner));if(!t||studyReplacementBusy)return;const now=Date.now(),ms=elapsed(t,now);
+ if(typeof mentorCloud!=='undefined'&&mentorCloud.activeMirror?.())return;
  if(timerPending(t)||action==='timerAdjust'||action==='timerFinish'&&(ms>=120*60000||ms<60000)&&(t.since||t.checkedMs!==ms)){
   checkTimerTime(t,owner);return
  }
  if(action==='timerDiscard'){
   if(!confirm('Descartar a sessão sem registrar o tempo? As sessões anteriores ficam intactas.'))return;
-  if(free)delete state.freeTimer;else delete owner.timer;
+  if(free)delete state.freeTimer;else{
+   if(t.sessionId&&t.runKey&&typeof mentorCloud!=='undefined'&&mentorCloud.connected?.()){
+    (owner.discardedTimers??={})[t.sessionId]={id:t.id,sessionId:t.sessionId,runKey:t.runKey,liveEpoch:t.liveEpoch||0,ms:0,since:0}
+   }
+   delete owner.timer
+  }
   ++latestReceipt;persist(true);
   if(typeof studyNotice==='function')studyNotice('Sessão descartada. Desfaça antes de iniciar outra.',()=>{
    if(state.freeTimer||state.plans.some(p=>p.timer))throw Error('Já existe uma sessão aberta.');
    const paused=structuredClone(t);settleSegments(paused,now,ms);paused.ms=ms;paused.since=0;
+   if(owner?.discardedTimers?.[t.sessionId]){paused.sessionId=crypto.randomUUID();claimTimer(paused);paused.liveStep=1}
    if(free)state.freeTimer=paused;else owner.timer=paused;return persist(true)
   });return
  }
  if(action==='timerMode'){if(free)return;if(!t.goalMs){focusGoal();return}t.countdown=!t.countdown;persist();return}
  settleSegments(t,now,ms);
- if(action==='timerToggle'){const running=!!t.since;t.ms=ms;t.since=running?0:now;if(running)t.pausedAt=now;else delete t.pausedAt;delete t.checkedMs;if(!running&&typeof claimTimer==='function')claimTimer(t);persist(true);return}
+ if(action==='timerToggle'){const running=!!t.since;t.ms=ms;t.since=running?0:now;if(running)t.pausedAt=now;else delete t.pausedAt;delete t.checkedMs;if(t.sessionId)t.liveStep=(t.liveStep||0)+1;if(!running&&!t.runKey&&typeof claimTimer==='function')claimTimer(t);persist(true);return}
  if(free){
   if(ms>0&&!(state.freeFocusHistory||[]).some(f=>f.id===free.id))
    (state.freeFocusHistory??=[]).push({id:free.id,ms,...(t.trialOwner?{trialOwner:t.trialOwner}:{}),...(Object.keys(t.dailyMs||{}).length>1?{dailyMs:t.dailyMs}:{}),ended:now,...(free.date?{date:free.date}:{})});
@@ -5452,7 +5461,7 @@ function timerAction(action,completeTopic=false){
  const prior=part?blockSpent(owner,exact,t.date):0;
  const slot=pending.find(s=>s.min*60000<=ms+prior&&!!s.mixed===!!pending[0]?.mixed);
  const kind=t.block||t.ahead||pending[0];
- if(!t.reviewReminder||ms>0)(owner.focusHistory??=[]).push({id:t.id,ms,...(Object.keys(t.dailyMs||{}).length>1?{dailyMs:t.dailyMs}:{}),date:t.date,ended:now,...(t.sessionId?{sessionId:t.sessionId}:{}),...(t.scoreTopic?{scoreTopic:t.scoreTopic}:{}),...(part?{partId:part}:{}),...(kind?.mixed?{mixed:true}:kind?.discursive?{discursive:true}:{}),...(kind?.activity?{activity:kind.activity}:{}),
+ if(!t.reviewReminder||ms>0)(owner.focusHistory??=[]).push({id:t.id,ms,...(Object.keys(t.dailyMs||{}).length>1?{dailyMs:t.dailyMs}:{}),date:t.date,ended:now,...(t.sessionId?{sessionId:t.sessionId}:{}),...(t.liveStep&&t.runKey?{liveEnd:{epoch:t.liveEpoch||0,runKey:t.runKey}}:{}),...(t.scoreTopic?{scoreTopic:t.scoreTopic}:{}),...(part?{partId:part}:{}),...(kind?.mixed?{mixed:true}:kind?.discursive?{discursive:true}:{}),...(kind?.activity?{activity:kind.activity}:{}),
   ...(t.review?{review:true,reviewDone:false}:{})});
  if(slot&&!t.review)slot.done=true;
  // Save the canonical stage and the session in the SAME history write.
@@ -7932,7 +7941,7 @@ function validate(x){
  }
  return installOfficialProgram(preserveReviewDays(x))
 }
-function persist(){const urgent=arguments[0]===true;if(studyReplacementBusy){const blocked=Promise.reject(Error('Aguarde a gravação da alteração atual.'));blocked.catch(()=>{});return blocked}driveEdit++;const saved=scheduleSave(state);saved.then(()=>{if(!storageBlocked){if(storageMode==='IndexedDB')showStorage('');queueDrive(urgent)}}).catch(()=>{});render();return saved}
+function persist(){const urgent=arguments[0]===true;if(studyReplacementBusy){const blocked=Promise.reject(Error('Aguarde a gravação da alteração atual.'));blocked.catch(()=>{});return blocked}driveEdit++;const saved=scheduleSave(state);saved.then(()=>{if(!storageBlocked){if(storageMode==='IndexedDB')showStorage('');queueDrive(urgent);if(typeof mentorCloud!=='undefined'&&state.plans.some(p=>p.timer?.runKey))void mentorCloud.pulse?.(true)}}).catch(()=>{});render();return saved}
 const plan=()=>state.plans[state.active],topics=()=>state.topics.filter(t=>plan().ids.includes(t.id)).map(t=>plan().edital?.bindings?.[t.id]?{...t,...plan().edital.bindings[t.id]}:plan().own&&!(plan().localIds||[]).includes(t.id)?{...t,inc:null,source:'Sem referência de incidência para este objetivo'}:t),fmt=n=>Number(n).toLocaleString('pt-BR'),pct=t=>effectiveInc(t)===null?'Incidência desconhecida':esc(incidenceLabel(t,plan())+' · '+fmt(effectiveInc(t))+'% na origem · '+incidenceSample(t,plan()).source),btn=(label,act,id='',primary=false)=>'<button type="button" data-act="'+act+'" data-id="'+esc(id)+'" class="'+(primary?'primary':'')+'">'+esc(label)+'</button>';
 function sums(rows){return rows.reduce((a,l)=>({n:a.n+l.n,ok:a.ok+l.ok}),{n:0,ok:0})}
 function stats(id){return sums([...Mentor.planLogs(plan()).filter(l=>l.id===id&&l.fresh),...(state.declaredScores?.length?declaredScoreRows(plan()).filter(r=>r.topicId===id):[])])}
@@ -8242,6 +8251,7 @@ function render(){
  html+='<details><summary>Últimas sessões</summary>'+recent.map(l=>'<div class="row">'+esc(state.topics.find(t=>t.id===l.id).name)+'<small>'+new Date(l.time).toLocaleDateString('pt-BR')+' · '+l.ok+'/'+l.n+' · '+(l.fresh?'Inéditas':'Revisão')+'</small></div>').join('')+btn('Ver assuntos estudados','studiedTopics')+'</details>'
  }
  if(state.freeTimer||tab!=='Hoje'&&state.plans.some(p=>p.timer))html=timerView()+html;
+ if(typeof mentorCloud!=='undefined'&&!html.includes('data-live-mirror')&&mentorCloud.mirrorView)html=mentorCloud.mirrorView()+html;
  if(tab==='Painel'||tab==='Objetivos')html+=(welcome?'':journeyTimePanel(p))+generalFocusPanel();
  const receipt=document.querySelector('#sessionReceipt');
  if(receipt&&!receipt.hidden){receipt.hidden=true;receipt.replaceChildren()}
@@ -8654,6 +8664,7 @@ document.onclick=e=>{const b=e.target.closest('[data-act]');if(!b)return;const i
   return
  }
  case 'studyResumePoint':editStudyResumePoint(id);return;
+ case 'takeLiveTimer':void mentorCloud.take(id);return;
  case 'resetJourneyTime':resetJourneyTime();return;case 'timerGoal':focusGoal();return;case 'timerAdjust':case 'timerMode':case 'timerToggle':case 'timerDiscard':case 'timerFinish':{
   timerAction(b.dataset.act,b.dataset.act==='timerFinish'&&!!document.getElementById('timerCompleteTopic')?.checked);
   if(!state.plans.some(p=>p.timer))timerCompletionDraft=null;
@@ -10423,7 +10434,7 @@ window.mentorCloud=(()=>{
  // intact. Allow the separate bank to reconcile ONLY a proven union of
  // immutable, identified score/session additions on a verified common base.
  // Every other field and every prior row must survive identically on both ends.
- function pausedBankUnion(base,local,remote,next){
+ function pausedBankUnion(base,local,remote,next,receipts={}){
   if(!base||!remote||!next)return false;
   const states=[base,local,remote,next],fieldEqual=(a,b)=>equalStudy(a,b);
   const mapRows=(rows,key)=>{
@@ -10451,7 +10462,16 @@ window.mentorCloud=(()=>{
   const sessionMap=new Map();
   for(const [i,p] of base.plans.entries()){
    const plans=states.map(x=>x.plans[i]);
-   if(!other(plans,['focusHistory','stages','declaredReceipts'])||!union(plans.map(q=>q.focusHistory),sessionKey,f=>typeof f.sessionId==='string'&&p.ids.includes(f.id)&&f.ms>0))return false;
+   // A timer can differ from the common history only after both the local
+   // and merged value agree with the separate authenticated focus receipt.
+   if(!other(plans,['focusHistory','stages','declaredReceipts','timer'])||!union(plans.map(q=>q.focusHistory),sessionKey,f=>typeof f.sessionId==='string'&&p.ids.includes(f.id)&&f.ms>0))return false;
+   if(!plans.every(q=>equalStudy(q.timer,p.timer))){
+    const t=plans[3].timer,sid=t?.sessionId||plans.find(q=>q.timer)?.timer.sessionId,receipt=sid&&receipts[sid]&&JSON.parse(receipts[sid]);
+    if(!receipt||receipt.plan!==p.name||!p.ids.includes(receipt.v.id)||!equalStudy(plans[1].timer,t)||
+       plans.some(q=>q.timer&&(q.timer.sessionId!==sid||q.timer.id!==receipt.v.id)))return false;
+    if(t){if(receipt.done||receipt.drop||!equalStudy(receipt.v,t))return false}
+    else if(!receipt.done||!plans[3].focusHistory?.some(f=>equalStudy(f,receipt.v)))return false
+   }
    for(const field of ['stages','declaredReceipts']){
     const [b,l,r,n]=plans.map(q=>q[field]||{});
     for(const id of new Set([b,l,r,n].flatMap(Object.keys))){
@@ -10489,6 +10509,11 @@ window.mentorCloud=(()=>{
   }
   for(const [i,p] of local.plans.entries()){
    const q=remote.plans[i],b=base.plans[i];if(!q||!b||q.name!==p.name)continue;
+   if(p.timer?.sessionId&&p.timer.sessionId===q.timer?.sessionId&&p.timer.id===q.timer.id&&(p.timer.liveStep||q.timer.liveStep)){
+    const a=p.timer,b=q.timer;
+    if((a.liveEpoch||0)!==(b.liveEpoch||0))p.timer=q.timer=(a.liveEpoch||0)>(b.liveEpoch||0)?a:b;
+    else if(a.runKey===b.runKey&&(a.liveStep||0)!==(b.liveStep||0))p.timer=q.timer=(a.liveStep||0)>(b.liveStep||0)?a:b
+   }
    if(p.week&&q.week&&!equalStudy(p.week,q.week)&&!equalStudy(b.week,q.week)&&!equalStudy(b.week,p.week)){
     if(equalStudy(p.week.days,q.week.days))q.week=p.week
    }
@@ -10518,11 +10543,120 @@ window.mentorCloud=(()=>{
  const utf=new TextEncoder();
  async function digest(s){return [...new Uint8Array(await crypto.subtle.digest('SHA-256',utf.encode(s)))].map(v=>v.toString(16).padStart(2,'0')).join('')}
  const stableState=()=>!storageBlocked&&!pendingWrites&&!studyReplacementBusy&&!driveBusy;
+ // Small, authenticated timer messages use the same revision / CAS as pause
+ // and finish. The mirror is a view, never an extra locally running timer.
+ let liveRev=0,liveRows={},liveBusy=false,again=false,taking=false,shown='',nextPoll=0;
+ function activeMirror(){
+  if(!enabled||!state||state.freeTimer)return null;
+  const current=state.plans.find(p=>p.timer)?.timer;
+  const matches=[];
+  for(const [sid,raw] of Object.entries(liveRows)){
+   const e=JSON.parse(raw),v=e.v;
+   if(e.done||e.drop||!v?.runKey||sid!==v.sessionId||current&&current.sessionId!==sid||v.ms<0||!Number.isFinite(v.ms)||!Number.isFinite(v.since))continue;
+   const owners=state.plans.filter(p=>p.name===e.plan&&p.ids.includes(v.id));
+   if(owners.length!==1)continue;
+   const p=owners[0],t=p.timer,topic=p.edital?.bindings?.[v.id]||state.topics.find(x=>x.id===v.id);
+   if(!topic||p.discardedTimers?.[sid]||p.focusHistory?.some(f=>f.sessionId===sid)||t&&t.id!==v.id)continue;
+   if(v.scoreTopic&&(v.scoreTopic.id!==v.id||v.scoreTopic.name!==topic.name||v.scoreTopic.subject!==topic.subject))continue;
+   if(!timerPending(v)||t&&(t.liveEpoch||0)>(v.liveEpoch||0))continue;
+   if(t&&!timerPending(t)&&(t.liveEpoch||0)===(v.liveEpoch||0)&&t.runKey===v.runKey)continue;
+   matches.push({v,p,topic,raw})
+  }
+  return matches.length===1?matches[0]:null
+ }
+ function mirrorView(){
+  const m=activeMirror();if(!m)return '';
+  const {v,topic}=m;
+  return '<section class="timerBox" data-live-mirror><div><small>'+esc(topic.subject)+' · '+(v.since?'Em andamento em outro aparelho':'Pausada em outro aparelho')+'</small><p>'+esc(topic.name)+'</p><strong id="mirrorClock">'+(v.since?'':'Pausada em ')+liveClock(v)+'</strong></div><div class="actions">'+btn(v.since?'Assumir aqui':'Assumir e retomar','takeLiveTimer',v.sessionId,true)+'</div></section>'
+ }
+ function liveClock(v){
+  const ms=elapsed(v),s=Math.floor(ms/1000);
+  return [Math.floor(s/3600),Math.floor(s/60)%60,s%60].map(x=>String(x).padStart(2,'0')).join(':')
+ }
+ function paintMirror(){
+  const root=document.querySelector('#screen');if(!root)return;
+  const m=activeMirror(),node=root.querySelector('[data-live-mirror]');
+  if(m){
+   if(!node||shown!==m.raw){
+    const box=root.querySelector('.timerBox');
+    if(box)box.outerHTML=mirrorView();else root.insertAdjacentHTML('afterbegin',mirrorView());
+    shown=m.raw
+   }
+  }else if(node){node.remove();shown='';refreshDriveView()}
+ }
+ function eventAllowed(previous,v){
+  if(!previous)return true;
+  if(previous.done||previous.drop||previous.v.id!==v.id)return false;
+  const old=previous.v;
+  return (v.liveEpoch||0)===(old.liveEpoch||0)&&v.runKey===old.runKey&&
+   (v.liveStep||0)>=(old.liveStep||0)
+ }
+ async function liveRead(){
+  const known=liveRev,r=await request({op:'focus',arg:{known,batch:null,changes:{}}});
+  if(!Number.isSafeInteger(r.revision)||r.revision<known||!r.delta)throw Error('retry');
+  if(r.revision>=liveRev){
+   liveRows={...liveRows,...r.delta};liveRev=r.revision;
+   paintMirror()
+  }
+ }
+ async function liveWrite(event){
+  const sid=event.v.sessionId,raw=JSON.stringify(event),known=liveRev;
+  const r=await request({op:'focus',arg:{known,batch:crypto.randomUUID(),changes:{[sid]:raw}}});
+  if(!r.accepted||r.revision!==known+1)throw Error('retry');
+  liveRev=r.revision;liveRows[sid]=raw
+ }
+ async function pulse(send=false){
+  if(!enabled||!studyDB||!navigator.onLine||loginWorking||loginNeeded||permissionBlocked||permissionProbe||storageBlocked||taking)return;
+  if(liveBusy){again=again||send;return}
+  liveBusy=true;
+  try{
+   const before=liveRev;
+   await liveRead();
+   const p=state.plans.find(x=>x.timer),t=p?.timer;
+   if(send&&t?.sessionId&&t.runKey&&!timerPending(t)&&!pendingWrites){
+    const raw=liveRows[t.sessionId],e={plan:p.name,done:false,v:structuredClone(t)};
+    if(raw!==JSON.stringify(e)&&eventAllowed(raw&&JSON.parse(raw),t))await liveWrite(e)
+   }
+   if(before!==liveRev&&!working)schedule(100);
+   nextPoll=Date.now()+1500
+  }catch{nextPoll=Date.now()+3500;if(send)schedule(300)}
+  finally{liveBusy=false;if(again){again=false;void pulse(true)}}
+ }
+ async function take(sid){
+  if(taking||!enabled)return;
+  const expected=activeMirror();
+  if(!expected||expected.v.sessionId!==sid)return;
+  if(!navigator.onLine){alert('Para transferir a sessão, aguarde a conexão.');return}
+  taking=true;
+  try{
+   while(liveBusy)await new Promise(ok=>setTimeout(ok,30));
+   await studyQueue;await liveRead();
+   const now=activeMirror();
+   if(!now||expected.raw!==now.raw||!stableState())throw Error('retry');
+   const v=structuredClone(now.v);
+   // A running handoff keeps the original time anchor and settled segments.
+   // A paused handoff starts a new segment at the exact saved millisecond.
+   v.runKey=crypto.randomUUID();v.liveEpoch=(v.liveEpoch||0)+1;v.liveStep=1;
+   if(!v.since)v.since=Date.now();
+   delete v.pausedAt;delete v.checkedMs;
+   const p=now.p;
+   const release=lockStudyEditing();studyReplacementBusy=true;
+   try{
+    await liveWrite({plan:p.name,done:false,v});
+    const plans=state.plans.map(x=>x===p?{...x,timer:v}:x),next={...state,plans};
+    await dbWrite(next,driveBase,plans);state=next;driveEdit++;
+    localTimerKey=v.runKey;smallSet('estudos.timer.local',v.runKey)
+   }finally{studyReplacementBusy=false;release()}
+   shown='';render();schedule(50)
+  }catch{alert('Não foi possível confirmar a transferência. Confira a sessão atualizada antes de tentar novamente.');schedule(100)}
+  finally{taking=false;void pulse()}
+ }
  function slotsOf(x){
   const out={};
   for(const p of x.plans){
-   const add=(v,done)=>{if(v?.sessionId&&v.ms>0&&p.ids.includes(v.id))out[v.sessionId]={plan:p.name,done,v}};
-   if(p.timer&&!p.timer.since)add(p.timer,false);
+   const add=(v,done)=>{if(v?.sessionId&&(v.ms>0||!done&&v.runKey&&v.since>0&&v.ms===0)&&p.ids.includes(v.id))out[v.sessionId]={plan:p.name,done,v}};
+   for(const [sid,v] of Object.entries(p.discardedTimers||{}))if(v.sessionId===sid&&p.ids.includes(v.id))out[sid]={plan:p.name,done:false,drop:true,v};
+   if(p.timer&&(!p.timer.since||p.timer.runKey))add(p.timer,false);
    for(const f of p.focusHistory||[])if(f.ended>=Date.now()-86400000*3||f.cloud94)add(f,true)
   }
   return out
@@ -10531,19 +10665,31 @@ window.mentorCloud=(()=>{
   let conflict=false,changed=false;
   const own=slotsOf(x);
   for(const [id,value] of Object.entries(events)){
-   const {plan:name,v,done}=JSON.parse(value);
-   if(v.sessionId!==id||!(v.ms>0))throw Error('invalid');
+   const {plan:name,v,done,drop}=JSON.parse(value);
+   if(v.sessionId!==id||!(v.ms>0||!done&&v.runKey&&(v.since>0||drop)&&v.ms===0))throw Error('invalid');
    const same=x.plans.filter(p=>p.name===name&&p.ids.includes(v.id));
    if(same.length!==1){conflict=true;continue}
    const p=same[0],t=p.timer,f=p.focusHistory?.find(row=>row.sessionId===id);
    if(f&&f.id!==v.id||t?.sessionId===id&&t.id!==v.id){conflict=true;continue}
+   if(drop){
+    if(f)throw Error('timer');
+    if(t?.sessionId===id){delete p.timer;changed=true}
+    if(!p.discardedTimers?.[id]){p.discardedTimers={...p.discardedTimers,[id]:v};changed=true}
+    continue
+   }
    if(f){if(done&&f.ms!==v.ms)conflict=true;continue}
    if(done){
     if(t?.sessionId===id){
-     if(t.since&&!timerPending(t)||t.ms>v.ms){conflict=true;continue}
+     if(t.since&&!timerPending(t)&&!(v.liveEnd?.epoch>(t.liveEpoch||0))||t.ms>v.ms){conflict=true;continue}
      delete p.timer
     }
     (p.focusHistory??=[]).push(v);changed=true;continue
+   }
+   if(v.runKey&&(v.liveStep||v.since)){
+    if(t&&t.sessionId!==id||!t&&(x.freeTimer||x.plans.some(q=>q.timer))){conflict=true;continue}
+    if(t&&((t.liveEpoch||0)>(v.liveEpoch||0)||t.runKey===v.runKey&&(t.liveStep||0)>(v.liveStep||0)))continue;
+    if(!equalStudy(t,v)){p.timer=v;changed=true}
+    continue
    }
    if(t?.sessionId===id){
     if(t.since&&!timerPending(t)||t.ms>v.ms)continue;
@@ -10559,7 +10705,15 @@ window.mentorCloud=(()=>{
   const events={...saved.events,...remote.delta},changes={};
   for(const [id,e] of Object.entries(slotsOf(local))){
    const prior=events[id]&&JSON.parse(events[id]);
-   if(prior?.done||prior&&!e.done&&(prior.v.ms>e.v.ms||prior.v.ms===e.v.ms&&events[id]!==saved.events[id]))continue;
+   if(prior&&(e.drop||e.done&&e.v.liveEnd)&&!prior.done&&!prior.drop){
+    const last=e.v.liveEnd||e.v;
+    if(last.runKey!==prior.v.runKey||(last.epoch??last.liveEpoch??0)!==(prior.v.liveEpoch||0))throw Error('timer')
+   }
+   if(e.drop&&prior?.done||prior?.drop&&!e.drop&&e.done)throw Error('timer');
+   if(e.drop){if(prior?.drop)continue}
+   else if(!e.done&&e.v.runKey&&(e.v.liveStep||e.v.since||prior?.v?.liveStep)){
+    if(timerPending(e.v)||!eventAllowed(prior,e.v))continue
+   }else if(prior?.done||prior&&!e.done&&(prior.v.ms>e.v.ms||prior.v.ms===e.v.ms&&events[id]!==saved.events[id]))continue;
    const value=JSON.stringify(e);
    if(value!==events[id])changes[id]=value
   }
@@ -10579,6 +10733,8 @@ window.mentorCloud=(()=>{
   // Focus exchange only changes timers and focus-history arrays. Copy those
   // containers first; clone/validate the full history only for an actual receive.
   const x={...local,plans:local.plans.map(p=>({...p,...(p.focusHistory?{focusHistory:p.focusHistory.slice()}:{})}))};
+  if(revision>=liveRev){liveRev=revision;liveRows={...events};paintMirror()}
+  else throw Error('retry');
   const {conflict,changed}=focusMerge(x,events,saved.events);
   if(changed){
    if(blocked())throw Error('retry');
@@ -10589,7 +10745,7 @@ window.mentorCloud=(()=>{
    await waitSyncQuiet();
    // Synchronous exact comparison at the atomic replacement boundary protects
    // even a state mutation that has not yet reached the persistence queue.
-   if(!steady()||blocked()||snapshot!==JSON.stringify(state))throw Error('retry');
+   if(!steady()||blocked()||revision!==liveRev||snapshot!==JSON.stringify(state))throw Error('retry');
    const release=lockStudyEditing();studyReplacementBusy=true;
    try{await dbWrite(valid,driveBase,valid.plans);state=valid;driveEdit++}finally{studyReplacementBusy=false;release()}
    refreshDriveView();queueDrive();schedule(300)
@@ -10772,7 +10928,7 @@ window.mentorCloud=(()=>{
  }
  function blocked(){return storageBlocked||pendingWrites||studyReplacementBusy||driveBusy||document.querySelector('dialog[open]')||document.activeElement?.matches('input,textarea,[contenteditable=true]')}
  async function sync(){
-  if(!studyDB||!enabled||loginWorking||permissionBlocked||loginNeeded&&document.activeElement?.closest('#mentorSign'))return;
+  if(!studyDB||!enabled||taking||loginWorking||permissionBlocked||loginNeeded&&document.activeElement?.closest('#mentorSign'))return;
   if(!navigator.onLine){status('Sem internet. Envio pendente neste aparelho.');return}
   if(working){waiting=true;return}
   if(!stableState()){status('Aguardando a gravação local.');if(!storageBlocked)schedule(250);return}
@@ -10802,7 +10958,7 @@ window.mentorCloud=(()=>{
    // Persist increments the edit generation immediately, not just after disk I/O.
    // Check it after every asynchronous boundary; isolate each byte-exact check
    // in its own task before receipts and recheck immediately before replacement.
-   const steady=()=>rev===studyRev&&edit===driveEdit&&source===state&&stableState();
+   const steady=()=>!taking&&rev===studyRev&&edit===driveEdit&&source===state&&stableState();
    const stable=()=>steady()&&!blocked();
    const exact=async()=>{await yieldSyncUi();return steady()&&snapshot===JSON.stringify(state)};
    const [cursor,dirty]=await Promise.all([studyCheckpointRead(key+'.cursor'),studyCheckpointRead(key+'.dirty')]);
@@ -10871,7 +11027,7 @@ window.mentorCloud=(()=>{
    }
    if(pausedBank){
     await waitSyncQuiet();if(!stable()){schedule();return}
-    if(onlyDeclared||!await cpu.run('paused-proof',base,local,cloud,next)){if(!await correctionOnly())pausePending();return}
+    if(onlyDeclared||!await cpu.run('paused-proof',base,local,cloud,next,session.events)){if(!await correctionOnly())pausePending();return}
    }
    if(driveRecoveryBlocked()!==pausedBank){schedule();return}
    const updated=next!==local&&!await cpu.run('equal',next,local);
@@ -10917,7 +11073,7 @@ window.mentorCloud=(()=>{
    if(updated||!stable()){status('Conferindo alterações…');schedule(100);return}
    if(session.conflict){status('Sessão pendente de conferência. Cópias preservadas.');return}
    const proof=await head(revision);
-   if(!stable()||proof.revision!==revision){status('Alterações pendentes.');schedule();return}
+   if(!stable()||session.revision!==liveRev||proof.revision!==revision){status('Alterações pendentes.');schedule();return}
    await waitSyncQuiet();if(!stable()||!await exact()||!stable()){schedule();return}
    await finishCursor(rev,localHash,revision,session.revision);pendingBlocks.clear();
    if(!await exact()){schedule();return}
@@ -10938,9 +11094,15 @@ window.mentorCloud=(()=>{
   if(!studyDB||storageBlocked)return;
   enabled=smallGet(entry)==='yes';
   if(enabled){status('Atualizando…');schedule(0)}
+  setInterval(()=>{
+   if(!enabled||document.hidden)return;
+   const node=document.getElementById('mirrorClock'),m=node&&activeMirror();
+   if(m?.v.since)node.textContent=liveClock(m.v);
+   if(Date.now()>=nextPoll&&!liveBusy&&!taking)void pulse()
+  },250);
   addEventListener('offline',()=>{if(enabled)status('Sem internet. Alterações ficam neste aparelho.')});
-  addEventListener('online',()=>{last=Date.now();if(enabled)schedule(100)});
-  for(const e of ['focus','pageshow','visibilitychange'])addEventListener(e,()=>{last=Date.now();if(enabled&&!document.hidden)schedule(100)});
+  addEventListener('online',()=>{last=Date.now();if(enabled){void pulse(true);schedule(100)}});
+  for(const e of ['focus','pageshow','visibilitychange'])addEventListener(e,()=>{last=Date.now();if(enabled&&!document.hidden){void pulse();schedule(100)}});
   // A pending input/dialog never gets overwritten; recheck after leaving it.
   document.addEventListener('focusout',()=>{if(enabled&&!document.hidden&&!working)schedule(200)});
   setInterval(()=>{if(enabled&&!document.hidden&&!working)void sync()},6000)
@@ -10950,7 +11112,7 @@ window.mentorCloud=(()=>{
  if(smallGet(entry)==='yes'&&smallGet(ownerKey)&&navigator.onLine){
   preflight=auth().then(client=>verifiedSession(client,true)).then(value=>({ok:true,value}),error=>({ok:false,error}))
  }
- return {start,written,panel}
+ return {start,written,panel,take,pulse,mirrorView,activeMirror,connected:()=>enabled}
 })();
 
 
