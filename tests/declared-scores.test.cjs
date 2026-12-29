@@ -133,3 +133,25 @@ test('prática real posterior continua nos totais após desfazer; referência n�
  assert.equal(r('JSON.stringify(state.logs)'),r('actualWithCorrection'));
  assert.equal(r('JSON.stringify([p.stages,p.timer,p.focusHistory,state.cards,state.reviewDays])'),r('immutable'));
 });
+
+test('confirmed overlap is counted once by topic and Mentor, with undo and later work intact',()=>{
+ const r=app();
+ r(`
+  var oldBundle={...bundle,id:'prior',rows:[{...bundle.rows[0],id:'prior-row',topicId:null,topicName:null}]};
+  state.declaredScores=[oldBundle,{id:'prior:undo',undo:'prior'},bundle];
+  var overlap={...raw,n:30,ok:27,time:raw.time+1000};
+  state.logs=[raw,overlap];
+  p.declaredReceipts={'declared-row-1':{topic:a.id,from:raw.time,until:raw.time+2000}};
+  var perf=Mentor.records([a,b],raw.time+5000,p)
+ `);
+ assert.equal(r('declaredScoreRows(p).length'),2);
+ for(const expr of ['stats(a.id)','questionActivity([a,b]).get(a.id)','perf.get(a.id)']){
+  assert.equal(r(expr+'.n'),30);assert.equal(r(expr+'.ok'),27);
+ }
+ assert.equal(r('perf.get(b.id).n'),0);
+ assert.equal(r('perf.get(a.id).dates.size'),0);
+ r('state.logs.push({...overlap,time:raw.time+3000})');
+ assert.equal(r('stats(a.id).n'),60);
+ r('state.declaredScores.push(undo)');
+ assert.equal(r('stats(a.id).n'),90);assert.equal(r('state.logs.length'),3);
+});

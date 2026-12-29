@@ -316,6 +316,13 @@ function groupedEvidence(items,now){
    a.n+=l.n;a.ok+=l.ok;a.last=Math.max(a.last,l.time);a.dates.add(dayKey(new Date(l.time)));
    if(l.time>=+cut){a.recentDates.add(dayKey(new Date(l.time)));a.recentN+=l.n;a.recentOK+=l.ok;if(l.uncertain&&l.time>=(a.uncertainAt||0))a.uncertainAt=l.time;if(l.uncertain===0&&l.time>=(a.checkedAt||0))a.checkedAt=l.time}
   }
+  // Reference dates bound the evidence window, never a study day or session.
+  if(state.declaredScores?.length)for(const r of declaredScoreRows(p||plan())){
+   const a=m.get(r.topicId),d=localDay(r.referenceDate).setHours(0,0,0,0);
+   if(!a||d>+now)continue;
+   a.n+=r.n;a.ok+=r.ok;a.declared=true;
+   if(d>=+cut){a.recentN+=r.n;a.recentOK+=r.ok}
+  }
   for(const a of m.values()){
    const n=a.recentN,k=a.recentOK;
    a.action=!a.n?'Comece com questões inéditas para identificar lacunas.':!n?'Reteste com inéditas antes de decidir se precisa rever teoria.':a.dates.size===1?'Confira os erros e faça outra série em outro dia.':k<n?'Corrija os erros e teste novamente com questões diferentes.':'Varie as questões e confira o resultado em outra sessão.';
@@ -332,7 +339,7 @@ function groupedEvidence(items,now){
   const rows=[...records(items,+now).values()],measured=rows.filter(a=>a.n),retested=measured.filter(a=>a.dates.size>1);
   const ranked=measured.sort((a,b)=>b.factor-a.factor||a.last-b.last);
   return '<section><h3>Desempenho acumulado</h3><p>'+measured.length+' de '+rows.length+' assuntos com questões inéditas registradas · '+retested.length+' avaliados em mais de um dia.</p><p>'+(rows.length-measured.length)+' sem amostra individual. Comece com questões para descobrir o que precisa rever.</p>'+
-   reviewList(new Map(items.map(t=>[t.id,t])),now)+(ranked.length?'<details><summary>Resultados por assunto</summary>'+ranked.map(a=>'<p><strong>'+esc(a.t.subject+' · '+a.t.name)+'</strong><br>'+a.ok+'/'+a.n+' no histórico · '+a.dates.size+' dia(s) · '+(a.recentN?a.recentOK+'/'+a.recentN:'sem amostra')+' nos últimos 28 dias<br>'+a.action+'</p>').join('')+'</details>':'')+
+   reviewList(new Map(items.map(t=>[t.id,t])),now)+(ranked.length?'<details><summary>Resultados por assunto</summary>'+ranked.map(a=>'<p><strong>'+esc(a.t.subject+' · '+a.t.name)+'</strong><br>'+a.ok+'/'+a.n+' ('+(100*a.ok/a.n).toFixed(1).replace('.',',')+'%) no histórico'+(a.declared?' · inclui correção declarada':'')+' · '+a.dates.size+' dia(s) · '+(a.recentN?a.recentOK+'/'+a.recentN:'sem amostra')+' nos últimos 28 dias<br>'+a.action+'</p>').join('')+'</details>':'')+
    '<small>Inéditas do mesmo assunto contam uma vez, mesmo em objetivos diferentes. Revisões e simulados ficam separados. Concluir a teoria não atesta domínio. O ajuste recente usa 28 dias e reduz o efeito de amostras pequenas. É uma regra de planejamento.</small></section>'
  }
  const reasons={
@@ -801,6 +808,10 @@ function evidence26(p,now){
   if(date>exam.date){
    later[i].n+=l.n;later[i].ok+=Math.max(0,l.ok-(l.uncertain||0));later[i].dates.add(date);
   }
+ }
+ if(state.declaredScores?.length)for(const r of declaredScoreRows(p)){
+  const s=scores[ids.get(r.topicId)],d=localDay(r.referenceDate).setHours(0,0,0,0);
+  if(s&&d>=+cut&&d<=+now){s.n+=r.n;s.ok+=r.ok}
  }
  return scores.map((s,i)=>{
   const row=exam?.rows.find(r=>identify(r.subject)===i);
