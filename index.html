@@ -5808,7 +5808,7 @@ function subjectsOnly(p,items){
 function dashboardOverview(){
  const p=plan(),now=new Date(),monday=dayPlus(now,-((now.getDay()+6)%7)),items=syllabusTopics(),ids=new Set(items.map(t=>t.id));
  const weekStart=new Date(monday);weekStart.setHours(0,0,0,0);
- const logs=Mentor.planLogs(p).filter(l=>ids.has(l.id)&&l.fresh),all=sums(logs),weekMs=focusTimeSummary(p,+weekStart,+now).total,goal=scheduleConfig().minutes.reduce((a,b)=>a+b,0),ratio=goal?Math.round(weekMs/60000/goal*100):0;
+ const logs=Mentor.planLogs(p).filter(l=>ids.has(l.id)&&l.fresh),declared=state.declaredScores?.length?declaredScoreRows(p):[],all=sums([...logs,...declared]),weekMs=focusTimeSummary(p,+weekStart,+now).total,goal=scheduleConfig().minutes.reduce((a,b)=>a+b,0),ratio=goal?Math.round(weekMs/60000/goal*100):0;
  const practiced=questionActivity(items),{n,done,going,seen,percent}=syllabusProgress(items,practiced),rest=n-seen;
  const supplemental=p.ids.filter(id=>!ids.has(id)&&practiced.has(id)).length;
  const cards=state.cards.filter(c=>p.ids.includes(c.id)&&!c.removed),reviewed=cards.filter(c=>c.lastReview||c.step>0).length;
@@ -5820,7 +5820,7 @@ function dashboardOverview(){
  const time='<section class="dashTime"><h2>'+(weekMs===objectiveMs?'Semana (seg–dom) e total do objetivo':'Semana (seg–dom)')+'</h2><strong class="dashWeekValue">'+clock(weekMs)+'</strong>'
    +goalBar+'<small>'+esc(weekGoal)+'</small>'+(weekMs===objectiveMs?'':'<div class="dashTimeTotal"><span>Tempo registrado neste objetivo</span><strong>'+clock(objectiveMs)+'</strong></div>')+'</section>';
  const score=all.n?Math.round(100*all.ok/all.n)+'%':'—';
- const scoreDetail=all.n?fmt(all.ok)+(all.ok===1?' acerto em ':' acertos em ')+fmt(all.n)+(all.n===1?' questão inédita':' questões inéditas'):'Ainda sem questões inéditas registradas.';
+ const scoreDetail=all.n?fmt(all.ok)+(all.ok===1?' acerto em ':' acertos em ')+fmt(all.n)+(declared.length?' questões · inclui correções declaradas':all.n===1?' questão inédita':' questões inéditas'):'Ainda sem questões inéditas registradas.';
  const prior=Mentor.priorEvidenceTotals(items,now);
  const priorDetail=prior.n?'<p><strong>'+fmt(Math.round(100*prior.ok/prior.n))+'%</strong> no plano anterior · '+fmt(prior.ok)+' de '+fmt(prior.n)+' inéditas em blocos equivalentes</p><small>Resultado histórico do bloco; não foi somado às questões do programa atual.</small>':'';
  const accuracy='<section class="dashScore"><h2>Acertos no objetivo</h2><strong class="dashScoreValue">'+score+'</strong><p>'+esc(scoreDetail)+'</p>'+priorDetail+'</section>';
@@ -5836,7 +5836,7 @@ function dashboardOverview(){
  let path='',prev=false;series.forEach((a,i)=>{if(a.v===null){prev=false;return}path+=(prev?'L':'M')+px(i)+' '+py(a.v)+' ';prev=true});
  const grid=[0,25,50,75,100].map(v=>'<line x1="44" y1="'+py(v)+'" x2="374" y2="'+py(v)+'" stroke="currentColor" opacity=".16"/><text x="36" y="'+(py(v)+4)+'" text-anchor="end" font-size="10" fill="currentColor">'+v+'%</text>').join('');
  const dots=series.map((a,i)=>'<text x="'+px(i)+'" y="165" text-anchor="middle" fill="currentColor" font-size="10">'+a.label+'</text>'+(a.v===null?'':'<circle data-act="weekSample" data-id="'+i+'" cx="'+px(i)+'" cy="'+py(a.v)+'" r="14" fill="transparent" style="fill:transparent;cursor:pointer"/><circle data-act="weekSample" data-id="'+i+'" cx="'+px(i)+'" cy="'+py(a.v)+'" r="4"><title>'+a.v+'% · '+a.n+' questões</title></circle><text x="'+px(i)+'" y="'+(py(a.v)-8)+'" text-anchor="middle" fill="currentColor" font-size="10">'+a.v+'%</text>')).join('');
- const evolution='<section class="box dashAccuracy"><h2>Evolução dos acertos</h2><small>Últimas seis semanas · somente inéditas · semana atual parcial</small>'+(series.some(a=>a.v!==null)?'<svg class="dashPlot" viewBox="0 0 410 180" role="img" aria-label="Aproveitamento semanal">'+grid+'<path d="'+path+'" stroke-width="2.5" fill="none"/>'+dots+'</svg><details id="weekSamples"><summary>Questões por semana</summary>'+series.map(a=>'<p>Semana de '+a.label+' · '+(a.n?a.v+'% em '+a.n+' questões inéditas':'Sem questões inéditas')+'</p>').join('')+'</details>':'<p class="dashEmpty">Registre questões inéditas para acompanhar a evolução.</p>')+'</section>';
+ const evolution='<section class="box dashAccuracy"><h2>Evolução dos acertos</h2><small>Últimas seis semanas · somente inéditas registradas · sem correções declaradas · semana atual parcial</small>'+(series.some(a=>a.v!==null)?'<svg class="dashPlot" viewBox="0 0 410 180" role="img" aria-label="Aproveitamento semanal">'+grid+'<path d="'+path+'" stroke-width="2.5" fill="none"/>'+dots+'</svg><details id="weekSamples"><summary>Questões por semana</summary>'+series.map(a=>'<p>Semana de '+a.label+' · '+(a.n?a.v+'% em '+a.n+' questões inéditas':'Sem questões inéditas')+'</p>').join('')+'</details>':'<p class="dashEmpty">Registre questões inéditas para acompanhar a evolução.</p>')+'</section>';
  const colors=['var(--study-done)','var(--study-blue)','var(--study-pending)'],counts=[done,going,rest],labels=['Concluído','Em estudo','Pendente'];
  const coverage=onlySubjects?'<section class="box"><h2>Matérias cadastradas</h2><p>'+n+' cadastradas · '+closed+' encerradas manualmente</p>'+btn('Ver matérias','nav','Assuntos')+'</section>':'<section class="box dashCoverage"><div class="between"><h2>'+((p.officialATRFB||p.edital)?'Conteúdo programático':'Progresso do plano cadastrado')+'</h2>'+btn('Ver assuntos estudados','studiedTopics')+'</div>'+(n?'<div class="dashSegments" role="img" aria-label="Distribuição do progresso">'+counts.map((v,i)=>'<i style="width:'+100*v/n+'%;background:'+colors[i]+'"></i>').join('')+'</div><div class="dashLegend">'+counts.map((v,i)=>'<span style="--dot:'+colors[i]+'">'+labels[i]+' '+esc(coveragePercent(100*v/n))+' ('+v+')</span>').join('')+'</div>':'<p>Cadastre assuntos para visualizar seu progresso.</p>')+(supplemental?'<small>Prática complementar · '+supplemental+' '+(supplemental===1?'assunto praticado':'assuntos praticados')+'</small>':'')+'</section>';
  const hasActivity=(p.timer?.ms>0)||(p.focusHistory||[]).some(f=>f.ms>0)||Mentor.planLogs(p).some(l=>p.ids.includes(l.id)&&l.n>0)
@@ -5865,14 +5865,15 @@ function dashboard(){
   const line=({log,title})=>'<small>'+new Date(log.time).toLocaleDateString('pt-BR')+' · '+esc(title)+' · <b>'+log.ok+'/'+log.n+'</b></small>';
   return '<div class="questionSessions"><strong>Última sessão</strong>'+line(last)+'<details><summary>Outras sessões ('+earlier.length+')</summary>'+earlier.map(line).join('')+'</details></div>'
  }
+ for(const correction of (state.declaredScores?.length?declaredScoreRows(p):[])){const d=localDay(correction.referenceDate);if(+d<+cutoff||+d>now)continue;const label=labels.get(correction.subject)??correction.subject,row=rows.get(label);if(!row)continue;row.n+=correction.n;row.ok+=correction.ok;row.declared=true}
  const times=focusTimeBySubject(p,topics(),+cutoff);
  for(const [subject,ms] of times.rows){const label=labels.get(subject)??subject,row=rows.get(label)||{n:0,ok:0,ms:0};row.ms+=ms;rows.set(label,row)}
  const total=[...rows.values()].reduce((a,r)=>({ms:a.ms+r.ms,n:a.n+r.n,ok:a.ok+r.ok}),{ms:0,n:0,ok:0});
  const subjects=[...rows].sort((a,b)=>Number(!a[1].n)-Number(!b[1].n)||(a[1].ok/(a[1].n||1)-b[1].ok/(b[1].n||1))||a[0].localeCompare(b[0],'pt'));
  const active=subjects.filter(([,r])=>r.n||r.ms),empty=subjects.filter(([,r])=>!r.n&&!r.ms);
- const chart=active.map(([name,r])=>{const pct=r.n?Math.round(100*r.ok/r.n):0;return '<div class="chartRow"><div><strong>'+esc(name)+'</strong><span>'+(r.sessions?.length>1?'Total de '+r.sessions.length+' sessões · ':'')+(r.n?pct+'% · '+r.ok+'/'+r.n:'Sem questões')+'</span></div>'+(r.n?'<div class="chartTrack"><i style="width:'+pct+'%"></i></div>':'')+(r.ms?'<small>'+clock(r.ms)+'</small>':'')+sessionBreakdown(r)+'</div>'}).join('');
+ const chart=active.map(([name,r])=>{const pct=r.n?Math.round(100*r.ok/r.n):0;return '<div class="chartRow"><div><strong>'+esc(name)+'</strong><span>'+(r.sessions?.length>1?'Total de '+r.sessions.length+' sessões · ':'')+(r.n?pct+'% · '+r.ok+'/'+r.n:'Sem questões')+'</span></div>'+(r.declared?'<small>Inclui correção declarada · referência externa</small>':'')+(r.n?'<div class="chartTrack"><i style="width:'+pct+'%"></i></div>':'')+(r.ms?'<small>'+clock(r.ms)+'</small>':'')+sessionBreakdown(r)+'</div>'}).join('');
  const more=empty.length?'<details><summary>Ver mais · sem atividade no período ('+empty.length+')</summary><ul>'+empty.map(([name])=>'<li>'+esc(name)+'</li>').join('')+'</ul></details>':'';
- const periodTotals=period==='week'&&active.length>1?'<p>Últimos 7 dias · '+[total.ms?clock(total.ms):'',total.n?total.ok+' de '+total.n+' inéditas corretas':''].filter(Boolean).join(' · ')+'</p>':'';
+ const periodTotals=period==='week'&&active.length>1?'<p>Últimos 7 dias · '+[total.ms?clock(total.ms):'',total.n?total.ok+' de '+total.n+([...rows.values()].some(r=>r.declared)?' corretas (inclui correções declaradas)':' inéditas corretas'):''].filter(Boolean).join(' · ')+'</p>':'';
  return '<section class="box dashAccuracy"><div class="between"><h2>Por matéria</h2><div class="switcher">'+['week','all'].map((k,i)=>'<button data-act="period" data-id="'+k+'" aria-pressed="'+(period===k)+'">'+['Últimos 7 dias','Todo o histórico'][i]+'</button>').join('')+'</div></div>'+(active.length?'<details><summary>Ver tempo e acertos por matéria</summary>'+periodTotals+chart+'</details>':'<p>Estude um assunto ou registre questões para ver seus resultados aqui.</p>')+scorePanel(p)+more+'</section>'
 }
 // A point of resumption belongs to one topic in one objective. It is never a
@@ -6607,6 +6608,20 @@ let driveLoginGeneration=0,driveLoginPending=false;
 const driveCache=new Map();
 const equalStudy=(a,b)=>a===b||JSON.stringify(a)===JSON.stringify(b);
 function driveMerge(base,left,right,path='estudos'){
+ // Immutable external references and their undo tombstones form an independent ledger.
+ if(path==='declaredScores'){
+  const rows=new Map();
+  for(const a of [...(base||[]),...(left||[]),...(right||[])]){
+   if(!a||typeof a.id!=='string'||rows.has(a.id)&&!equalStudy(rows.get(a.id),a))throw Error('Correções declaradas divergentes. Cópias preservadas.');
+   rows.set(a.id,a)
+  }
+  return [...rows.values()].sort((a,b)=>a.id.localeCompare(b.id))
+ }
+ if(path==='estudos'&&[base,left,right].some(x=>x?.declaredScores)){
+  const strip=x=>{if(!x)return x;const {declaredScores,...rest}=x;return rest};
+  const declaredScores=driveMerge(base?.declaredScores,left?.declaredScores,right?.declaredScores,'declaredScores');
+  return {...driveMerge(strip(base),strip(left),strip(right)),declaredScores}
+ }
  // Append-only decisions. Undo cancels only suspensions seen by its author.
  if(path==='scoreActions'){
   const actions=new Map();
@@ -6892,7 +6907,7 @@ function updateDriveRecovery(){
 async function restoreStudyBackup(imported){
  const next=validate(structuredClone(imported));
  // An older snapshot may predate both a suspension and later valid scores.
- if(state.scoreActions?.length){
+ if(state.scoreActions?.length||state.declaredScores?.length){
   const included=new Set(next.logs.map(scoreKey));
   for(const l of state.logs)if(!included.has(scoreKey(l))){
    if(!next.topics.some(t=>t.id===l.id)||l.origin==='cronometro'&&!next.plans.some(p=>scoreSession(p,l.id,l.sessionId)))throw Error('A cópia não contém sessões atuais. Use Recuperar resultado de cópia no Painel.');
@@ -7691,6 +7706,7 @@ async function commitStudyReplacement(next,{previous=state,edit=driveEdit,base,k
  if(state!==previous||driveEdit!==edit)throw Error('O histórico mudou. Confira os dados e tente novamente.');
  const candidate=validate(structuredClone(next));
  if(previous.scoreActions)candidate.scoreActions=driveMerge([],previous.scoreActions,candidate.scoreActions,'scoreActions');
+ if(previous.declaredScores)candidate.declaredScores=driveMerge([],previous.declaredScores,candidate.declaredScores,'declaredScores');
  const before=structuredClone(previous),previousBase=base===undefined?undefined:driveBase;
  studyReplacementBusy=true;const unlock=lockStudyEditing();
  try{
@@ -7838,6 +7854,7 @@ async function preserveBeforeUpgrade(record){
 window.addEventListener('beforeunload',e=>{if(pendingWrites||storageBlocked){e.preventDefault();e.returnValue=''}});
 
 function validate(x){
+ if(x?.declaredScores!==undefined)validateDeclaredScores(x);
  if(x?.mentor28Reports)unpackMentor28(x);
  if(x?.scoreActions!==undefined&&(!Array.isArray(x.scoreActions)||!x.scoreActions.every(a=>a&&typeof a.id==='string'&&Number.isFinite(a.at)&&typeof a.reason==='string'&&typeof a.row?.id==='string'&&(!a.undo||Array.isArray(a.undo)&&a.undo.every(k=>typeof k==='string')))))throw Error('Histórico de revisões inválido.');
  const str=v=>typeof v==='string',num=v=>typeof v==='number'&&Number.isFinite(v)&&v>=0;
@@ -8243,6 +8260,81 @@ const opts=arr=>arr.map(t=>'<option value="'+esc(t.id)+'">'+esc(t.subject+' · '
 $('#cancel').onclick=()=>$('dialog').close();
 $('#form').onsubmit=e=>{e.preventDefault();const f=new FormData(e.target);const outcome=onSave(f);if(outcome===false)return;$('dialog').close();persist(outcome==='timerChecked').then(()=>{if(outcome?.questionTopic)rememberQuestionTopic(outcome.questionTopic)}).catch(()=>{})};
 // Historical scores have topic IDs, not event IDs. Never match by points alone.
+// A declaration is not a study session or a dated question attempt. Its
+// reference date is when the person supplied the aggregate, not when they studied.
+function validateDeclaredScores(snapshot){
+ const list=snapshot.declaredScores;
+ if(list===undefined)return;
+ const str=(v,n=240)=>typeof v==='string'&&v.trim()===v&&v.length>0&&v.length<=n;
+ const date=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v+'T12:00Z'))&&new Date(v+'T12:00Z').toISOString().slice(0,10)===v;
+ const number=v=>Number.isSafeInteger(v)&&v>=0&&v<=10000000;
+ const keys=(o,allowed)=>o&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).every(k=>allowed.includes(k));
+ if(!Array.isArray(list)||list.length>1000||new Set(list.map(a=>a?.id)).size!==list.length)throw Error('Correções declaradas inválidas.');
+ const rowIds=new Set();
+ for(const a of list){
+  if(!str(a?.id,180))throw Error('Identificador de correção inválido.');
+  if(Object.hasOwn(a,'undo')){
+   if(!keys(a,['id','undo'])||!str(a.undo,180)||a.id!==a.undo+':undo')throw Error('Desfazer correção inválido.');
+   continue
+  }
+  if(!keys(a,['id','source','referenceDate','planName','rows','suspend'])||!str(a.source)||!date(a.referenceDate)||!str(a.planName,500)||!Array.isArray(a.rows)||!a.rows.length||a.rows.length>100||!Array.isArray(a.suspend)||a.suspend.length>100)throw Error('Referência externa inválida.');
+  const subjects=new Set();
+  for(const r of a.rows){
+   if(!keys(r,['id','subject','topicId','topicName','ok','n'])||!str(r.id,180)||rowIds.has(r.id)||!str(r.subject,300)||!number(r.n)||!r.n||!number(r.ok)||r.ok>r.n||
+    !(r.topicId===null&&r.topicName===null||str(r.topicId,180)&&str(r.topicName,10000))||subjects.has(r.subject))throw Error('Linha de correção inválida.');
+   rowIds.add(r.id);subjects.add(r.subject)
+  }
+  const seen=new Set();
+  for(const l of a.suspend){
+   if(!l||!str(l.id,180)||!number(l.n)||!number(l.ok)||l.ok>l.n||!Number.isSafeInteger(l.time)||l.time<0||typeof l.fresh!=='boolean')throw Error('Registro original da correção inválido.');
+   const key=scoreKey(l);if(seen.has(key))throw Error('Registro original repetido.');seen.add(key)
+  }
+ }
+}
+function declaredScoreBundles(p,snapshot=state){
+ if(!snapshot.declaredScores?.length||!p||!p.ids||snapshot.plans.filter(x=>x.name===p.name).length!==1)return [];
+ const list=snapshot.declaredScores||[],undone=new Set(list.filter(x=>x.undo).map(x=>x.undo));
+ const candidates=list.filter(a=>!a.undo&&!undone.has(a.id)&&a.planName===p.name);
+ if(!candidates.length)return [];
+ const catalog=new Map(snapshot.topics.filter(t=>p.ids.includes(t.id)&&!(p.practiceOnly||[]).includes(t.id)).map(t=>[t.id,{...t,...p.edital?.bindings?.[t.id]}]));
+ const subjects=new Set([...catalog.values()].map(t=>t.subject));
+ const raw=new Map(snapshot.logs.map(l=>[scoreKey(l),l]));
+ const exact=(a,b)=>equalStudy(Object.keys(a).sort().map(k=>[k,a[k]]),Object.keys(b).sort().map(k=>[k,b[k]]));
+ const eligible=candidates.filter(a=>a.rows.every(r=>r.topicId===null?subjects.has(r.subject):catalog.get(r.topicId)?.subject===r.subject&&catalog.get(r.topicId)?.name===r.topicName)&&a.suspend.every(l=>catalog.has(l.id)&&(!raw.has(scoreKey(l))||exact(raw.get(scoreKey(l)),l))));
+ // Even concurrent distinct references to the same subject cannot double-count.
+ const conflicts=new Set(),owners=new Map(),suspensions=new Map();
+ for(const a of eligible){
+  for(const r of a.rows){const prior=owners.get(r.subject);if(prior){conflicts.add(prior);conflicts.add(a.id)}owners.set(r.subject,a.id)}
+  for(const r of a.suspend){const key=scoreKey(r),prior=suspensions.get(key);if(prior){conflicts.add(prior);conflicts.add(a.id)}suspensions.set(key,a.id)}
+ }
+ return eligible.filter(a=>!conflicts.has(a.id))
+}
+function declaredScoreRows(p,snapshot=state){
+ return declaredScoreBundles(p,snapshot).flatMap(a=>a.rows.map(r=>({...r,source:a.source,referenceDate:a.referenceDate,bundleId:a.id})))
+}
+function declaredScoreHolds(p,snapshot=state){
+ const bundles=declaredScoreBundles(p,snapshot),held=new Set();if(!bundles.length)return held;
+ const raw=new Map(snapshot.logs.map(l=>[scoreKey(l),l]));
+ for(const a of bundles)for(const original of a.suspend){
+  const key=scoreKey(original),row=raw.get(key);
+  // A legacy row is immutable by its full payload, not by equal points.
+  if(row&&equalStudy(Object.keys(row).sort().map(k=>[k,row[k]]),Object.keys(original).sort().map(k=>[k,original[k]])))held.add(key)
+ }
+ return held
+}
+function declaredScorePanel(p){
+ const ledger=(state.declaredScores||[]).filter(a=>!a.undo&&a.planName===p.name);
+ if(!ledger.length)return '';
+ const active=new Set(declaredScoreBundles(p).map(a=>a.id)),undone=new Set((state.declaredScores||[]).filter(a=>a.undo).map(a=>a.undo));
+ return '<details open data-declared-scores><summary>Correções declaradas · referência externa</summary><p>Não são sessões ou questões individuais. A data é a da referência, e não a data de estudo. O cronômetro, os cartões e o histórico original ficam intactos.</p>'+ledger.map(a=>'<section class="box"><strong>'+esc(a.source)+' · '+esc(a.referenceDate)+'</strong><p>'+(undone.has(a.id)?'Desfeita; originais preservados':active.has(a.id)?'Aplicada nos totais':'Pendente de conferência de identidade ou referência concorrente')+'</p>'+a.rows.map(r=>'<p>'+esc(r.subject)+(r.topicName?' · '+esc(r.topicName):' · por matéria, sem assunto atribuído')+' · <b>'+r.ok+'/'+r.n+'</b></p>').join('')+a.suspend.map(l=>'<p>Original preservado: '+esc(p.edital?.bindings?.[l.id]?.name||state.topics.find(t=>t.id===l.id)?.name||l.id)+' · '+l.ok+'/'+l.n+' · '+new Date(l.time).toLocaleDateString('pt-BR')+'</p>').join('')+(!undone.has(a.id)?btn('Desfazer correção declarada','declaredScoreUndo',a.id):'')+'</section>').join('')+'</details>'
+}
+async function undoDeclaredScore(id){
+ const previous=state,edit=driveEdit;
+ if(!(state.declaredScores||[]).some(a=>a.id===id&&!a.undo)||state.declaredScores.some(a=>a.undo===id))return false;
+ await createStudyCheckpoint('manual',previous);
+ const next={...previous,declaredScores:driveMerge([],previous.declaredScores,[{id:id+':undo',undo:id}],'declaredScores')};
+ return commitStudyReplacement(next,{previous,edit,keepSubjectView:true})
+}
 function scoreKey(l){
  return l.eventId?'event:'+l.eventId:JSON.stringify(Object.keys(l).sort().map(k=>[k,l[k]]))
 }
@@ -8290,6 +8382,7 @@ function scoreCheck(p){
    sessions.set(l.sessionId,key)
   }
  }
+ for(const key of (state.declaredScores?.length?declaredScoreHolds(p):[]))held.set(key,[...(held.get(key)||[]),{reason:'Correção declarada · original preservado',declared:true}]);
  return {invalid,held}
 }
 function scoreRecovery(copy){
@@ -8349,16 +8442,16 @@ function scorePanel(p){
   rows.push('<div class="row"><div><strong>'+esc(t.subject)+' · '+l.ok+' de '+l.n+'</strong><br>'+esc(t.name)+
    '<br><small>'+esc(new Date(l.time).toLocaleString('pt-BR')+' · '+(l.origin==='cronometro'?'Cronômetro':l.origin==='manual'?'Atividade manual':'Registro antigo'))+'</small>'+
    (reason?'<p><b>Fora dos totais</b> · '+esc(reason)+'</p>':'')+
-   (error?'<p>'+esc([l.subject,l.topicName,l.sessionId].filter(Boolean).join(' · '))+'</p>':btn(holds?'Desfazer suspensão':'Suspender resultado','scoreReview',key))+
+   (error?'<p>'+esc([l.subject,l.topicName,l.sessionId].filter(Boolean).join(' · '))+'</p>':holds?.some(h=>h.declared)?'<small>Desfaça pelo painel da correção declarada.</small>':btn(holds?'Desfazer suspensão':'Suspender resultado','scoreReview',key))+
    (history.length?'<details><summary>Histórico</summary>'+history.map(a=>'<p>'+esc(new Date(a.at).toLocaleString('pt-BR')+' · '+a.reason)+'</p>').join('')+'</details>':'')+'</div></div>')
  }
  const count=[...seen].filter(k=>held.has(k)||invalid.has(k)).length;
- return '<details data-scores><summary>Conferir lançamentos'+(count?' · '+count+' fora dos totais':'')+'</summary><p>Todos os períodos. Suspender preserva o original e o tempo estudado.</p>'+btn('Recuperar resultado de cópia','scoreRecovery')+rows.join('')+'</details>'
+ return (state.declaredScores?.length?declaredScorePanel(p):'')+'<details data-scores><summary>Conferir lançamentos'+(count?' · '+count+' fora dos totais':'')+'</summary><p>Todos os períodos. Suspender preserva o original e o tempo estudado.</p>'+btn('Recuperar resultado de cópia','scoreRecovery')+rows.join('')+'</details>'
 }
 async function reviewScore(key,reason){
  const previous=state,edit=driveEdit,l=state.logs.find(r=>scoreKey(r)===key);
  const {invalid,held}=scoreCheck(plan()),holds=held.get(key);
- if(!l||invalid.has(key)||!plan().ids.includes(l.id))throw Error('Confira a identidade da sessão.');
+ if(!l||invalid.has(key)||holds?.some(h=>h.declared)||!plan().ids.includes(l.id))throw Error('Confira a identidade da sessão ou desfaça a correção declarada pelo painel.');
  if(reason===undefined)reason=holds?(confirm('Voltar a contar este resultado?')?'Suspensão desfeita':''):prompt('Por que suspender este resultado? O original será preservado.');
  if(!reason?.trim())return;
  const action={id:crypto.randomUUID(),deviceId:scoreDevice(),at:Date.now(),reason:reason.trim().slice(0,240),row:structuredClone(l),...(holds?{undo:holds.map(a=>a.id)}:{})};
@@ -8502,6 +8595,7 @@ document.onclick=e=>{const b=e.target.closest('[data-act]');if(!b)return;const i
  case 'mockNew':openExternalMock();return;case 'mockEdit':openExternalMock(id);return;case 'mockAttach':openExternalMockAttachment(id);return;case 'mockRemove':void removeExternalMock(id);return;
  case 'practiceTab':practiceTab=id;break;case 'assetEdit':manageAsset(id,false);return;case 'assetDelete':manageAsset(id,true);return;case 'catalogPair':createPair();$('#form [name="mode"]').value=collectionKind;return;case 'period':period=id;break;case 'nav':navigateStudy(id);return;case 'navMore':openStudyMore();return;case 'navMoreClose':closeStudyMore();return;case 'scoreRecovery':openScoreRecovery();return;
  case 'scoreReview':reviewScore(id).catch(e=>alert(e.message));return;
+ case 'declaredScoreUndo':if(confirm('Desfazer esta referência? Os registros originais voltarão aos totais.'))void undoDeclaredScore(id).catch(e=>alert(e.message));return;
  case 'scoreReceipt':study(...JSON.parse(id));return;
  case 'study':study(id);return;case 'add':addTopic();return;case 'newPlan':newPlan();return;case 'examples':showExamples();return;
  case 'archivePlan':case 'restorePlan':void changeArchive(b.dataset.act==='archivePlan'?state.active:Number(id),b.dataset.act==='archivePlan').catch(err=>alert(err.message));return;case 'weights':weights();return;case 'priorityEdit':priorityEditor();return;case 'contestExport':exportContest();return;case 'incidenceEdit':incidenceEditor(id);return;
@@ -10149,7 +10243,7 @@ window.mentorCloud=(()=>{
   const emptyBank=s==='Conectado. Ainda sem histórico no banco.';
   const mode=emptyBank||s.startsWith('Conferido com o banco')?'ok':/não autorizado|Conta diferente|Sessão não disponível|Não foi possível vincular|Históricos diferentes/.test(s)?'error':/pendente|Sem internet|Aguardando|nova tentativa automática|Tempo recebido/i.test(s)?'pending':'busy';
   const bankOnly=s.startsWith('Conferido com o banco')&&s.includes('Drive segue pausado');
-  const label=emptyBank?'Conectado · sem histórico':bankOnly?'Banco OK · Drive pausado':mode==='ok'?'Sincronizado':mode==='error'?'Sincronização: atenção':mode==='pending'?'Sincronização pendente':'Sincronizando…';
+  const label=s.startsWith('Correções declaradas no banco')?'Correções OK · histórico pendente':emptyBank?'Conectado · sem histórico':bankOnly?'Banco OK · Drive pausado':mode==='ok'?'Sincronizado':mode==='error'?'Sincronização: atenção':mode==='pending'?'Sincronização pendente':'Sincronizando…';
   if(badge.dataset.status!==mode||badge.textContent!==label){badge.dataset.status=mode;badge.textContent=label}
   if(enabled&&mode!=='busy'){
    const detail=bankOnly?'Conferido com o banco · Drive segue pausado.':mode==='ok'?'Conferido com o banco':s;
@@ -10337,7 +10431,8 @@ window.mentorCloud=(()=>{
    const keys=new Set([...Object.keys(items[0]),...Object.keys(x)]);
    return [...keys].every(k=>excluded.includes(k)||fieldEqual(items[0][k],x[k]))
   });
-  if(!other(states,['logs','plans'])||states.some(x=>x.plans.length!==base.plans.length))return false;
+  if(!other(states,['logs','plans','declaredScores'])||states.some(x=>x.plans.length!==base.plans.length))return false;
+ if(!union(states.map(x=>x.declaredScores),a=>a.id,()=>true))return false;
   const sessionKey=f=>f.sessionId?'s:'+f.sessionId:f.manualId?'m:'+f.manualId:JSON.stringify([f.id,f.ended]);
   const sessionMap=new Map();
   for(const [i,p] of base.plans.entries()){
@@ -10586,6 +10681,39 @@ window.mentorCloud=(()=>{
   }
  }
 
+ // A declaration ledger is independent of study/session edit conflicts. When
+ // a full merge is blocked, only this immutable collection may be reconciled.
+ // Do not advance the full-history cursor or claim the other fields are synced.
+ async function reconcileDeclaredOnly(local,rawRemote,remote,ids,parts,cpu,steady,exact,paused){
+  if(!rawRemote||!remote.revision||!local.declaredScores?.length&&!rawRemote.declaredScores?.length)return false;
+  const merged=driveMerge([],local.declaredScores,rawRemote.declaredScores,'declaredScores');
+  const updateLocal=!equalStudy(merged,local.declaredScores||[]),updateRemote=!equalStudy(merged,rawRemote.declaredScores||[]);
+  if(!updateLocal&&!updateRemote)return true;
+  const newLocal={...local,declaredScores:merged},newRemote={...rawRemote,declaredScores:merged};
+  validateDeclaredScores(newLocal);validateDeclaredScores(newRemote);
+  const stable=()=>steady()&&!blocked()&&driveRecoveryBlocked()===paused;
+  if(!stable())throw Error('retry');
+  if(updateLocal){
+   await waitSyncQuiet();if(!stable())throw Error('retry');
+   await createStudyCheckpoint('antes-restauracao',local);
+   if(!stable())throw Error('retry');
+  }
+  if(updateRemote){
+   const prepared=await cpu.run('prepare',newRemote,parts);
+   if(!stable()||!await exact()||!stable())throw Error('retry');
+   if(prepared.changes)await upload(prepared.blocks,ids,remote.revision);
+  }
+  if(updateLocal){
+   await waitSyncQuiet();if(!stable()||!await exact()||!stable())throw Error('retry');
+   const release=lockStudyEditing();studyReplacementBusy=true;
+   try{await dbWrite(newLocal,driveBase,newLocal.plans);state=newLocal;driveEdit++}
+   finally{studyReplacementBusy=false;release()}
+   refreshDriveView();queueDrive()
+  }
+  // Leave the last common base unchanged: unsent edits and old restoration
+  // conflicts must survive. Re-read the manifest before reporting confirmation.
+  schedule(300);return true
+ }
  function schedule(delay=300){clearTimeout(clock);clock=setTimeout(sync,delay)}
  function retrySoon(){const delay=[700,1600,3500,7000,12000][Math.min(4,retryCount++)];schedule(delay)}
  function finishCursor(rev,hash,history,focusRev){return new Promise((ok,no)=>{
@@ -10653,7 +10781,7 @@ window.mentorCloud=(()=>{
    if(!stable()){status('Alterações pendentes.');schedule(4000);return}
    const pausedBank=driveRecoveryBlocked();
    const pausePending=()=>status((partial?'Tempo conferido. ':'')+'Histórico pendente de conferência no Drive. Cópias preservadas.');
-   if(pausedBank&&(!saved.revision||session.conflict)){pausePending();return}
+   const onlyDeclared=pausedBank&&(!saved.revision||session.conflict);
    if(!stable()){schedule();return}
    let blocks=Array.isArray(saved.blocks)?saved.blocks:[];
    let parts=saved.parts;
@@ -10666,14 +10794,24 @@ window.mentorCloud=(()=>{
    }
    if(!remote.revision&&empty(local)){status(session.conflict?'Há tempo no banco. Aguardando o objetivo.':'Conectado. Ainda sem histórico no banco.');return}
    const base=saved.revision?validate(await cpu.run('decode',saved.parts)):null;
-   let next,cloud;
+   let next,cloud,rawRemote;
+   const correctionOnly=async()=>{
+    const ids=remote.revision===saved.revision?saved.ids:remote.ids;
+    const done=await reconcileDeclaredOnly(local,rawRemote,remote,ids,parts,cpu,steady,exact,pausedBank);
+    if(done)status('Correções declaradas no banco · restante do histórico pendente de conferência.');
+    return done
+   };
    try{
-    cloud=remote.revision?validate(await cpu.run('decode',parts)):null;
-    next=await combine(base,remote.revision?structuredClone(local):local,pausedBank&&cloud?structuredClone(cloud):cloud,cpu)
-   }catch{status((partial?'Tempo conferido. ':'')+'Históricos diferentes. Cópias preservadas, conciliação pendente.');return}
+    rawRemote=remote.revision?await cpu.run('decode',parts):null;
+    cloud=rawRemote?validate(structuredClone(rawRemote)):null;
+    if(!onlyDeclared)next=await combine(base,remote.revision?structuredClone(local):local,pausedBank&&cloud?structuredClone(cloud):cloud,cpu)
+   }catch{
+    if(cloud&&await correctionOnly())return;
+    status((partial?'Tempo conferido. ':'')+'Históricos diferentes. Cópias preservadas, conciliação pendente.');return
+   }
    if(pausedBank){
     await waitSyncQuiet();if(!stable()){schedule();return}
-    if(!await cpu.run('paused-proof',base,local,cloud,next)){pausePending();return}
+    if(onlyDeclared||!await cpu.run('paused-proof',base,local,cloud,next)){if(!await correctionOnly())pausePending();return}
    }
    if(driveRecoveryBlocked()!==pausedBank){schedule();return}
    const updated=next!==local&&!await cpu.run('equal',next,local);

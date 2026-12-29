@@ -1,0 +1,189 @@
+#!/usr/bin/env node
+'use strict';
+// Chromium with the actual app, actual IndexedDB and a shared, synthetic Neon
+// RPC. No external accounts, network writes or personal history.
+const fs=require('node:fs'),path=require('node:path'),http=require('node:http'),assert=require('node:assert/strict');
+const {chromium}=require('playwright');
+const root=process.env.QA_ROOT||path.join(__dirname,'..');
+const labels=[
+ ['ir','Imposto sobre a Renda','Legislação Tributária'],
+ ['cdc','Código de Defesa do Consumidor','Direito do Consumidor'],
+ ['conta1','Patrimônio','Contabilidade Geral'],
+ ['conta2','Demonstrações contábeis','Contabilidade Geral'],
+ ['adu','Regras aduaneiras','Legislação Aduaneira'],
+ ['seg','Seguridade Social','Direito Tributário e Previdenciário'],
+ ['practice','Prática separada','Prática']
+];
+const topics=labels.map(([id,name,subject])=>({id,name,subject,group:subject,inc:null,source:'Amostra fictícia'}));
+const ids=topics.map(t=>t.id),now=Date.now(),referenceDate=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date(now));
+const logs=[{id:'adu',time:now-7000,n:30,ok:26,fresh:true},{id:'cdc',time:now-6000,n:30,ok:26,fresh:true},{id:'seg',time:now-5000,n:30,ok:26,fresh:true},{id:'practice',time:now-4000,n:20,ok:15,fresh:true}];
+const sessions=[{id:'adu',sessionId:'a1c00c51-720f-4710-a280-5b9ba365643f',ms:94000,ended:now-7000,date:referenceDate}];
+const unrelated=process.env.QA_UNRELATED==='1';
+const seed={topics,plans:[{name:'Objetivo fictício',own:true,ids,localIds:ids,weights:Object.fromEntries(topics.map(t=>[t.group,1])),ref:'Dados fictícios',practiceOnly:['practice'],capacity:{auto:false,minutes:Array(7).fill(60),block:30},stages:Object.fromEntries(ids.map(id=>[id,1])),focusHistory:sessions}],active:0,onboarded:true,logs,notes:[],cards:unrelated?[{id:'ir',q:'Cartão fictício',a:'Original',due:0,step:0}]:[],myQuestions:[]};
+const bundle={id:'2e67f884-24a1-4426-ac98-d46190448309',source:'Declaração fictícia de teste',referenceDate,planName:seed.plans[0].name,rows:[
+ {id:'04f8476f-b0d0-4afc-90f3-67097d91ca6c',subject:'Legislação Tributária',topicId:'ir',topicName:'Imposto sobre a Renda',ok:41,n:45},
+ {id:'df423691-8b13-4d9e-b2b4-c7fba7a072d6',subject:'Direito do Consumidor',topicId:'cdc',topicName:'Código de Defesa do Consumidor',ok:26,n:28},
+ {id:'78d084c8-47b7-40c0-b3af-4e8a25210eaa',subject:'Contabilidade Geral',topicId:null,topicName:null,ok:28,n:35}
+],suspend:[logs[1],logs[2]]};
+const undo={id:bundle.id+':undo',undo:bundle.id};
+const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css','.png':'image/png','.webmanifest':'application/manifest+json'};
+const server=http.createServer((req,res)=>{
+ const name=new URL(req.url,'http://localhost').pathname.slice(1)||'index.html',file=path.resolve(root,name);
+ if(!file.startsWith(root+'/')||!fs.existsSync(file)){res.writeHead(404);return res.end()}
+ res.writeHead(200,{'Content-Type':types[path.extname(file)]||'application/octet-stream','Cache-Control':'no-store'});fs.createReadStream(file).pipe(res)
+});
+let browser;
+(async()=>{
+ await new Promise(ok=>server.listen(0,'127.0.0.1',ok));const origin='http://127.0.0.1:'+server.address().port;
+ let rejectNext401=false,rejected401=0;
+ let revision=0,manifest=[],focusRev=0,focusEvents={},blocks=new Map(),rpcCount=0;
+ browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{}),args:['--no-sandbox']});
+ const errors=[];
+ async function setup(viewport,mobile){
+  const context=await browser.newContext({viewport,hasTouch:mobile,isMobile:mobile,serviceWorkers:'block',timezoneId:'America/Sao_Paulo'});
+  await context.route('**/*',async route=>{
+   const req=route.request(),url=new URL(req.url());
+   if(url.origin===origin)return route.continue();
+   if(!url.pathname.endsWith('/rpc/mentor_sync94'))return route.abort();
+   assert.equal(req.method(),'POST');rpcCount++;
+   if(rejectNext401){rejectNext401=false;rejected401++;return route.fulfill({status:401,headers:{'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*'},body:'{}'})}
+   const {op,arg}=req.postDataJSON();let value;
+   switch(op){
+    case 'head':value={revision,delta:revision===arg.known?{}:{manifest:JSON.stringify(manifest)}};break;
+    case 'focus':{
+     if(Object.keys(arg.changes).length){
+      if(arg.known!==focusRev){value={accepted:false,revision:focusRev};break}
+      Object.assign(focusEvents,arg.changes);focusRev++
+     }
+     value={accepted:true,revision:focusRev,delta:arg.known===focusRev?{}:{...focusEvents}};break
+    }
+    case 'put':blocks.set(arg.id,arg.body);value={id:arg.id};break;
+    case 'get':value={body:blocks.get(arg.id)};break;
+    case 'commit':{
+     if(arg.known!==revision){value={accepted:false,revision};break}
+     manifest=arg.ids;revision++;value={accepted:true,revision};break
+    }
+    default:throw Error(op)
+   }
+   await route.fulfill({status:200,headers:{'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*'},contentType:'application/json',body:JSON.stringify(value)})
+  });
+  await context.addInitScript(({seed,origin})=>{
+   if(location.origin!==origin)return;
+   const user={id:'qa-completion-owner',emailVerified:true},token='e30.'+btoa(JSON.stringify({sub:user.id,exp:Date.now()/1000+3600})).replace(/=+$/,'')+'.x';
+   window.qaOnline=sessionStorage.getItem('qa-offline')!=='1';Object.defineProperty(navigator,'onLine',{configurable:true,get:()=>window.qaOnline});
+   window.qaAuthRefreshes=0;window.qaTokenExpired=false;
+   const expired='e30.'+btoa(JSON.stringify({sub:user.id,exp:Date.now()/1000-3600})).replace(/=+$/,'')+'.x';
+   window.mentorAuth={getSession:async()=>({data:{user,session:{token:window.qaTokenExpired?expired:token}}}),token:async()=>{window.qaAuthRefreshes++;window.qaTokenExpired=false;return {data:{token}}}};
+   if(!localStorage.getItem('qa-seeded')){
+    localStorage.setItem('assistente-estudos-v1',JSON.stringify(seed));localStorage.setItem('qa-seeded','1');
+    localStorage.setItem('estudos-comemoracoes','off');localStorage.setItem('mentor-connected-v1','yes');localStorage.setItem('mentor-connected-owner-v1',user.id)
+   }
+  },{seed,origin});
+  const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
+  await page.goto(origin);await page.waitForFunction(()=>storageMode==='IndexedDB'&&!storageBlocked&&!document.querySelector('main').inert);
+  const nav=async label=>{
+   if(mobile&&!['Painel','Hoje','Flashcards','Praticar'].includes(label)){
+    await page.locator('.studyMobileNav [data-act="navMore"]').click();await page.locator('#studyMoreDialog [data-act="nav"]').filter({hasText:label}).click()
+   }else await page.locator((mobile?'.studyMobileNav':'.navGroup')+' [data-act="nav"][data-id="'+label+'"]').click();
+  };
+  return {page,context,nav}
+ }
+ const synced=page=>page.waitForFunction(()=>document.querySelector('#mentorSyncBadge')?.dataset.status==='ok',{},{timeout:90000});
+ const measure=async(label,fn)=>{const t=Date.now();await fn();const ms=Date.now()-t;times.push({label,ms});console.log(label,ms)};
+ const times=[];let A,B;
+ await measure('open-A',async()=>{A=await setup({width:390,height:844},true);await synced(A.page)});
+ await measure('open-B',async()=>{B=await setup({width:1365,height:900},false);await synced(B.page)});
+ const P=[A.page,B.page];
+ const online=(p,v)=>p.evaluate(v=>{window.qaOnline=v;sessionStorage.setItem('qa-offline',v?'0':'1');window.dispatchEvent(new Event(v?'online':'offline'))},v);
+ const stored=p=>p.evaluate(()=>({logs:state.logs,focus:plan().focusHistory,corrections:state.declaredScores||[],pause:driveRecoveryBlocked()}));
+ const initial=await stored(A.page);
+ assert.deepEqual(initial.logs,logs);assert.deepEqual(initial.focus,sessions);assert.deepEqual((await stored(B.page)).logs,logs);
+ const append=(p,event)=>p.evaluate(async event=>{
+  (state.declaredScores??=[]).push(event);await persist(true);await studyQueue;
+ },event);
+ const returnToApp=p=>p.evaluate(()=>window.dispatchEvent(new Event('focus')));
+ const contains=(p,id)=>p.waitForFunction(id=>state.declaredScores?.some(e=>e.id===id),id,{timeout:30000});
+ const verify=async(p,label,expectedActive,total)=>{
+  const data=await stored(p);assert.deepEqual(data.logs,logs,label+' raw logs must not be changed');assert.deepEqual(data.focus,sessions,label+' time must not be changed');
+  const result=await p.evaluate(()=>{
+   const p=plan(),rows=declaredScoreRows(p),held=scoreCheck(p).held;
+   const plain=html=>{const node=document.createElement('div');node.innerHTML=html;return node.textContent};
+   const before=period;period='all';const node=document.createElement('div');node.innerHTML=dashboard();const details=node.textContent;
+   const charts=[...node.querySelectorAll('.chartRow')].map(r=>({subject:r.querySelector('strong')?.textContent,score:r.querySelector('div>span')?.textContent?.match(/(\d+)\/(\d+)/)?.slice(1).map(Number)})).filter(r=>r.score);
+   period='week';const week=plain(dashboard());period=before;
+   return {rows,held:[...held.keys()],overview:plain(dashboardOverview()),details,charts,week,real:Mentor.planLogs(p),pause:driveRecoveryBlocked()};
+  });
+  assert.equal(result.rows.length,expectedActive?3:0,label+' projected rows');
+  if(expectedActive){
+   assert.deepEqual(result.rows.map(r=>[r.ok,r.n]).sort((a,b)=>a[1]-b[1]),[[26,28],[28,35],[41,45]]);
+   assert.equal(result.held.length,2,label+' suspended raw results');
+   assert.equal(result.real.filter(r=>r.id==='cdc'||r.id==='seg').length,0,'held originals excluded');
+   assert.equal(result.real.some(r=>r.id==='conta1'||r.id==='conta2'),false,'subject-only correction must not create per-topic evidence');
+  }else assert.equal(result.held.length,0,'undo releases originals');
+  assert.equal(result.real.filter(r=>r.id==='practice'&&r.n===20&&r.ok===15).length,1,'old practice separate retained');
+  const [ok,n]=total;
+  assert.match(result.overview,new RegExp(ok+' acertos em '+n+' quest'),'painel overview: '+result.overview);
+  const chartTotal=result.charts.reduce((a,r)=>[a[0]+r.score[0],a[1]+r.score[1]],[0,0]);assert.deepEqual(chartTotal,[ok,n],label+' painel detalhado: '+JSON.stringify(result.charts));
+  assert.match(result.week,new RegExp(ok+' de '+n+' (?:inéditas )?corretas'),label+' painel semana: '+result.week);
+  if(expectedActive){
+   assert.deepEqual(result.charts.find(r=>r.subject==='Contabilidade Geral')?.score,[28,35],'subject-only projection in subject chart');
+   assert.deepEqual(result.charts.find(r=>r.subject==='Legislação Aduaneira')?.score,[26,30],'raw Aduaneira unchanged');
+   assert.equal(result.charts.some(r=>r.subject==='Direito Tributário e Previdenciário'&&r.score[1]>0),false,'suspension hides incorrect Seguridade');
+  }
+  console.log(label,ok+'/'+n,'rows',result.rows.length,'pause',result.pause);return result;
+ };
+ await verify(A.page,'raw A',false,[78,90]);await verify(B.page,'raw B',false,[78,90]);
+ if(unrelated){
+  const card=p=>p.evaluate(()=>state.cards[0]?.a);
+  const correctionBadge=p=>p.waitForFunction(()=>document.querySelector('#mentorSyncBadge')?.textContent.includes('Correções OK')&&document.querySelector('#mentorSyncBadge')?.textContent.includes('histórico pendente'),{},{timeout:30000});
+  const assertCard=async()=>{assert.equal(await card(A.page),'Resposta A');assert.equal(await card(B.page),'Resposta B')};
+  const bank=()=>{
+   const {gunzipSync}=require('node:zlib'),parts={};let chunks=[];
+   const flush=()=>{if(chunks.length)Object.assign(parts,JSON.parse(gunzipSync(Buffer.concat(chunks)).toString()));chunks=[]};
+   for(const id of manifest){const body=blocks.get(id);assert.ok(body);if(body[0]==='s')flush();chunks.push(Buffer.from(body.slice(1),'base64'))}flush();
+   const {meta,arrays}=JSON.parse(parts.root);for(const [k,n] of arrays)meta[k]=Array.from({length:n},(_,i)=>JSON.parse(parts['a/'+k+'/'+i]));return meta;
+  };
+  await Promise.all(P.map(p=>online(p,false)));await A.page.evaluate(()=>drivePauseSync(true));
+  for(const [p,a] of [[A.page,'Resposta A'],[B.page,'Resposta B']])await p.evaluate(async a=>{state.cards[0].a=a;await persist(true);await studyQueue},a);
+  await append(A.page,bundle);await verify(A.page,'offline unique A',true,[121,138]);await verify(B.page,'offline B unaffected',false,[78,90]);
+  await measure('unrelated B upload first',async()=>{await online(B.page,true);await synced(B.page)});
+  assert.equal(bank().cards[0].a,'Resposta B');
+  await measure('independent correction A upload',async()=>{await online(A.page,true);await correctionBadge(A.page)});
+  await measure('independent correction B receive',async()=>{await returnToApp(B.page);await contains(B.page,bundle.id);await synced(B.page)});
+  await assertCard();for(const p of P)await verify(p,'conflict remains, correction converged',true,[121,138]);
+  assert.equal(bank().cards[0].a,'Resposta B');assert.equal(bank().declaredScores.length,1);assert.deepEqual(bank().logs,logs);assert.deepEqual(bank().plans[0].focusHistory,sessions);
+  await online(B.page,false);await B.nav('Painel');await B.page.getByRole('button',{name:'Desfazer correção declarada'}).click();await contains(B.page,undo.id);await B.page.evaluate(()=>studyQueue);
+  await measure('independent undo B upload',async()=>{await online(B.page,true);await synced(B.page)});
+  await measure('independent undo A receive',async()=>{await returnToApp(A.page);await contains(A.page,undo.id);await correctionBadge(A.page)});
+  await assertCard();for(const p of P)await verify(p,'conflict preserved, undo converged',false,[78,90]);
+  assert.equal(bank().cards[0].a,'Resposta B');assert.equal(bank().declaredScores.length,2);assert.deepEqual(bank().logs,logs);assert.deepEqual(bank().plans[0].focusHistory,sessions);
+  await A.page.reload();await A.page.waitForFunction(()=>storageMode==='IndexedDB'&&!storageBlocked);await correctionBadge(A.page);await assertCard();await verify(A.page,'conflict reopened',false,[78,90]);
+  assert.equal((await stored(A.page)).pause,true);assert.deepEqual(errors,[]);
+  console.log(JSON.stringify({test:'independent declared ledger amid divergent card history',times,revision,focusRev,rpcCount,errors},null,2));
+  await A.context.close();await B.context.close();return
+ }
+ // A and B independently store the same declaration while offline. A's Drive is paused.
+ await Promise.all(P.map(p=>online(p,false)));await A.page.evaluate(()=>drivePauseSync(true));
+ await append(A.page,bundle);await append(B.page,structuredClone(bundle));
+ await verify(A.page,'offline A',true,[121,138]);await verify(B.page,'offline B',true,[121,138]);
+ await A.page.reload();await A.page.waitForFunction(()=>storageMode==='IndexedDB'&&!storageBlocked);
+ await verify(A.page,'offline reopen A',true,[121,138]);
+ await measure('concurrent reconnect',async()=>{await Promise.all(P.map(p=>online(p,true)));await Promise.all(P.map(synced))});
+ for(const p of P){await verify(p,'concurrent',true,[121,138]);assert.equal((await stored(p)).corrections.length,1)}
+ // Undo flows independently B → paused A. A must receive tombstone automatically.
+ await online(B.page,false);await B.nav('Painel');await B.page.getByRole('button',{name:'Desfazer correção declarada'}).click();await contains(B.page,undo.id);await B.page.evaluate(()=>studyQueue);await B.page.reload();await B.page.waitForFunction(()=>storageMode==='IndexedDB'&&!storageBlocked);await verify(B.page,'offline undo B',false,[78,90]);
+ await measure('undo B upload',async()=>{await online(B.page,true);await synced(B.page)});
+ await measure('undo A receive',async()=>{await returnToApp(A.page);await contains(A.page,undo.id);await synced(A.page)});
+ for(const p of P){const d=await stored(p);assert.equal(d.corrections.length,2);await verify(p,'undo propagated',false,[78,90])}
+ // A → B after undo, a new independent declaration (same correction values, new IDs).
+ const restored=structuredClone(bundle);restored.id='b8654666-33f4-4447-9427-b0fdea34912d';restored.rows=restored.rows.map((r,i)=>({...r,id:['c49d93d4-e8ac-48b1-aaa1-9893abdedc2d','ab567c28-b642-467c-8ab3-15b3f79ba5fb','b9d4bc42-bd2d-4529-911c-a60dc732f841'][i]}));
+ await measure('new correction paused A upload',async()=>{await append(A.page,restored);await synced(A.page)});
+ await measure('new correction B receive',async()=>{await returnToApp(B.page);await contains(B.page,restored.id);await synced(B.page)});
+ for(const p of P){await verify(p,'restored declaration',true,[121,138]);assert.equal((await stored(p)).corrections.length,3)}
+ const rev=revision;
+ for(let i=0;i<2;i++)for(const p of P){await p.reload();await p.waitForFunction(()=>storageMode==='IndexedDB'&&!storageBlocked);await synced(p);await verify(p,'reopen '+i,true,[121,138])}
+ assert.equal(revision,rev,'repeated sync must not create history revisions');assert.equal((await stored(A.page)).pause,true,'Drive pause must stay intact');assert.equal((await stored(B.page)).pause,false);
+ assert.deepEqual(errors,[]);assert.equal(Object.keys(focusEvents).length,1,'no invented time or duplicate sessions');
+ console.log(JSON.stringify({test:'declared scores two isolated profiles, fake RPC; actual IDB, panel and auth client',total:'121/138',previous:'78/90',practice:'15/20',times,revision,focusRev,rpcCount,errors},null,2));
+ await A.context.close();await B.context.close()
+})().catch(e=>{console.error(e);process.exitCode=1}).finally(async()=>{await browser?.close();server.close()});

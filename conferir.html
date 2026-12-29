@@ -37,6 +37,14 @@ function show(s,title){
   identity(item,l.id,l.subject&&l.topicName?{subject:l.subject,name:l.topicName}:null);
   add(item,'small',new Date(l.time).toLocaleString('pt-BR')+' · '+(l.origin||'Antigo')+' · '+l.id+(l.sessionId?' · Sessão '+l.sessionId:''));
  }
+ if(s.declaredScores?.length){
+  const d=add(box,'details','');d.open=true;add(d,'summary','Correções declaradas (sem sessões inventadas)');
+  const undo=new Set(s.declaredScores.filter(a=>a.undo).map(a=>a.undo));
+  for(const a of s.declaredScores.filter(a=>!a.undo)){
+   add(d,'p',a.source+' · '+a.referenceDate+' · '+(undo.has(a.id)?'Desfeita':'Referência registrada; confira o Painel do objetivo'));
+   for(const r of a.rows)add(d,'p',r.subject+(r.topicName?' · '+r.topicName:' · por matéria')+' · '+r.ok+'/'+r.n);
+  }
+ }
  const timers=s.plans.flatMap(p=>[...(p.timer?[{plan:p.name,t:p.timer,active:true}]:[]),...(p.focusHistory||[]).map(t=>({plan:p.name,t,active:false}))]);
  if(timers.length){
   const details=add(box,'details','');add(details,'summary','Cronômetros e sessões registradas ('+timers.length+')');
