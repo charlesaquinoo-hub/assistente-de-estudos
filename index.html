@@ -7710,6 +7710,7 @@ function dbWrite(snapshot,base,owner,resetPanel){return new Promise((resolve,rej
  tx.onabort=()=>reject(Error(conflict?'Outra aba gravou uma versão mais recente. Exporte a cópia desta aba antes de recarregar.':'Gravação local interrompida. Exporte uma cópia.'));tx.onerror=()=>{};
 })}
 function scheduleSave(snapshot,baseOverride,resetPanel=false){
+ if(typeof mentorCloud!=='undefined')mentorCloud.pending?.();
  const copy=structuredClone(snapshot);pendingWrites++;
  const owners=snapshot.plans.slice();
  const job=studyQueue.then(async()=>{if(storageBlocked||!studyDB)throw Error('Estudos em proteção: a gravação local está indisponível. Exporte as cópias disponíveis e reabra o aplicativo.');const base=baseOverride===undefined?driveBase:baseOverride;await dbWrite(copy,base,owners,resetPanel)});
@@ -10426,7 +10427,16 @@ window.mentorCloud=(()=>{
     p.focusHistory=[...b.focusHistory.map(f=>map.get(identity(f))),...p.focusHistory.filter(f=>!ids.has(identity(f)))];
    }
   }
-  const merged=driveMerge(base,local,remote);
+  // Identical heavy collections cannot participate in a three-way conflict.
+  // Skip recursive comparisons only on byte-equivalent JSON.
+  const common={};
+  for(const k of ['cards','ankiMedia']){
+   if(!base?.[k]||!equalStudy(base[k],local[k])||!equalStudy(base[k],remote[k]))continue;
+   common[k]=local[k];
+   const placeholder=Array.isArray(local[k])?[]:{};
+   base={...base,[k]:placeholder};local={...local,[k]:placeholder};remote={...remote,[k]:placeholder}
+  }
+  const merged=Object.assign(driveMerge(base,local,remote),common);
   for(const p of merged.plans)if(p.focusHistory)p.focusHistory=canonicalFocusOrder(p.focusHistory);
   return merged
  }
@@ -10786,9 +10796,16 @@ window.mentorCloud=(()=>{
   for(let i=0;i<ids.length;i+=4){
    if(i&&ids.length>4)status('Conferindo diferenças do histórico ('+Math.min(i,ids.length)+'/'+ids.length+')…');
    await Promise.all(ids.slice(i,i+4).map(async id=>{
-    let body=cache.get(id)||pendingBlocks.get(id);
-    if(!body||await digest(body)!==id)body=(await request({op:'get',arg:{id}})).body;
-    if(!body||await digest(body)!==id)throw Error('invalid');
+    // Only immutable strings that passed SHA-256 enter pendingBlocks.
+    // Disk entries must prove their identity once per read.
+    let body=pendingBlocks.get(id);
+    if(!body){
+     body=cache.get(id);
+     if(typeof body!=='string'||!body||await digest(body)!==id){
+      body=(await request({op:'get',arg:{id}})).body;
+      if(typeof body!=='string'||!body||await digest(body)!==id)throw Error('invalid')
+     }
+    }
     bodies.set(id,body);pendingBlocks.set(id,body)
    }))
   }
@@ -10916,13 +10933,29 @@ window.mentorCloud=(()=>{
  }
  function schedule(delay=300){clearTimeout(clock);clock=setTimeout(sync,delay)}
  function retrySoon(){const delay=[700,1600,3500,7000,12000][Math.min(4,retryCount++)];schedule(delay)}
- function finishCursor(rev,hash,history,focusRev){return new Promise((ok,no)=>{
+ // Receipt is valid only for a clean IndexedDB generation. Every history
+ // write advances rev. The marker is removed in the same transaction as
+ // edits, and issued only after the last authenticated read and exact check.
+ function cursorDigest(c){
+  return digest(JSON.stringify(['cursor-v1',smallGet(ownerKey),c.rev,c.hash,c.history,c.focusRev,c.at,c.paused]))
+ }
+ function stamp(c,x){
+  const {cards,ankiMedia,...rest}=x;
+  return digest(JSON.stringify(['receipt-v1',c.rev,c.hash,c.history,c.focusRev,c.at,c.paused,
+   smallGet(ownerKey),cards.length,Object.keys(ankiMedia||{}).length,rest]))
+ }
+ async function finishCursor(rev,hash,history,focusRev){
+  const cursor={rev,hash,history,focusRev,paused:driveRecoveryBlocked(),at:Date.now()};
+  cursor.check=await cursorDigest(cursor);
+  const seal=await stamp(cursor,state);
+  return new Promise((ok,no)=>{
   const tx=studyDB.transaction('records','readwrite'),st=tx.objectStore('records'),q=st.get('history');
   q.onsuccess=()=>{if((q.result?.rev||0)!==rev){tx.abort();return}
-   st.put({rev,hash,history,focusRev},key+'.cursor');st.delete(key+'.dirty')};
+   st.put(cursor,key+'.cursor');st.put(seal,key+'.verified');st.delete(key+'.dirty')};
   tx.oncomplete=ok;tx.onabort=no
  })}
  function written(store){
+  store.delete(key+'.verified');
   if(applying){store.delete(key+".dirty");store.put(applying,key);store.put({version:2,rows:applying.credits},'mentor-creditos-9530-v2');return}
   if(enabled){store.put(true,key+'.dirty');status('Alterações locais pendentes.');schedule()}
  }
@@ -10948,40 +10981,44 @@ window.mentorCloud=(()=>{
    if(proofState&&proofState.source===source&&proofState.rev===rev&&proofState.edit===edit&&
       !blocked()&&proofState.paused===driveRecoveryBlocked()&&Date.now()-proofState.at<60000){
     const [h,f]=await Promise.all([head(proofState.history),request({op:'focus',arg:{known:proofState.focusRev,batch:null,changes:{}}})]);
-    if(h.revision===proofState.history&&f.revision===proofState.focusRev&&f.delta&&!Object.keys(f.delta).length&&source===state&&studyRev===rev&&driveEdit===edit&&stableState()){
+    if(h.revision===proofState.history&&f.revision===proofState.focusRev&&f.delta&&!Object.keys(f.delta).length&&liveRev<=proofState.focusRev&&source===state&&studyRev===rev&&driveEdit===edit&&stableState()){
      retryCount=0;status(confirmed?'Conferido com o banco às '+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})+(driveRecoveryBlocked()?' · Drive segue pausado.':''):proofState.message);return
     }
    }
    confirmed=partialProof=null;
-   cpu=openCloudCpu();
-   const {snapshot,hash:localHash}=await cpu.run('snapshot',source);
-   // Persist increments the edit generation immediately, not just after disk I/O.
-   // Check it after every asynchronous boundary; isolate each byte-exact check
-   // in its own task before receipts and recheck immediately before replacement.
    const steady=()=>!taking&&rev===studyRev&&edit===driveEdit&&source===state&&stableState();
    const stable=()=>steady()&&!blocked();
-   const exact=async()=>{await yieldSyncUi();return steady()&&snapshot===JSON.stringify(state)};
-   const [cursor,dirty]=await Promise.all([studyCheckpointRead(key+'.cursor'),studyCheckpointRead(key+'.dirty')]);
-   // Check the two revision cursors before reading the large local memo.
-   // A missing/changed cursor falls through to the established merge path.
-   let remote,focusRemote;
-   const readCursors=(h,f)=>Promise.all([head(h),request({op:'focus',arg:{known:f,batch:null,changes:{}}})]);
    const remember=(history,focusRev,message)=>({source,rev,edit,history,focusRev,message,paused:driveRecoveryBlocked(),at:Date.now()});
-   const proven=cursor&&cursor.rev===rev&&cursor.hash===localHash&&!dirty&&Number.isSafeInteger(cursor.history)&&Number.isSafeInteger(cursor.focusRev);
-   if(proven){
-    [remote,focusRemote]=await readCursors(cursor.history,cursor.focusRev);
-    if(!steady()){schedule();return}
-    if(!Number.isSafeInteger(focusRemote.revision)||focusRemote.revision<cursor.focusRev||!focusRemote.delta)throw Error('invalid');
-    if(remote.revision===cursor.history&&focusRemote.revision===cursor.focusRev&&!Object.keys(focusRemote.delta).length){
-     if(!await exact()){schedule();return}
-     retryCount=0;status('Conferido com o banco às '+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})+(driveRecoveryBlocked()?' · Drive segue pausado.':''));confirmed=remember(cursor.history,cursor.focusRev,message);return
+   const readCursors=(h,f)=>Promise.all([head(h),request({op:'focus',arg:{known:f,batch:null,changes:{}}})]);
+   const [cursor,dirty,seal]=await Promise.all(['.cursor','.dirty','.verified'].map(k=>studyCheckpointRead(key+k)));
+   const trusted=cursor&&Number.isSafeInteger(cursor.history)&&cursor.history>0&&
+    Number.isSafeInteger(cursor.focusRev)&&cursor.focusRev>=0&&/^[a-f0-9]{64}$/.test(cursor.hash)&&
+    Number.isSafeInteger(cursor.at)&&cursor.check===await cursorDigest(cursor);
+   const clean=trusted&&!dirty&&cursor.rev===rev&&cursor.at<=Date.now()&&Date.now()-cursor.at<86400000&&
+    cursor.paused===driveRecoveryBlocked()&&smallGet(ownerKey)&&typeof seal==='string';
+   const known=trusted?cursor.history:0,knownFocus=trusted?cursor.focusRev:0;
+   let [remote,focusRemote]=await readCursors(known,knownFocus);
+   if(!steady()){schedule();return}
+   if(clean&&steady()&&seal===await stamp(cursor,source)){
+    if(remote.revision===cursor.history&&focusRemote.revision===cursor.focusRev&&focusRemote.delta&&
+       !Object.keys(focusRemote.delta).length&&liveRev<=cursor.focusRev&&steady()&&
+       cursor.paused===driveRecoveryBlocked()&&cycleOwner===smallGet(ownerKey)&&
+       seal===await studyCheckpointRead(key+'.verified')&&steady()&&liveRev<=cursor.focusRev){
+     retryCount=0;status('Conferido com o banco às '+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})+(driveRecoveryBlocked()?' · Drive segue pausado.':''));
+     confirmed=remember(cursor.history,cursor.focusRev,message);return
     }
    }
+   // Missing, expired or damaged proof: use the actual merge base, never
+   // a revision supplied by an untrusted cursor. Read both heads before snapshot.
    const [saved,focusSaved]=await Promise.all([
     studyCheckpointRead(key).then(v=>v||{revision:0,parts:{},ids:[]}),
     studyCheckpointRead(key+'.focus').then(v=>v||{revision:0,events:{}})
    ]);
-   if(!proven||cursor.history!==saved.revision||cursor.focusRev!==focusSaved.revision)[remote,focusRemote]=await readCursors(saved.revision,focusSaved.revision);
+   if(known!==saved.revision||knownFocus!==focusSaved.revision)[remote,focusRemote]=await readCursors(saved.revision,focusSaved.revision);
+   if(!steady()){schedule();return}
+   cpu=openCloudCpu();
+   const {snapshot,hash:localHash}=await cpu.run('snapshot',source);
+   const exact=async()=>{await yieldSyncUi();return steady()&&snapshot===JSON.stringify(state)};
    if(!steady()){schedule();return}
    if(!Number.isSafeInteger(focusRemote.revision)||focusRemote.revision<focusSaved.revision||!focusRemote.delta)throw Error('invalid');
    await yieldSyncUi();if(!steady()){schedule();return}
@@ -11006,7 +11043,9 @@ window.mentorCloud=(()=>{
    }
    if(!remote.revision&&empty(local)){status(session.conflict?'Há tempo no banco. Aguardando o objetivo.':'Conectado. Ainda sem histórico no banco.');return}
    status('Comparando alterações dos aparelhos…');
-   const base=saved.revision?validate(await cpu.run('decode',saved.parts)):null;
+   const decoded=saved.revision?await cpu.run('decode',saved.parts):null;
+   const shared=decoded&&remote.revision===saved.revision;
+   const base=decoded?validate(shared?structuredClone(decoded):decoded):null;
    let next,cloud,rawRemote;
    const correctionOnly=async()=>{
     const ids=remote.revision===saved.revision?saved.ids:remote.ids;
@@ -11018,7 +11057,7 @@ window.mentorCloud=(()=>{
     return done
    };
    try{
-    rawRemote=remote.revision?await cpu.run('decode',parts):null;
+    rawRemote=shared?decoded:remote.revision?await cpu.run('decode',parts):null;
     cloud=rawRemote?validate(structuredClone(rawRemote)):null;
     if(!onlyDeclared)next=await combine(base,remote.revision?structuredClone(local):local,pausedBank&&cloud?structuredClone(cloud):cloud,cpu)
    }catch{
@@ -11066,7 +11105,7 @@ window.mentorCloud=(()=>{
     }else {await waitSyncQuiet();if(!stable()){schedule();return}
      await new Promise((ok,no)=>{
      const tx=studyDB.transaction('records','readwrite'),st=tx.objectStore('records'),req=st.get('history');
-     req.onsuccess=()=>{if((req.result?.rev||0)!==rev){tx.abort();return}st.put(memo,key);st.delete(key+'.dirty')};
+     req.onsuccess=()=>{if((req.result?.rev||0)!==rev){tx.abort();return}st.put(memo,key);st.delete(key+'.verified');st.delete(key+'.dirty')};
      tx.oncomplete=ok;tx.onabort=no
     })}
    }
@@ -11076,7 +11115,7 @@ window.mentorCloud=(()=>{
    if(!stable()||session.revision!==liveRev||proof.revision!==revision){status('Alterações pendentes.');schedule();return}
    await waitSyncQuiet();if(!stable()||!await exact()||!stable()){schedule();return}
    await finishCursor(rev,localHash,revision,session.revision);pendingBlocks.clear();
-   if(!await exact()){schedule();return}
+   if(!await exact()||session.revision!==liveRev){schedule();return}
    retryCount=0;status('Conferido com o banco às '+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})+(driveRecoveryBlocked()?' · Drive segue pausado.':''))
    confirmed=remember(revision,session.revision,message)
   }catch(e){
@@ -11112,7 +11151,11 @@ window.mentorCloud=(()=>{
  if(smallGet(entry)==='yes'&&smallGet(ownerKey)&&navigator.onLine){
   preflight=auth().then(client=>verifiedSession(client,true)).then(value=>({ok:true,value}),error=>({ok:false,error}))
  }
- return {start,written,panel,take,pulse,mirrorView,activeMirror,connected:()=>enabled}
+ function pending(){
+  confirmed=partialProof=null;
+  if(enabled&&!loginNeeded&&!permissionBlocked)status(navigator.onLine?'Alterações locais pendentes.':'Sem internet. Envio pendente neste aparelho.')
+ }
+ return {start,written,pending,panel,take,pulse,mirrorView,activeMirror,connected:()=>enabled}
 })();
 
 

@@ -1091,6 +1091,7 @@ run().catch(error=>{console.error(error);process.exitCode=1}).finally(async()=>{
   ['question-paste-browser.cjs',{}],
   ['week-goal-browser.cjs',{}],
   ['sync-lifecycle-browser.cjs',{}],
+  ['sync-lifecycle-browser.cjs',{QA_INCREMENTAL:'1'}],
   ['sync-lifecycle-browser.cjs',{QA_LIVE:'1'}],
   ['sync-lifecycle-browser.cjs',{QA_IDENTITY:'AB'}],
   ['sync-lifecycle-browser.cjs',{QA_IDENTITY:'BA'}],

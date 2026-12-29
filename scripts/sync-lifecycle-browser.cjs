@@ -85,6 +85,53 @@ let browser;
  let A,B;
  times.push(await measure('open-A',async()=>{A=await setup({width:390,height:844},true);await synced(A.page)}));
  times.push(await measure('open-B',async()=>{B=await setup({width:1365,height:900},false);await synced(B.page)}));
+ if(process.env.QA_INCREMENTAL){
+  const page=B.page;
+  await page.addInitScript(()=>{
+   window.snapshots=0;
+   const send=Worker.prototype.postMessage;
+   Worker.prototype.postMessage=function(data){if(data.op==='snapshot')window.snapshots++;return send.apply(this,arguments)}
+  });
+  const receipt=()=>page.evaluate(async()=>{
+   const read=k=>studyCheckpointRead('mentor.neon.s94.'+k);
+   const c=await read('cursor');
+   return {snapshots,clean:c?.rev===studyRev&&!await read('dirty')&&!!await read('verified'),history:c?.history}
+  });
+  const reload=async()=>{await page.reload();await synced(page);return receipt()};
+  const clean=await reload();
+  assert.deepEqual(clean,{snapshots:0,clean:true,history:revision});
+  await page.evaluate(()=>new Promise((resolve,reject)=>{
+   const tx=studyDB.transaction('records','readwrite');
+   tx.objectStore('records').put('corrupt','mentor.neon.s94.verified');tx.oncomplete=resolve;tx.onabort=reject
+  }));
+  const repaired=await reload();assert.ok(repaired.snapshots>0&&repaired.clean);
+  const before=revision;
+  // Lose the receipt after the simulated server has committed, then restart.
+  const pending=await page.evaluate(async()=>{
+   const put=IDBObjectStore.prototype.put;
+   IDBObjectStore.prototype.put=function(value,k){
+    const q=put.apply(this,arguments);
+    if(k==='mentor.neon.s94.cursor'){
+     const tx=this.transaction;
+     tx.addEventListener('abort',()=>{window.interrupted=true});
+     q.onsuccess=()=>{window.qaOnline=false;tx.abort()}
+    }
+    return q
+   };
+   plan().hideCourseSuggestions=!plan().hideCourseSuggestions;
+   const write=persist(true),status=document.querySelector('#mentorSyncBadge').dataset.status;
+   await write;return status
+  });
+  assert.equal(pending,'pending');
+  await page.waitForFunction(()=>window.interrupted);
+  assert.equal(revision,before+1);
+  assert.equal((await receipt()).clean,false);
+  assert.notEqual(await page.locator('#mentorSyncBadge').getAttribute('data-status'),'ok');
+  const recovered=await reload();
+  assert.ok(recovered.snapshots>0&&recovered.clean);assert.equal(recovered.history,before+1);assert.equal(revision,before+1);
+  assert.deepEqual(await reload(),{snapshots:0,clean:true,history:revision});
+  console.log('incremental', {clean,repaired,recovered});assert.deepEqual(errors,[]);return
+ }
  if(process.env.QA_LIVE){
   const phone=A.page,book=B.page;
   const sample=p=>p.evaluate(()=>{const t=plan().timer,m=mentorCloud.activeMirror(),v=m?.v||t;
