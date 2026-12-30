@@ -35,7 +35,7 @@ if(weekLoop){
 if(practiceLoop){
  // All synthetic. Preserve the actual reported aggregate counts, not user data.
  const p=seed.plans[0];
- if(timerLoop)p.timer={id:'practice',date:new Date(now).toISOString().slice(0,10),sessionId:'qa-week-unbound-timer',ms:120000,since:0};
+ if(timerLoop)p.timer={id:'practice',date:new Date(now).toISOString().slice(0,10),sessionId:'35f7462e-4150-4f35-9164-07713a7f82a2',ms:120000,since:0};
  for(let i=0;i<760;i++){const id='fixture-'+i;topics.push({id,name:'Assunto de teste '+i,subject:'Matéria fictícia',group:'Matéria fictícia',inc:null,source:'Teste'});ids.push(id);p.stages[id]=i<9?2:0}
  p.weights['Matéria fictícia']=1;
  seed.myQuestions=['q-a','q-b'].map(id=>({id,topic:'practice',q:'Pergunta '+id,why:'Teste',answers:['Correta','Errada'],quizOnly:true}));
