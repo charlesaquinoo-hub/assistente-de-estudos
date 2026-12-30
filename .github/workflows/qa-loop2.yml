@@ -34,7 +34,7 @@ jobs:
           # 4) status pendente passa pelo quebra-loop
           s=s.replace("status('Correções declaradas no banco · restante do histórico pendente de conferência')","pendingAgain('Correções declaradas no banco · restante do histórico pendente de conferência')")
           # 5) intervalo nao chama sync com loop parado; online retoma
-          rep(r'(!document\.hidden&&!working)(\))sync\(\)',r'\1&&!loopStopped\2sync()')
+          rep(r'(async function sync\([^)]*\)\{)',r'\1if(loopStopped)return;')
           s=s.replace("window.addEventListener('online'","window.addEventListener('online',()=>{loopStopped=false;pendingCount=0});window.addEventListener('online'")
           p.write_text(s);print('patch ok')
           PY
@@ -42,7 +42,7 @@ jobs:
           const test=require('node:test'),assert=require('node:assert'),fs=require('node:fs');
           const s=fs.readFileSync('index.html','utf8');
           test('onlyDeclared nao bloqueia combine nem paused-proof',()=>{assert(!s.includes('if(!onlyDeclared)next=await combine'));assert(!s.includes('if(onlyDeclared||'));assert(s.includes("cpu.run('paused-proof'"))});
-          test('quebra de loop apos repeticoes sem progresso',()=>{assert(s.includes('pendingCount>=3'));assert(s.includes('loopStopped=true'));assert(s.includes('mentorCloudReconcile'));assert(s.includes('&&!loopStopped'))});
+          test('quebra de loop apos repeticoes sem progresso',()=>{assert(s.includes('pendingCount>=3'));assert(s.includes('loopStopped=true'));assert(s.includes('mentorCloudReconcile'));assert(s.includes('if(loopStopped)return;'))});
           test('pendente usa pendingAgain',()=>{assert(s.includes("pendingAgain('Correções declaradas no banco"))});
           EOF
           node --test tests/loop-breaker.test.cjs tests/paused-bank-union.test.cjs
