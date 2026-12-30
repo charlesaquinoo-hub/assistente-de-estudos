@@ -10413,6 +10413,99 @@ window.mentorCloud=(()=>{
   return rows.slice().sort((a,b)=>a.ended-b.ended||id(a).localeCompare(id(b),'en'))
  }
  function mergeCloudHistory(base,local,remote,hasCommonBase=true){
+  // Bank-only: a rolling agenda is partly derived, but completed/started
+  // blocks, recovery queues and prior offers are NOT disposable. Never merge
+  // two arbitrary generated slot arrays by position or concatenate their
+  // future suggestions. Keep an intact route plus only proven state.
+  const weekMerge=(b,l,r,plans)=>{
+   const same=equalStudy;
+   const fail=reason=>{throw Error('Conflito em estudos.data.plans.week.'+reason)};
+   const atom=(prior,a,z,reason)=>same(a,z)?a:same(prior,a)?z:same(prior,z)?a:fail(reason);
+   const date=d=>typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d+'T12:00Z'))&&new Date(d+'T12:00Z').toISOString().slice(0,10)===d;
+   const object=(x,keys)=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).every(k=>keys.includes(k));
+   const slots=['id','min','done','discursive','mixed','review','reviewReason','overdueReview','recovered','requested','resumed','automatic','activity','distribution','catchUp','partId'];
+   const validSlot=s=>object(s,slots)&&plans[0].ids.includes(s.id)&&Number.isFinite(s.min)&&s.min>0&&typeof s.done==='boolean';
+   const validWeek=w=>object(w,['start','sig','days','offers','backlog'])&&date(w.start)&&typeof w.sig==='string'&&
+    Array.isArray(w.days)&&w.days.length===7&&w.days.every((d,i)=>object(d,['date','slots'])&&
+    d.date===new Date(Date.parse(w.start+'T12:00Z')+i*86400000).toISOString().slice(0,10)&&Array.isArray(d.slots)&&d.slots.every(validSlot));
+   if(![l,r].every(validWeek)||b&&!validWeek(b))fail('schema');
+   // Past offers are dated planning evidence, not interchangeable study
+   // records. A same-date incompatible edit remains a conflict; unique
+   // additions may be joined only when neither side removed prior dates.
+   const mergeOffers=()=>{
+    const values=[b,l,r].map(w=>w?.offers);
+    if(same(values[1],values[2])||same(values[0],values[1])||same(values[0],values[2]))return atom(...values,'offers');
+    if(values.some(v=>v!==undefined&&!Array.isArray(v)))fail('offers');
+    const lists=values.map(v=>v||[]),maps=lists.map(rows=>new Map(rows.map(d=>[d.date,d])));
+    if(lists.some((rows,i)=>maps[i].size!==rows.length||rows.some(d=>!object(d,['date','slots'])||!date(d.date)||!Array.isArray(d.slots)||
+       d.slots.some(s=>!object(s,['id','min','catchUp'])||!plans[0].ids.includes(s.id)||!Number.isFinite(s.min)))))fail('offers');
+    const [prior,a,z]=maps;
+    if([...prior].some(([k,v])=>!a.has(k)||!z.has(k)||!same(a.get(k),v)||!same(z.get(k),v)))fail('offers');
+    for(const [k,v] of a)if(z.has(k)&&!same(v,z.get(k)))fail('offers');
+    const rows=[...new Map([...a,...z]).values()].sort((x,y)=>x.date.localeCompare(y.date));
+    if(rows.length>13||rows.some(d=>d.date>=(l.start>r.start?l.start:r.start)))fail('offers');
+    return rows
+   };
+   const shape=w=>w.days.map(d=>({date:d.date,slots:d.slots.map(({done,partId,...s})=>s)}));
+   const bs=b&&shape(b),ls=shape(l),rs=shape(r);
+   if(plans.some(p=>p.timer)){
+    // Preserve the exact route/signature and any referenced slot while a
+    // timer exists; only unrelated flags on a stable route may be joined.
+    if(!b||!same(bs,ls)||!same(bs,rs)||b.sig!==l.sig||b.sig!==r.sig)fail('timer');
+    for(const p of plans){
+     const t=p.timer,ref=t?.block;if(!ref)continue;
+     const rows=[b,l,r].map(w=>w.days.find(d=>d.date===t.date)?.slots[ref.index]);
+     if(ref.sig!==b.sig||!rows[0]||!same(rows[0],rows[1])||!same(rows[0],rows[2]))fail('timer')
+    }
+   }
+   let route,backlog;
+   // Exact same route on all three copies: marks and partial-block IDs are
+   // merged three-way on the same slot, never by topic alone.
+   if(b&&same(bs,ls)&&same(bs,rs)){
+    backlog=atom(b.backlog,l.backlog,r.backlog,'backlog');
+    const days=l.days.map((d,i)=>({date:d.date,slots:d.slots.map((x,j)=>{
+     const a=b.days[i].slots[j],z=r.days[i].slots[j];
+     const identical=ls[i].slots.filter(s=>same(s,ls[i].slots[j])).length===1;
+     if(!identical&&(!same(a,x)||!same(a,z)))fail('protected');
+     const done=atom(a.done,x.done,z.done,'protected'),partId=atom(a.partId,x.partId,z.partId,'protected');
+     return {...ls[i].slots[j],done,...(partId===undefined?{}:{partId})}
+    })}));
+    // Signatures summarize derived inputs; neither timestamp nor device is a
+    // winner. Keep a deterministic signature; weekly() checks its inputs.
+    route={...([l,r].sort((a,z)=>a.sig<z.sig?-1:a.sig>z.sig?1:0).at(-1)),days}
+   }else{
+    if([b,l,r].filter(Boolean).some(w=>!w.sig.startsWith('["week23-revisoes",')))fail('schema');
+    // Protect every block marked done, explicitly requested, recovered,
+    // resumed by the student, partially worked, or evidenced by real focus
+    // in any of the three plans. Distinct future *suggestions* are derived.
+    const protectedRows=w=>w.days.flatMap(d=>d.slots.filter(s=>s.done||s.partId||s.requested||s.recovered||s.resumed&&!s.automatic||
+     plans.some(p=>(p.focusHistory||[]).some(f=>f.id===s.id&&(!f.date||f.date===d.date)))).map(s=>[d.date,s]));
+    if(!same(protectedRows(l),protectedRows(r))||!b&&protectedRows(l).length)fail('protected');
+    if(!same(l.backlog,r.backlog)||!b&&l.backlog?.length)fail('backlog');
+    backlog=l.backlog;
+    // Prefer the later rolling date; for the same date select a single
+    // deterministic generated route, not a union (which doubles capacity).
+    // All protected rows have been proven identical. The original planner
+    // recomputes unstarted suggestions if its signature no longer matches.
+    const rank=w=>JSON.stringify([w.start,w.sig,w.days]);
+    route=[l,r].sort((a,z)=>rank(a)<rank(z)?-1:rank(a)>rank(z)?1:0).at(-1)
+   }
+   const offers=mergeOffers();
+   const out={start:route.start,sig:route.sig,days:route.days};
+   if(offers!==undefined)out.offers=offers;
+   if(backlog!==undefined)out.backlog=backlog;
+   return out
+  };
+  if(hasCommonBase)for(const [i,b] of (base?.plans||[]).entries()){
+   const l=local.plans[i],r=remote.plans[i];
+   if(!l||!r||b.name!==l.name||b.name!==r.name||!equalStudy(b.ids,l.ids)||!equalStudy(b.ids,r.ids))continue;
+   if(equalStudy(l.week,r.week)||equalStudy(b.week,l.week)||equalStudy(b.week,r.week))continue;
+   // A real shared base can predate the first generated agenda; only two
+   // untouched initial routes then qualify. Never infer a deleted agenda.
+   if(!l.week||!r.week)continue;
+   const week=weekMerge(b.week,l.week,r.week,[b,l,r]);
+   l.week=week;r.week=week
+  }
   // trialQuizDays is a date set. quizPick appends once per day; activity
   // reads membership. Distinct valid dates never compete. A real common
   // base and retention of every prior date are required; do not infer deletions.
@@ -10586,9 +10679,6 @@ window.mentorCloud=(()=>{
     if((a.liveEpoch||0)!==(b.liveEpoch||0))p.timer=q.timer=(a.liveEpoch||0)>(b.liveEpoch||0)?a:b;
     else if(a.runKey===b.runKey&&(a.liveStep||0)!==(b.liveStep||0))p.timer=q.timer=(a.liveStep||0)>(b.liveStep||0)?a:b
    }
-   if(p.week&&q.week&&!equalStudy(p.week,q.week)&&!equalStudy(b.week,q.week)&&!equalStudy(b.week,p.week)){
-    if(equalStudy(p.week.days,q.week.days))q.week=p.week
-   }
    if(p.timer?.sessionId&&q.timer?.sessionId&&p.timer.sessionId!==q.timer.sessionId&&!p.timer.since&&!q.timer.since&&!b.timer&&p.timer.ms>0&&q.timer.ms>0){
     const [prior,current]=[p.timer,q.timer].sort((a,b)=>(a.pausedAt||0)-(b.pausedAt||0)||a.sessionId.localeCompare(b.sessionId));
     const target=prior===p.timer?p:q;
@@ -10638,7 +10728,8 @@ window.mentorCloud=(()=>{
    else if(message.includes('revisões'))field='reviewDays';
    else if(message.includes('retomada'))field='resumePoints';
   }
-  return {phase:phase==='validate'?'validate':'merge',field}
+  const reason=phase==='merge'&&field==='week'?/^Conflito em estudos\.data\.plans\.week\.(schema|timer|offers|backlog|protected)$/.exec(message)?.[1]:undefined;
+  return {phase:phase==='validate'?'validate':'merge',field,...(reason?{weekBlock:reason}:{})}
  }
  // A foreground pause is a separate, small, compare-and-swap exchange.
  const utf=new TextEncoder();
@@ -11022,7 +11113,7 @@ window.mentorCloud=(()=>{
   // conflicts must survive. Re-read the manifest before reporting confirmation.
   schedule(300);return true
  }
- const syncBuild='20261230-combine-proof1';
+ const syncBuild='20261230-week-proof1';
  let syncDiagnostic=null,historyOnly=false,historyBlock=null;
  function stopHistorySync(reason,detail={}){
   historyOnly=reason==='declared-only';historyBlock=historyOnly?{generation:studyRev,revision:detail.remoteRevision,edit:typeof driveEdit==='number'?driveEdit:null,paused:detail.paused}:null;loopStopped=!historyOnly;clearTimeout(clock);waiting=false;confirmed=partialProof=null;
@@ -11032,6 +11123,7 @@ window.mentorCloud=(()=>{
    syncDiagnostic.combinePhase=detail.combineDetail.phase;syncDiagnostic.combineField=detail.combineDetail.field;
    syncDiagnostic.baseRevision=Number.isSafeInteger(detail.baseRevision)?detail.baseRevision:null;
    syncDiagnostic.drivePaused=detail.paused===true;
+   if(['schema','timer','offers','backlog','protected'].includes(detail.combineDetail.weekBlock))syncDiagnostic.weekBlock=detail.combineDetail.weekBlock;
   }
   document.getElementById('mentorCloudReconcile')?.remove();
   status(historyOnly?'Correções declaradas no banco · restante do histórico pendente de conferência. Conciliação completa pausada; correções seguem acompanhadas.':'Sincronização do histórico pausada para conferência. Estudos locais preservados; esta sessão não repetirá a tentativa.');
@@ -11173,7 +11265,7 @@ function schedule(delay=300){if(loopStopped)return;clearTimeout(clock);clock=set
     rawRemote=shared?decoded:remote.revision?await cpu.run('decode',parts):null;
     cloud=rawRemote?validate(structuredClone(rawRemote)):null;
     if(historyOnly&&!retryHistory(remote.revision,pausedBank)){
-     const prior=syncDiagnostic?.combinePhase?{phase:syncDiagnostic.combinePhase,field:syncDiagnostic.combineField}:undefined;
+     const prior=syncDiagnostic?.combinePhase?{phase:syncDiagnostic.combinePhase,field:syncDiagnostic.combineField,weekBlock:syncDiagnostic.weekBlock}:undefined;
      if(!await correctionOnly(syncDiagnostic?.blockedBy,prior))stopHistorySync('combine',{remoteRevision:remote.revision,sessionConflict:session.conflict,paused:pausedBank,baseRevision:saved.revision,combineDetail:prior});return
     }
     next=await combine(base,remote.revision?structuredClone(local):local,pausedBank&&cloud?structuredClone(cloud):cloud,cpu)
