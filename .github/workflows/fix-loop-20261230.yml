@@ -19,18 +19,20 @@ jobs:
       - name: Patch
         run: |
           python3 - <<'PY'
-          import pathlib
+          import pathlib,re
           p=pathlib.Path('index.html'); s=p.read_text()
+          i=s.find('Correções declaradas'); print(repr(s[i-160:i+180]))
           def rep(old,new):
             global s
             c=s.count(old); print(c,old[:80]); assert c==1,old; s=s.replace(old,new)
           rep('return}status(msg)}','return new Error(msg)}status(msg);return new Error(msg)}')
-          rep("status('Correções declaradas no banco · restante do histórico pendente de conferência');","pendingAgain('Correções declaradas no banco · restante do histórico pendente de conferência');")
+          s,n=re.subn(r"status\((['\"])Correções declaradas.*?\1\);", lambda m:'pendingAgain('+m.group(0)[7:], s, count=1)
+          print('correctionOnly',n); assert n==1
           rep('mentor.js?v=20261228-convergencia1','mentor.js?v=20261230-loop2')
           rep('<span id="mentorSyncBadge" class="mentor-sync-badge" hidden></span>','<span id="mentorSyncBadge" class="mentor-sync-badge" hidden></span><small id="appVersion">v2026-12-30-loop2</small>')
           p.write_text(s)
           w=pathlib.Path('sw.js'); t=w.read_text(); assert 'v2026-12-28-convergencia1' in t; w.write_text(t.replace('v2026-12-28-convergencia1','v2026-12-30-loop2'))
-          pathlib.Path('tests/loop-breaker-20261230.mjs').write_text("import fs from 'fs';const s=fs.readFileSync('index.html','utf8'),w=fs.readFileSync('sw.js','utf8');const ok=(c,m)=>{if(!c)throw new Error(m)};ok(s.includes('return new Error(msg)}status(msg);return new Error(msg)}'),'pendingAgain Error');ok(s.includes(\"pendingAgain('Correções declaradas\"),'correctionOnly pendingAgain');ok(s.includes('if(loopStopped){status'),'sync guard');ok(s.includes('v2026-12-30-loop2')&&w.includes('v2026-12-30-loop2'),'versao');console.log('loop-breaker ok');\n")
+          pathlib.Path('tests/loop-breaker-20261230.mjs').write_text("import fs from 'fs';const s=fs.readFileSync('index.html','utf8'),w=fs.readFileSync('sw.js','utf8');const ok=(c,m)=>{if(!c)throw new Error(m)};ok(s.includes('return new Error(msg)}status(msg);return new Error(msg)}'),'pendingAgain Error');ok(/pendingAgain\\(.Correções declaradas/.test(s),'correctionOnly pendingAgain');ok(s.includes('if(loopStopped){status'),'sync guard');ok(s.includes('v2026-12-30-loop2')&&w.includes('v2026-12-30-loop2'),'versao');console.log('loop-breaker ok');\n")
           print('patch ok')
           PY
       - name: Bateria depois e commit
