@@ -1,24 +1,27 @@
 const test=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
 const html=fs.readFileSync('index.html','utf8');
 const helper=html.slice(html.indexOf(" const syncBuild="),html.indexOf("\n function retrySoon",html.indexOf(" const syncBuild=")));
+const classifier=html.slice(html.indexOf(' function combineFailure('),html.indexOf(' // A foreground pause',html.indexOf(' function combineFailure(')));
 const branch=html.slice(html.indexOf("   try{\n    rawRemote=shared?decoded"),html.indexOf("   if(driveRecoveryBlocked()!==pausedBank)",html.indexOf("   try{\n    rawRemote=shared?decoded")));
 for(const mode of ['normal','combine','paused-proof','worker'])test(mode+' after two synthetic practice records',async()=>{
  const nodes={},alerts=[];let attempts=0,scheduled=0;
  const state={pln:9,total:766,declared:[121,138],legacy:[15,20],answers:[]};
  const c={Number,JSON,Error,structuredClone,clearTimeout(){},setTimeout(){scheduled++},alert:x=>alerts.push(JSON.parse(x)),document:{getElementById:id=>nodes[id],createElement:()=>({style:{}}),body:{appendChild:b=>nodes[b.id]=b}},status(){},state};
  vm.createContext(c);
- vm.runInContext('let loopStopped=false,clock,waiting=false,confirmed=null,partialProof=null,studyRev=1;'+helper,c);
+ vm.runInContext('let loopStopped=false,clock,waiting=false,confirmed=null,partialProof=null,studyRev=1;'+classifier+helper,c);
  // A successful initial generation followed by two unique local answers.
  state.answers.push({id:'synthetic-a'},{id:'synthetic-b'});
  vm.runInContext('studyRev=3',c);const before=JSON.stringify(state);
- Object.assign(c,{shared:true,decoded:state,remote:{revision:7},local:state,base:state,pausedBank:true,session:{events:{},conflict:false},validate:x=>x,correctionOnly:async()=>false,combine:async()=>{attempts++;if(mode==='combine'||mode==='worker')throw Error(mode==='worker'?'sync-worker':'synthetic-conflict');return state},cpu:{run:async op=>op==='paused-proof'?mode!=='paused-proof':state},waitSyncQuiet:async()=>{},stable:()=>true});
+ Object.assign(c,{shared:true,decoded:state,remote:{revision:7},saved:{revision:6},local:state,base:state,pausedBank:true,session:{events:{},conflict:false},validate:x=>x,correctionOnly:async()=>false,combine:async()=>{attempts++;if(mode==='combine'||mode==='worker')throw Error(mode==='worker'?'sync-worker':'synthetic-conflict');return state},cpu:{run:async op=>op==='paused-proof'?mode!=='paused-proof':state},waitSyncQuiet:async()=>{},stable:()=>true});
  vm.runInContext('async function sync(){if(loopStopped)return;let rawRemote,cloud,next;'+branch+'return "normal"}',c);
  const result=await c.sync();
  if(mode==='normal'){assert.equal(result,'normal');assert.equal(nodes.mentorCloudDiagnostic,undefined)}
  else{
   for(let i=0;i<60;i++){await c.sync();vm.runInContext('schedule(100)',c)}
   nodes.mentorCloudDiagnostic.onclick();assert.equal(attempts,1);assert.equal(scheduled,0);
-  assert.equal(alerts[0].reason,mode);assert.deepEqual(Object.keys(alerts[0]).sort(),['build','localGeneration','reason','remoteRevision','sessionConflict'].sort());
+  assert.equal(alerts[0].reason,mode);const expected=['build','localGeneration','reason','remoteRevision','sessionConflict'];
+  if(mode==='combine'){expected.push('combinePhase','combineField','baseRevision','drivePaused');assert.equal(alerts[0].combinePhase,'merge');assert.equal(alerts[0].combineField,'unknown');assert.equal(alerts[0].baseRevision,6);assert.equal(alerts[0].drivePaused,true)}
+  assert.deepEqual(Object.keys(alerts[0]).sort(),expected.sort());
  }
  assert.equal(JSON.stringify(state),before);
 });
@@ -34,8 +37,8 @@ test('partial ledger continues once per id while full merge stays paused',async(
  const state={pln:9,total:766,declared:[121,138],legacy:[15,20],answers:[{id:'practice-a'},{id:'practice-b'}]};
  const bank=new Map(),rows=[{id:'correction-1'}],before=JSON.stringify(state);
  const c={Number,JSON,Error,structuredClone,clearTimeout(){},setTimeout(){},alert(){},status(){},document:{getElementById:id=>nodes[id],createElement:()=>({style:{}}),body:{appendChild:b=>nodes[b.id]=b}}};
- vm.createContext(c);vm.runInContext('let loopStopped=false,clock,waiting=false,confirmed=null,partialProof=null,studyRev=3;'+helper,c);
- Object.assign(c,{shared:true,decoded:state,remote:{revision:7},local:state,base:state,pausedBank:true,session:{events:{},conflict:false},validate:x=>x,combine:async()=>{merges++;throw Error('conflict')},cpu:{run:async()=>true},waitSyncQuiet:async()=>{},stable:()=>true,correctionOnly:async()=>{for(const r of rows)if(!bank.has(r.id)){bank.set(r.id,r);writes++}vm.runInContext("stopHistorySync('declared-only',{remoteRevision:7})",c);return true}});
+ vm.createContext(c);vm.runInContext('let loopStopped=false,clock,waiting=false,confirmed=null,partialProof=null,studyRev=3;'+classifier+helper,c);
+ Object.assign(c,{shared:true,decoded:state,remote:{revision:7},saved:{revision:6},local:state,base:state,pausedBank:true,session:{events:{},conflict:false},validate:x=>x,combine:async()=>{merges++;throw Error('conflict')},cpu:{run:async()=>true},waitSyncQuiet:async()=>{},stable:()=>true,correctionOnly:async()=>{for(const r of rows)if(!bank.has(r.id)){bank.set(r.id,r);writes++}vm.runInContext("stopHistorySync('declared-only',{remoteRevision:7})",c);return true}});
  vm.runInContext('async function sync(){if(loopStopped)return;let rawRemote,cloud,next;'+branch+'}',c);
  await c.sync();
  for(let i=0;i<60;i++)await c.sync();
@@ -46,7 +49,7 @@ test('partial ledger continues once per id while full merge stays paused',async(
 });
 test('history-only retry requires changed evidence, not time, focus or button',()=>{
  const c={Number,JSON,Error,clearTimeout(){},setTimeout(){},alert(){},status(){},document:{getElementById(){},createElement(){return {style:{}}},body:{appendChild(){}}}};
- vm.createContext(c);vm.runInContext('let loopStopped=false,clock,waiting=false,confirmed=null,partialProof=null,studyRev=172,driveEdit=7;'+helper,c);
+ vm.createContext(c);vm.runInContext('let loopStopped=false,clock,waiting=false,confirmed=null,partialProof=null,studyRev=172,driveEdit=7;'+classifier+helper,c);
  vm.runInContext("stopHistorySync('declared-only',{remoteRevision:49,paused:true})",c);
  for(let i=0;i<70;i++)assert.equal(vm.runInContext('retryHistory(49,true)',c),false);
  assert.equal(vm.runInContext('retryHistory(50,true)',c),true);
