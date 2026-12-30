@@ -10,44 +10,17 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: qa/loop-sincronizacao-20261230
-      - name: aplicar correcao isolada
+      - name: remover retryCount duplicado
         run: |
           python3 - <<'PY'
-          import re,pathlib
+          import pathlib
           p=pathlib.Path('index.html');s=p.read_text()
-          if 'loopStopped' in s:
-              print('ja aplicado');raise SystemExit
-          def rep(pat,new,cnt=1):
-              global s
-              s2,n=re.subn(pat,new,s,count=cnt)
-              print(pat[:60],n);assert n==cnt,(pat,n);s=s2
-          # 1) nao bloquear combine/prova so por onlyDeclared: a prova paused-proof decide
-          rep(r'if\(!onlyDeclared\)next=await combine','next=await combine')
-          rep(r'if\(onlyDeclared\|\|!await cpu\.run\(\'paused-proof\'','if(!await cpu.run(\'paused-proof\'')
-          # 2) variaveis do quebra-loop apos working=false no mentorCloud
-          i=s.index('mentorCloud=(()=>{');j=s.index('working=false',i)
-          s=s[:j]+'working=false,loopStopped=false,pendingKey="",pendingCount=0,retryCount=0,'+s[j+len('working=false,'):]
-          # 3) pendingAgain + guardas, inserido antes de function schedule
-          helper='''function pendingAgain(msg){const key=msg;if(key===pendingKey)pendingCount++;else{pendingKey=key;pendingCount=1}if(pendingCount>=3){loopStopped=true;status('Sincronização pausada para não repetir sem progresso · seus estudos estão salvos neste aparelho · toque em Reconciliar agora quando quiser');let b=document.getElementById('mentorCloudReconcile');if(!b){b=document.createElement('button');b.id='mentorCloudReconcile';b.type='button';b.textContent='Reconciliar agora (prévia: nada é apagado; checkpoint é criado antes)';b.style.cssText='position:fixed;left:12px;right:12px;bottom:76px;z-index:9999;padding:12px;border-radius:12px';b.onclick=()=>{loopStopped=false;pendingCount=0;b.remove();sync()};document.body.appendChild(b)}return}status(msg)}\n'''
-          rep(r'function schedule\(',helper+'function schedule(')
-          rep(r'(function schedule\([^)]*\)\{)',r'\1if(loopStopped)return;')
-          # 4) status pendente passa pelo quebra-loop
-          rep(r"(\w+)\((['\"])Correções declaradas",r"pendingAgain(\2Correções declaradas")
-          # 5) intervalo nao chama sync com loop parado; online retoma
-          rep(r'(async function sync\([^)]*\)\{)',r'\1if(loopStopped)return;')
-          s=s.replace("window.addEventListener('online'","window.addEventListener('online',()=>{loopStopped=false;pendingCount=0});window.addEventListener('online'")
-          p.write_text(s);print('patch ok')
+          old='pendingCount=0,retryCount=0,'
+          assert s.count(old)>=1,s.count(old)
+          s=s.replace(old,'pendingCount=0,',1);p.write_text(s);print('ok')
           PY
-          cat > tests/loop-breaker.test.cjs <<'EOF'
-          const test=require('node:test'),assert=require('node:assert'),fs=require('node:fs');
-          const s=fs.readFileSync('index.html','utf8');
-          test('onlyDeclared nao bloqueia combine nem paused-proof',()=>{assert(!s.includes('if(!onlyDeclared)next=await combine'));assert(!s.includes('if(onlyDeclared||'));assert(s.includes("cpu.run('paused-proof'"))});
-          test('quebra de loop apos repeticoes sem progresso',()=>{assert(s.includes('pendingCount>=3'));assert(s.includes('loopStopped=true'));assert(s.includes('mentorCloudReconcile'));assert(s.includes('if(loopStopped)return;'))});
-          test('pendente usa pendingAgain',()=>{assert(/pendingAgain\(['\"]Correções declaradas no banco/.test(s)||s.includes('pendingAgain('))});
-          EOF
+          node scripts/verificar-fonte.mjs
           node --test tests/loop-breaker.test.cjs tests/paused-bank-union.test.cjs
           git config user.name 'QA loop';git config user.email 'qa@users.noreply.github.com'
-          git add index.html tests/loop-breaker.test.cjs
-          git diff --cached --stat
-          git commit -m 'Corrige loop: prova decide reconciliacao e quebra repeticao sem progresso' || echo 'sem mudancas'
+          git add index.html;git commit -m 'Remove retryCount duplicado do quebra-loop' || echo 'sem mudancas'
           git push origin HEAD:qa/loop-sincronizacao-20261230
