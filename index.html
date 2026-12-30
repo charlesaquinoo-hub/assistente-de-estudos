@@ -11147,7 +11147,7 @@ window.mentorCloud=(()=>{
   const source='let cpuPrepared;const utf=new TextEncoder(),equalStudy='+equalStudy.toString()+';\n'+[digest,encode,decodeRaw,diff,pack,unpackBodies,mergeMentor28,driveMerge,canonicalFocusOrder,mergeCloudHistory,pausedBankUnion,auditCloudConflicts,cpuOperation].map(f=>f.toString()).join('\n')+'\nself.onmessage=async({data:{op,args}})=>{try{self.postMessage({value:await cpuOperation(op,args)})}catch(e){self.postMessage({error:e.message||"invalid"})}}';
   let worker,url;
   try{url=URL.createObjectURL(new Blob([source],{type:'text/javascript'}));worker=new Worker(url)}
-  catch(e){if(url)URL.revokeObjectURL(url);return {run:async(op,...args)=>{await yieldSyncUi();return cpuOperation(op,args)},close(){cpuPrepared=undefined}}}
+  catch(e){if(url)URL.revokeObjectURL(url);return {run:async(op,...args)=>{await yieldSyncUi();/* Match Worker isolation: merge may normalize its inputs before throwing. */return cpuOperation(op,op==='merge'?structuredClone(args):args)},close(){cpuPrepared=undefined}}}
   return {
    async run(op,...args){await yieldSyncUi();return new Promise((resolve,reject)=>{
     let timer;

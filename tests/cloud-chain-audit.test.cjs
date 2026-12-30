@@ -76,3 +76,11 @@ test('independent scan detects later fields without returning identifiers or con
  assert.ok(!JSON.stringify(report).match(/SENSITIVE|secret|private-field/));
  assert.equal(report.auditStatus,'independent-only-full-merge-blocked')
 });
+test('worker-unavailable fallback preserves original snapshots even if merge normalizes before throwing',async()=>{
+ const c=vm.createContext({structuredClone,URL:{createObjectURL:()=> 'blob:synthetic',revokeObjectURL(){}},Blob:class {},Worker:class{constructor(){throw Error('worker unavailable')}},yieldSyncUi:async()=>{}});
+ vm.runInContext('const cpuPrepared=undefined; const equalStudy=(a,b)=>a===b; function digest(){} function encode(){} function decodeRaw(){} function diff(){} function pack(){} function unpackBodies(){} function mergeMentor28(){} function driveMerge(){} function canonicalFocusOrder(){} function mergeCloudHistory(){} function pausedBankUnion(){} function auditCloudConflicts(){} async function cpuOperation(op,args){args[0].plans[0].week.done=true;throw Error("later conflict")}',c);
+ vm.runInContext(extract('openCloudCpu'),c);
+ const original={plans:[{week:{done:false}}]};
+ await assert.rejects(c.openCloudCpu().run('merge',original,original,original,true),/later conflict/);
+ assert.deepEqual(original,{plans:[{week:{done:false}}]});
+});
