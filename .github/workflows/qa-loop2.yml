@@ -1,0 +1,12 @@
+name: QA loop sincronizacao
+on: [push, workflow_dispatch]
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: contexto
+        run: |
+          grep -n -C 30 'Correções declaradas no banco' index.html | head -n 220
+          echo FUNCOES
+          grep -n 'mentorCloud' index.html | head -n 160
