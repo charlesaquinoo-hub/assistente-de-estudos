@@ -10262,7 +10262,7 @@ window.mentorCloud=(()=>{
 
  const showLogin=()=>!enabled||loginNeeded;
  function bindOwner(owner){if(!owner)throw Error('owner');const known=smallGet(ownerKey);if(known&&known!==owner)throw Error('owner');if(!known)smallSet(ownerKey,owner);if(smallGet(ownerKey)!==owner)throw Error('auth-storage')}
- function panel(){return '<section class="box"><h2>Sincronização automática</h2><p id="syncLabel">'+esc(message)+'</p><form method="post" id="mentorSign" '+(showLogin()?'':'hidden')+'><input required type="email" autocomplete="email" placeholder="Seu e-mail" aria-label="E-mail" name="email"><input hidden name="code" inputmode="numeric" autocomplete="one-time-code" placeholder="Código do e-mail" aria-label="Código do e-mail"><button type="submit">Entrar</button></form></section>'}
+ function panel(){return '<section class="box"><h2>Sincronização automática</h2><p id="syncLabel">'+esc(message)+'</p><small>Versão do aplicativo: '+syncBuild+'</small><form method="post" id="mentorSign" '+(showLogin()?'':'hidden')+'><input required type="email" autocomplete="email" placeholder="Seu e-mail" aria-label="E-mail" name="email"><input hidden name="code" inputmode="numeric" autocomplete="one-time-code" placeholder="Código do e-mail" aria-label="Código do e-mail"><button type="submit">Entrar</button></form></section>'}
  function status(s){if(historyOnly&&/^(Conferindo com o banco|Comparando alterações|Histórico recebido|Recebendo|Enviando alterações|Preparando alterações|Alterações locais pendentes)/.test(s))return;message=s;const l=document.getElementById('syncLabel');if(l)l.textContent=s;const f=document.getElementById('mentorSign');if(f)f.hidden=!showLogin();
   const badge=document.getElementById('mentorSyncBadge');if(!badge)return;
   badge.hidden=!enabled&&!loginNeeded&&!permissionBlocked;
@@ -10963,7 +10963,7 @@ window.mentorCloud=(()=>{
   // conflicts must survive. Re-read the manifest before reporting confirmation.
   schedule(300);return true
  }
- const syncBuild='20261230-history-proof2';
+ const syncBuild='20261230-shell-update1';
  let syncDiagnostic=null,historyOnly=false,historyBlock=null;
  function stopHistorySync(reason,detail={}){
   historyOnly=reason==='declared-only';historyBlock=historyOnly?{generation:studyRev,revision:detail.remoteRevision,edit:typeof driveEdit==='number'?driveEdit:null,paused:detail.paused}:null;loopStopped=!historyOnly;clearTimeout(clock);waiting=false;confirmed=partialProof=null;
@@ -11206,9 +11206,91 @@ function schedule(delay=300){if(loopStopped)return;clearTimeout(clock);clock=set
   confirmed=partialProof=null;
   if(enabled&&!loginNeeded&&!permissionBlocked)status(navigator.onLine?'Alterações locais pendentes.':'Sem internet. Envio pendente neste aparelho.')
  }
- return {start,written,pending,panel,take,pulse,mirrorView,activeMirror,connected:()=>enabled}
+ return {start,written,pending,panel,take,pulse,mirrorView,activeMirror,connected:()=>enabled,shellIdle:()=>!working&&!liveBusy&&!taking&&!loginWorking&&!applying}
 })();
 
 
-if(location.protocol!=='file:'&&'serviceWorker' in navigator){const m=document.createElement('link');m.rel='manifest';m.href='./manifest.webmanifest?v=farol1';document.head.appendChild(m);navigator.serviceWorker.register('./sw.js').catch(()=>{});}
+</script>
+<script id="shellUpdater">
+// Shell lifecycle only. Never erase study data, alter a sync cursor, or force a live session to reload.
+(function installShellUpdater(){
+ if(location.protocol==='file:'||!('serviceWorker' in navigator))return;
+ const m=document.createElement('link');m.rel='manifest';m.href='./manifest.webmanifest?v=farol1';document.head.appendChild(m);
+ const sw=navigator.serviceWorker, interval=5*60*1000, retry=30000, guardKey='estudos.shell.reload.v1';
+ let registration,lastCheck=-Infinity,checking=false,activation=null,previous=sw.controller,reloadPending=false,reloadIssued=false,timer=0,interacted=false;
+ // A fresh, idle document is the only automatic reload target. Any real input
+ // may have started an async import, PDF operation or temporary exercise.
+ for(const event of ['pointerdown','keydown','input','change','touchstart'])document.addEventListener(event,e=>{if(e.isTrusted)interacted=true},{capture:true,passive:true});
+ function idle(){
+  return !document.hidden&&navigator.onLine&&!interacted&&
+   studyDB&&storageMode==='IndexedDB'&&!storageBlocked&&!pendingWrites&&!studyReplacementBusy&&!studyCheckpointPending&&!driveBusy&&!followBusy&&
+   !state.freeTimer&&!state.plans.some(p=>p.timer)&&
+   !reader.loading&&!editalDraft.busy&&!practice&&!pairing&&!missionScreen&&
+   !document.querySelector('main')?.inert&&!document.querySelector('dialog[open]')&&
+   !document.activeElement?.matches('input,textarea,select,[contenteditable=true]')&&
+   window.mentorCloud?.shellIdle?.()===true;
+ }
+ function defer(){
+  if(timer||document.hidden||interacted||!navigator.onLine)return;
+  timer=setTimeout(()=>{timer=0;void settle()},retry);
+ }
+ function message(worker,data){
+  return new Promise(resolve=>{
+   const ch=new MessageChannel(),timeout=setTimeout(()=>{ch.port1.close();resolve(null)},3000);
+   ch.port1.onmessage=e=>{clearTimeout(timeout);ch.port1.close();resolve(e.data)};
+   try{worker.postMessage(data,[ch.port2])}catch{clearTimeout(timeout);ch.port1.close();resolve(null)}
+  })
+ }
+ async function settle(){
+  if(!registration||reloadIssued)return;
+  if(!idle()){if(reloadPending||registration.waiting)defer();return}
+  if(reloadPending){
+   // Do not reload for first installation or an unsolicited controller change.
+   // A unique version guard survives the one intentional navigation.
+   if(!activation?.version||!sw.controller||!idle())return;
+   try{
+    if(sessionStorage.getItem(guardKey)===activation.version){reloadPending=false;return}
+    sessionStorage.setItem(guardKey,activation.version);
+    if(sessionStorage.getItem(guardKey)!==activation.version)return
+   }catch{return} // No persistent loop guard: leave the safe current document.
+   reloadIssued=true;location.reload();return
+  }
+  const waiting=registration.waiting;
+  if(!waiting||activation?.worker===waiting&&(activation.inFlight||activation.accepted))return;
+  const attempt={worker:waiting,inFlight:true,version:null};activation=attempt;
+  // The worker itself verifies that this is the only in-scope window.
+  const info=await message(waiting,{type:'SHELL_VERSION',protocol:1});
+  if(activation!==attempt)return;
+  if(!info||typeof info.version!=='string'||!idle()||registration.waiting!==waiting){activation=null;defer();return}
+  attempt.version=info.version;
+  const answer=await message(waiting,{type:'SKIP_WAITING',protocol:1,version:info.version});
+  attempt.inFlight=false;attempt.accepted=answer?.ok===true;
+  if(activation!==attempt)return;
+  if(answer?.ok!==true&&!reloadPending){activation=null;defer()}
+ }
+ sw.addEventListener('controllerchange',()=>{
+  const next=sw.controller,old=previous;previous=next;
+  if(old&&next&&old!==next&&activation?.version){reloadPending=true;void settle()}
+ });
+ function watch(worker){
+  if(!worker)return;
+  worker.addEventListener('statechange',()=>{if(worker.state==='installed')void settle()});
+ }
+ async function check(){
+  if(!registration||document.hidden||!navigator.onLine)return;
+  void settle();
+  if(checking||Date.now()-lastCheck<interval)return;
+  checking=true;lastCheck=Date.now();
+  try{await registration.update()}catch{/* offline or candidate install failure; keep current shell */}
+  finally{checking=false;void settle()}
+ }
+ for(const name of ['focus','pageshow','online'])window.addEventListener(name,()=>void check());
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)void check()});
+ sw.register('./sw.js',{updateViaCache:'none'}).then(r=>{
+  registration=r;r.addEventListener('updatefound',()=>watch(r.installing));watch(r.installing);
+  void check()
+ }).catch(()=>{/* app remains usable without a service worker */});
+})();
+
+
 </script></body></html>
