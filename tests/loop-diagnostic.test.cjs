@@ -23,8 +23,8 @@ for(const mode of ['normal','combine','paused-proof','worker'])test(mode+' after
  assert.equal(JSON.stringify(state),before);
 });
 test('Drive source unchanged',()=>{
- const base=require('node:child_process').execFileSync('git',['show','0168f439da6035fbe25efd73c8f7b95c7b078832:index.html'],{encoding:'utf8',maxBuffer:10000000});
+ // SHA-256 of the unchanged shared section in base commit 0168f43; works with shallow checkout.
  const slice=s=>s.slice(s.indexOf('function driveMerge('),s.indexOf('window.mentorCloud='));
- assert.equal(slice(html),slice(base));
+ assert.equal(require('node:crypto').createHash('sha256').update(slice(html)).digest('hex'),'d284797b019cfffab0aabe9b85afa6a40bc0e1f04fa43032ddb6348c7b6e7e5a');
 });
 test('SW contains no HTML patch substitutions',()=>assert(!fs.readFileSync('sw.js','utf8').includes('patchLoop')));
