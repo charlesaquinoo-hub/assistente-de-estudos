@@ -11,7 +11,7 @@ for(const mode of ['normal','combine','paused-proof','worker'])test(mode+' after
  // A successful initial generation followed by two unique local answers.
  state.answers.push({id:'synthetic-a'},{id:'synthetic-b'});
  vm.runInContext('studyRev=3',c);const before=JSON.stringify(state);
- Object.assign(c,{shared:true,decoded:state,remote:{revision:7},local:state,base:state,pausedBank:true,session:{events:{},conflict:false},validate:x=>x,combine:async()=>{attempts++;if(mode==='combine'||mode==='worker')throw Error(mode==='worker'?'sync-worker':'synthetic-conflict');return state},cpu:{run:async op=>op==='paused-proof'?mode!=='paused-proof':state},waitSyncQuiet:async()=>{},stable:()=>true});
+ Object.assign(c,{shared:true,decoded:state,remote:{revision:7},local:state,base:state,pausedBank:true,session:{events:{},conflict:false},validate:x=>x,correctionOnly:async()=>false,combine:async()=>{attempts++;if(mode==='combine'||mode==='worker')throw Error(mode==='worker'?'sync-worker':'synthetic-conflict');return state},cpu:{run:async op=>op==='paused-proof'?mode!=='paused-proof':state},waitSyncQuiet:async()=>{},stable:()=>true});
  vm.runInContext('async function sync(){if(loopStopped)return;let rawRemote,cloud,next;'+branch+'return "normal"}',c);
  const result=await c.sync();
  if(mode==='normal'){assert.equal(result,'normal');assert.equal(nodes.mentorCloudDiagnostic,undefined)}
@@ -28,3 +28,19 @@ test('Drive source unchanged',()=>{
  assert.equal(require('node:crypto').createHash('sha256').update(slice(html)).digest('hex'),'d284797b019cfffab0aabe9b85afa6a40bc0e1f04fa43032ddb6348c7b6e7e5a');
 });
 test('SW contains no HTML patch substitutions',()=>assert(!fs.readFileSync('sw.js','utf8').includes('patchLoop')));
+
+test('partial ledger continues once per id while full merge stays paused',async()=>{
+ const nodes={};let merges=0,writes=0;
+ const state={pln:9,total:766,declared:[121,138],legacy:[15,20],answers:[{id:'practice-a'},{id:'practice-b'}]};
+ const bank=new Map(),rows=[{id:'correction-1'}],before=JSON.stringify(state);
+ const c={Number,JSON,Error,structuredClone,clearTimeout(){},setTimeout(){},alert(){},status(){},document:{getElementById:id=>nodes[id],createElement:()=>({style:{}}),body:{appendChild:b=>nodes[b.id]=b}}};
+ vm.createContext(c);vm.runInContext('let loopStopped=false,clock,waiting=false,confirmed=null,partialProof=null,studyRev=3;'+helper,c);
+ Object.assign(c,{shared:true,decoded:state,remote:{revision:7},local:state,base:state,pausedBank:true,session:{events:{},conflict:false},validate:x=>x,combine:async()=>{merges++;throw Error('conflict')},cpu:{run:async()=>true},waitSyncQuiet:async()=>{},stable:()=>true,correctionOnly:async()=>{for(const r of rows)if(!bank.has(r.id)){bank.set(r.id,r);writes++}vm.runInContext("stopHistorySync('declared-only',{remoteRevision:7})",c);return true}});
+ vm.runInContext('async function sync(){if(loopStopped)return;let rawRemote,cloud,next;'+branch+'}',c);
+ await c.sync();
+ for(let i=0;i<60;i++)await c.sync();
+ nodes.mentorCloudDiagnostic.onclick();
+ assert.equal(merges,1);assert.equal(writes,1);assert.equal(JSON.stringify(state),before);
+ rows.push({id:'undo-1'});await c.sync();await c.sync();
+ assert.equal(merges,1);assert.equal(writes,2);assert.equal(bank.size,2);assert.equal(JSON.stringify(state),before);
+});
