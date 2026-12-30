@@ -18,11 +18,11 @@ const topics=labels.map(([id,name,subject])=>({id,name,subject,group:subject,inc
 const ids=topics.map(t=>t.id),now=Date.now(),referenceDate=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date(now));
 const logs=[{id:'adu',time:now-7000,n:30,ok:26,fresh:true},{id:'cdc',time:now-6000,n:30,ok:26,fresh:true},{id:'seg',time:now-5000,n:30,ok:26,fresh:true},{id:'practice',time:now-4000,n:20,ok:15,fresh:true}];
 const sessions=[{id:'adu',sessionId:'a1c00c51-720f-4710-a280-5b9ba365643f',ms:94000,ended:now-7000,date:referenceDate}];
-const chainCase=['compatible','ambiguous','legacy'].includes(process.env.QA_CHAIN_CASE)?process.env.QA_CHAIN_CASE:null;
+const chainCase=['compatible','ambiguous','legacy','explicit'].includes(process.env.QA_CHAIN_CASE)?process.env.QA_CHAIN_CASE:null;
 const timerLoop=process.env.QA_WEEK_TIMER==='1';
 const weekLoop=process.env.QA_WEEK_LOOP==='1'||timerLoop||!!chainCase;
 const unrelated=process.env.QA_UNRELATED==='1',combineLoop=process.env.QA_COMBINE_LOOP==='1',practiceLoop=process.env.QA_PRACTICE_LOOP==='1'||combineLoop||weekLoop,stateAudit=process.env.QA_STATE_AUDIT==='1';
-let oldShell=practiceLoop?require('node:child_process').execFileSync('git',['show',(chainCase==='legacy'?'7567df9aa9b58800fdf309b9a0cebf6839409f2a':chainCase?'a18cde8f1eb8a238b56ee00b8b2379b2944fbf0a':timerLoop?'eccaf33827e125f978bd9335074a8b6dddc05d53':weekLoop?'cbc4fc2f481cba610822113aa71a1c5de16e08cf':combineLoop?'18180935f0310ec45399c26fb4d0ce29880250f4':'8d3f24c6c70d4a3b9ad30f55a47bc0d10cce18f3')+':index.html'],{cwd:root,maxBuffer:20*1024*1024}):null;
+let oldShell=practiceLoop?require('node:child_process').execFileSync('git',['show',(chainCase==='explicit'?'3379d7a80c9c6a400804b7be633d083551270925':chainCase==='legacy'?'7567df9aa9b58800fdf309b9a0cebf6839409f2a':chainCase?'a18cde8f1eb8a238b56ee00b8b2379b2944fbf0a':timerLoop?'eccaf33827e125f978bd9335074a8b6dddc05d53':weekLoop?'cbc4fc2f481cba610822113aa71a1c5de16e08cf':combineLoop?'18180935f0310ec45399c26fb4d0ce29880250f4':'8d3f24c6c70d4a3b9ad30f55a47bc0d10cce18f3')+':index.html'],{cwd:root,maxBuffer:20*1024*1024}):null;
 const seed={topics,plans:[{name:'Objetivo fictício',own:true,ids,localIds:ids,weights:Object.fromEntries(topics.map(t=>[t.group,1])),ref:'Dados fictícios',practiceOnly:['practice'],capacity:{auto:false,minutes:Array(7).fill(60),block:30},stages:Object.fromEntries(ids.map(id=>[id,1])),focusHistory:sessions}],active:0,onboarded:true,logs,notes:[],cards:unrelated?[{id:'ir',q:'Cartão fictício',a:'Original',due:0,step:0}]:[],myQuestions:[]};
 const bundle={id:'2e67f884-24a1-4426-ac98-d46190448309',source:'Declaração fictícia de teste',referenceDate,planName:seed.plans[0].name,rows:[
  {id:'04f8476f-b0d0-4afc-90f3-67097d91ca6c',subject:'Legislação Tributária',topicId:'ir',topicName:'Imposto sobre a Renda',ok:41,n:45},
@@ -31,7 +31,7 @@ const bundle={id:'2e67f884-24a1-4426-ac98-d46190448309',source:'Declaração fic
 ],suspend:[logs[1],logs[2]]};
 const undo={id:bundle.id+':undo',undo:bundle.id};
 if(weekLoop){
- const earlier=now-(chainCase==='legacy'?2:14)*86400000;sessions[0].ended=earlier;sessions[0].date=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date(earlier));
+ const earlier=now-(chainCase==='explicit'?0:chainCase==='legacy'?2:14)*86400000;sessions[0].ended=earlier;sessions[0].date=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date(earlier));
 }
 if(practiceLoop){
  // All synthetic. Preserve the actual reported aggregate counts, not user data.
@@ -85,7 +85,14 @@ let browser;
     case 'get':value={body:blocks.get(arg.id)};break;
     case 'commit':{
      if(arg.known!==revision){value={accepted:false,revision};break}
-     manifest=arg.ids;revision=weekLoop&&!revision?(chainCase?43:45):revision+1;value={accepted:true,revision};
+     if(process.env.QA_TRACE_COMMIT&&revision>=49){
+       const unpack=ids=>{const out={};let chunks=[];for(const id of ids){const body=blocks.get(id);if(body[0]==='s'&&chunks.length){Object.assign(out,JSON.parse(require('node:zlib').gunzipSync(Buffer.concat(chunks))));chunks=[]}chunks.push(Buffer.from(body.slice(1),'base64'))}if(chunks.length)Object.assign(out,JSON.parse(require('node:zlib').gunzipSync(Buffer.concat(chunks))));return out};
+       const old=unpack(manifest),next=unpack(arg.ids);
+       const diff=Object.keys({...old,...next}).filter(k=>old[k]!==next[k]);
+       console.log('TRACE',mobile?'A':'B',revision,'->',revision+1,diff,'root',JSON.parse(next.root).arrays.map(a=>a[0]));
+       for(const k of diff.filter(k=>k.startsWith('a/plans/'))){const a=JSON.parse(old[k]),b=JSON.parse(next[k]);console.log('plan fields',Object.keys({...a,...b}).filter(k=>JSON.stringify(a[k])!==JSON.stringify(b[k])))}
+      }
+      manifest=arg.ids;revision=weekLoop&&!revision?(chainCase?43:45):revision+1;value={accepted:true,revision};
      if(faultArmed&&revision>=50){
       fullCommits++;
       if(!lostCommitResponse){
@@ -221,12 +228,12 @@ let browser;
   const counts=p=>p.evaluate(()=>({completed:plan().ids.filter(id=>!plan().practiceOnly.includes(id)&&plan().stages[id]===2).length,total:plan().ids.filter(id=>!plan().practiceOnly.includes(id)).length,quiz:plan().quizHistory||[],exposures:plan().quizExposures||{},days:plan().trialQuizDays||[],logs:state.logs}));
   if(weekLoop){
    // Genuine prior route generated by the real planner and saved to the bank.
-   await A.page.clock.setFixedTime(now-3*86400000);
+   await A.page.clock.setFixedTime(chainCase==='explicit'?now:now-3*86400000);
    await A.nav('Semana');await A.nav('Painel');
    await A.page.evaluate(async legacy=>{
     if(legacy){const w=plan().week,f=plan().focusHistory[0],d=w.days.find(day=>day.date===f.date);if(!d)throw Error('fixture session outside base window');d.slots=[25,30,30].map(min=>({id:f.id,min,done:false,activity:'theory'}))}
     await persist(true);await studyQueue
-   },chainCase==='legacy');
+   },['legacy','explicit'].includes(chainCase));
    await A.page.clock.setFixedTime(now);await synced(A.page);
   }
   await append(A.page,bundle);await synced(A.page);await returnToApp(B.page);await contains(B.page,bundle.id);await synced(B.page);
@@ -245,7 +252,10 @@ let browser;
     const d=w.days.findIndex(d=>d.slots.length&&d.slots.filter(s=>JSON.stringify(s)===JSON.stringify(d.slots[0])).length===1);
     const other=w.days.findIndex((day,i)=>i!==d&&day.slots.length);
     if(d<0||other<0)throw Error('fixture route unavailable');
-    if(chainCase==='legacy'){
+    if(chainCase==='explicit'){
+     const f=plan().focusHistory[0],day=w.days.find(day=>day.date===f.date);if(!day||day.slots.length!==3)throw Error('explicit base missing');
+     if(side==='local'){day.slots[0].min=26;day.slots[0].done=true;day.slots[1].done=true}else{day.slots[0].min=31;day.slots[2].done=true}
+    }else if(chainCase==='legacy'){
      const f=plan().focusHistory[0],day=w.days.find(day=>day.date===f.date);if(!day||day.slots.length!==3)throw Error('legacy fixture base not preserved');
      if(side==='remote')day.slots[0].min=31;
      else {const d=w.days.find(day=>day.date!==f.date&&day.slots.length);d.slots[0].min+=1}
@@ -309,7 +319,9 @@ let browser;
   if(weekLoop){
    const diagnostic=await A.page.evaluate(()=>{const prev=window.alert;let out;window.alert=x=>out=JSON.parse(x);try{document.getElementById('mentorCloudDiagnostic').onclick();return out}finally{window.alert=prev}});
    if(chainCase){
-    if(chainCase==='legacy')assert.deepEqual(diagnostic,{build:'20261230-chain-proof1',reason:'declared-only',localGeneration:172,remoteRevision:49,sessionConflict:false,blockedBy:'combine',combinePhase:'merge',combineField:'week',baseRevision:46,drivePaused:false,weekBlock:'protected',weekDetail:'protected-shape-absent',auditStatus:'independent-only-full-merge-blocked',independentFields:['week'],weekFacts:['protected-shape-absent','protected-shape-ambiguous'],integrityFlags:[]});
+    if(chainCase==='explicit'){
+     assert.equal(diagnostic.build,'20261230-week-legacy-proof1');assert.equal(diagnostic.localGeneration,172);assert.equal(diagnostic.remoteRevision,49);assert.equal(diagnostic.baseRevision,46);assert.equal(diagnostic.weekDetail,'explicit-concurrent-marks');assert.deepEqual(diagnostic.independentFields,['week']);assert.deepEqual(diagnostic.integrityFlags,[]);assert.ok(diagnostic.weekFacts.includes('protected-shape-absent'));assert.ok(diagnostic.weekFacts.includes('protected-shape-ambiguous'));assert.ok(diagnostic.weekFacts.includes('explicit-mark-shape-difference'))
+    }else if(chainCase==='legacy')assert.deepEqual(diagnostic,{build:'20261230-chain-proof1',reason:'declared-only',localGeneration:172,remoteRevision:49,sessionConflict:false,blockedBy:'combine',combinePhase:'merge',combineField:'week',baseRevision:46,drivePaused:false,weekBlock:'protected',weekDetail:'protected-shape-absent',auditStatus:'independent-only-full-merge-blocked',independentFields:['week'],weekFacts:['protected-shape-absent','protected-shape-ambiguous'],integrityFlags:[]});
     else assert.deepEqual(diagnostic,{build:'20261230-timer-proof1',reason:'declared-only',localGeneration:172,remoteRevision:49,sessionConflict:false,blockedBy:'combine',combinePhase:'merge',combineField:'week',baseRevision:46,drivePaused:false,weekBlock:'protected'});
     console.log('a18cde8 exact synthetic diagnostic',chainCase,JSON.stringify(diagnostic));
    }else {
@@ -330,7 +342,7 @@ let browser;
    assert.deepEqual(await counts(A.page),localOnly,'offline candidate must preserve exact local studies');
    assert.equal(revision,blockedRevision);
    rejectNext503=true;
-   faultArmed=['compatible','legacy'].includes(chainCase);
+   faultArmed=['compatible','legacy','ambiguous','explicit'].includes(chainCase);
    await online(A.page,true)
   }
   if(faultArmed){
@@ -342,30 +354,6 @@ let browser;
    await A.page.reload();await A.page.waitForFunction(()=>storageMode==='IndexedDB'&&!storageBlocked);
    assert.deepEqual(await counts(A.page),localOnly,'reopening during network failure must preserve local data');
    await online(A.page,true)
-  }
-  if(chainCase==='ambiguous'){
-   await A.page.waitForFunction(()=>document.querySelector('#mentorSyncBadge')?.textContent.includes('Correções OK')&&document.querySelector('#mentorSyncBadge')?.textContent.includes('histórico pendente'),{},{timeout:90000});
-   assert.equal(rejected503,1);
-   const diagnostic=await A.page.evaluate(()=>{const prev=window.alert;let out;window.alert=x=>out=JSON.parse(x);try{document.getElementById('mentorCloudDiagnostic').onclick();return out}finally{window.alert=prev}});
-   // The new shell must distinguish the genuine ambiguity and report the
-   // independent concurrent setting too. No values/IDs enter this report.
-   assert.equal(diagnostic.build,'20261230-week-legacy-proof1');
-   assert.equal(diagnostic.weekBlock,'protected');
-   assert.equal(diagnostic.weekDetail,'distinct-partial-identities');
-   assert.ok(diagnostic.weekFacts.includes('distinct-partial-identities'));
-   assert.ok(diagnostic.independentFields.includes('week'));
-   assert.ok(diagnostic.independentFields.includes('studyGoalMinutes'));
-   assert.equal(diagnostic.auditStatus,'independent-only-full-merge-blocked');
-   console.log('candidate classified all independent blocks',JSON.stringify(diagnostic));
-   assert.deepEqual(await counts(A.page),localOnly);
-   assert.equal(revision,blockedRevision);
-   const preserved=await Promise.all(P.map(p=>p.evaluate(()=>({week:structuredClone(plan().week),focus:structuredClone(plan().focusHistory),timer:plan().timer}))));
-   await A.page.clock.install();await A.page.clock.fastForward(310000);await returnToApp(A.page);
-   await A.page.waitForTimeout(300);
-   assert.deepEqual(await counts(A.page),localOnly);assert.equal(revision,blockedRevision);
-   assert.deepEqual(await Promise.all(P.map(p=>p.evaluate(()=>({week:structuredClone(plan().week),focus:structuredClone(plan().focusHistory),timer:plan().timer})))),preserved);
-   console.log('CANDIDATE REFUSES genuine different partial IDs; 49 unchanged, 310000ms, no data mutation');
-   await A.context.close();await B.context.close();return;
   }
   await synced(A.page);
   if(combineLoop||weekLoop)assert.equal(rejected503,1,'transient RPC failure exercised before successful recovery');
@@ -388,12 +376,63 @@ let browser;
    await synced(A.page);await synced(B.page);
    for(const p of P)assert.deepEqual(await counts(p),after);
   }
+  if(['ambiguous','explicit'].includes(chainCase)){
+   // Both originals survive the atomic state write and the old peer receives them.
+   const captures=await A.page.evaluate(()=>state.syncReviews.filter(c=>c.kind==='capture'));
+   assert.equal(captures.filter(c=>c.payload.group==='week').length,1);
+   assert.equal(captures.filter(c=>c.payload.group==='settings').length,chainCase==='ambiguous'?1:0);
+   assert.deepEqual(await B.page.evaluate(()=>state.syncReviews),await A.page.evaluate(()=>state.syncReviews));
+   await A.nav('Semana');assert.ok(await A.page.locator('#weekReviewNotice').isVisible());
+   assert.ok((await A.page.locator('#mentorSyncBadge').textContent()).includes('pendente'));
+   const capture=captures.find(c=>c.payload.group==='week');
+   if(chainCase==='explicit'){
+    const driveProof=await A.page.evaluate(async()=>{
+     const current=structuredClone(state),record=current.syncReviews.find(c=>c.kind==='capture'&&c.payload.group==='week');
+     const base=structuredClone(current),older=structuredClone(current);delete base.syncReviews;delete older.syncReviews;
+     syncReviewProject(base,'week',record.payload.base);
+     syncReviewProject(older,'week',record.payload.alternatives[1-record.provisional]);
+     older.notes=[...(older.notes||[]),{id:'qa-archive-drive-note',topic:plan().ids[0],file:'qa.pdf',hash:'qa',quote:'QA',body:'QA',page:1}];
+     const worker=openDriveWorker();try{
+      const next=validate((await worker.run('mergeLocal',base,current,older)).merged);
+      return {archive:equalStudy(next.syncReviews,current.syncReviews),week:equalStudy(next.plans[0].week,current.plans[0].week),timer:equalStudy(next.plans[0].timer,current.plans[0].timer),note:next.notes.some(n=>n.id==='qa-archive-drive-note')}
+     }finally{worker.close()}
+    });
+    assert.deepEqual(driveProof,{archive:true,week:true,timer:true,note:true});
+    console.log('Drive worker synthetic: exact archived legacy version and independent note preserved')
+   }
+
+   await A.page.locator('#weekReviewNotice [data-act="syncReviewOpen"]').click();
+   const form=A.page.locator('dialog form');
+   assert.ok(await form.getByText('Versão A',{exact:true}).first().isVisible());
+   await form.locator('[name="reviewChoice"]').selectOption('later');
+   await form.getByRole('button',{name:'Salvar',exact:true}).click();
+   assert.equal(await A.page.evaluate(()=>state.syncReviews.filter(c=>c.kind==='decision').length),0);
+   if(chainCase==='explicit'){
+    const beforeApply=await A.page.evaluate(()=>({timer:structuredClone(plan().timer),focus:structuredClone(plan().focusHistory),snapshot:structuredClone(state.syncReviews)}));
+    await A.page.locator('#weekReviewNotice [data-act="syncReviewOpen"]').click();
+    assert.ok(await form.locator('select[name^="block:"]').count()>0);
+    await form.locator('select[name^="block:"]').first().selectOption('1');
+    await form.locator('[name="reviewChoice"]').selectOption('blocks');
+    await form.getByRole('button',{name:'Salvar',exact:true}).click();
+    await A.page.waitForFunction(()=>state.syncReviews.some(e=>e.kind==='decision'&&e.action==='apply'));
+    await synced(A.page);
+    assert.deepEqual(await A.page.evaluate(()=>plan().timer),beforeApply.timer);assert.deepEqual(await A.page.evaluate(()=>plan().focusHistory),beforeApply.focus);
+    assert.deepEqual(await counts(A.page),after);
+    await A.page.locator('#weekReviewNotice summary').click();
+    await A.page.locator('#weekReviewNotice [data-act="syncReviewUndo"]').click();
+    await A.page.waitForFunction(()=>state.syncReviews.some(e=>e.kind==='decision'&&e.action==='undo'));await synced(A.page);
+    assert.ok(await A.page.locator('#weekReviewNotice [data-act="syncReviewOpen"]').first().isVisible());
+    assert.deepEqual(await A.page.evaluate(()=>state.syncReviews.filter(c=>c.kind==='capture')),beforeApply.snapshot);
+    assert.deepEqual(await counts(A.page),after);
+   }
+   await A.nav('Painel');await synced(A.page);
+  }
   const done=revision;
   for(let i=0;i<3;i++){await returnToApp(A.page);await returnToApp(B.page);await synced(A.page);await synced(B.page);await A.page.waitForTimeout(400)}
   // Advance wall-clock in the browser; no payment, data, Drive or backend.
   await A.page.clock.install();await A.page.clock.fastForward(310000);await returnToApp(A.page);await synced(A.page);
   assert.equal(revision,done);if(timerLoop||chainCase)assert.deepEqual(await A.page.evaluate(()=>plan().timer),timerBefore);assert.deepEqual(await counts(A.page),after);assert.equal(await A.page.locator('#mentorCloudDiagnostic').count(),0);assert.deepEqual(errors,[]);
-  console.log(JSON.stringify({test:chainCase==='legacy'?'7567df9 absent+ambiguous legacy alias -> full sync':chainCase?'a18cde8 protected compatible -> full sync':weekLoop?'cbc4fc2 week conflict -> full sync':combineLoop?'old combine -> monotone days -> full sync':'old declared-only -> new full sync',revision,blockedRevision,counts:[after.completed,after.total],quiz:after.quiz[0].total,virtualElapsedMs:310000}));
+  console.log(JSON.stringify({test:chainCase==='explicit'?'3379d7a explicit-concurrent-marks -> isolated archive + review + undo':chainCase==='legacy'?'7567df9 absent+ambiguous legacy alias -> full sync':chainCase?'a18cde8 protected compatible -> full sync':weekLoop?'cbc4fc2 week conflict -> full sync':combineLoop?'old combine -> monotone days -> full sync':'old declared-only -> new full sync',revision,blockedRevision,counts:[after.completed,after.total],quiz:after.quiz[0].total,virtualElapsedMs:310000}));
   await A.context.close();await B.context.close();return
  }
  if(unrelated){

@@ -5027,6 +5027,9 @@ function weekSignature(p,cfg,pause){
 }
 function weekly(){
  const p=plan(),cycle=Mentor.cycle(p),today=cycle.today,sig=weekSignature(p,scheduleConfig(),p.mentor?.pause);
+ // Preserve the provisional agenda for its current window while conflict
+ // evidence is pending; the normal rolling planner resumes on a new day.
+ if(p.week?.start===today&&state.syncReviews?.length&&syncReviewPending(state).some(c=>c.payload.group==='week'&&equalStudy(c.payload.identity,syncReviewIdentity(state))))return p.week.days;
  if(!p.week||p.week.start!==today||p.week.sig!==sig){
   const old=p.week?.days||[],running=p.timer,previousSlot=running?.block?focusSlotAt(p,running):null;
   const backlog=Mentor.overdue(p,today);
@@ -5293,10 +5296,155 @@ function pilotPanel(p){
  (missing?'<details><summary>Ver matérias sem tempo registrado ('+missing+')</summary>'+r.materias.filter(m=>!m.hasTime).map(m=>'<small>'+esc(m.nome)+'</small>').join('')+'</details>':'')+
  btn('Exportar resumo JSON','pilotExport')+(x.synced?btn('Desativar e apagar resumo sincronizado','pilotSyncStop'):btn('Desativar e apagar resumo local','pilotStop'))+'</details>';
 }
+function syncReviewPanel(week=false){
+ const archive=state.syncReviews||[],pending=new Set(syncReviewPending(state).map(x=>x.id));
+ const captures=archive.filter(x=>x.kind==='capture'&&(x.payload.group==='week')===week);
+ if(!captures.length)return '';
+ const relevant=captures.filter(c=>pending.has(c.id)),past=captures.filter(c=>!pending.has(c.id));
+ const row=c=>'<div class="actions"><span>'+esc(syncReviewLabel(c.payload.group))+' · versões preservadas</span> '+btn('Conferir versões','syncReviewOpen',c.id)+(!pending.has(c.id)?' '+btn('Desfazer ajuste','syncReviewUndo',c.id):'')+'</div>';
+ return '<section class="box" id="'+(week?'weekReviewNotice':'otherReviewNotice')+'">'+
+ (relevant.length?'<strong>'+esc(week?'Ajuste da Semana pendente':'Ajustes pendentes')+'</strong><p>As duas versões estão preservadas. Você pode continuar estudando e resolver depois. '+(week?'A agenda exibida é provisória; nenhum tempo ou sessão foi recontado. O roteiro deste dia permanece disponível até a revisão.':'Os dados deste conjunto são provisórios até sua revisão.')+'</p>'+relevant.map(row).join(''):'')+
+ (past.length?'<details><summary>Ajustes anteriores ('+past.length+')</summary>'+past.map(row).join('')+'</details>':'')+'</section>'
+}
+function syncReviewWeekMix(current,alternatives,choices){
+ const result=structuredClone(current),byDay=new Map();
+ for(const [key,side] of Object.entries(choices)){
+  if(!['0','1'].includes(side))continue;
+  const m=/^(\d+)\|(\d{4}-\d{2}-\d{2})\|(\d+)$/.exec(key);if(!m)throw Error('Bloco inválido.');
+  const [i,date,j]=[Number(m[1]),m[2],Number(m[3])];
+  const target=result.plans[i]?.week?.days?.find(d=>d.date===date);
+  const [a,b]=alternatives.map(v=>v.plans[i]?.week?.days?.find(d=>d.date===date)?.slots||[]);
+  if(!target||j>=Math.max(target.slots.length,a.length,b.length))throw Error('A agenda mudou; confira novamente.');
+  const dayKey=i+'|'+date,entry=byDay.get(dayKey)||{target,a,b,selected:{}};
+  entry.selected[j]=Number(side);byDay.set(dayKey,entry)
+ }
+ for(const {target,a,b,selected} of byDay.values()){
+  const current=target.slots;
+  target.slots=Array.from({length:Math.max(current.length,a.length,b.length)},(_,j)=>Object.hasOwn(selected,j)?[a,b][selected[j]][j]:current[j]).filter(Boolean).map(s=>structuredClone(s))
+ }
+ return result
+}
+function syncReviewRebase(prior,current,chosen,group){
+ // A manual choice is not authorization to roll back changes made since
+ // capture. Merge only independent additions to the provisional baseline.
+ const spec=reviewGroups()[group],result={root:{},plans:[]};
+ const merge=(b,l,r,path)=>equalStudy(l,b)?r:equalStudy(r,b)||equalStudy(l,r)?l:driveMerge(b,l,r,path);
+ const fields=(b,l,r,keys,path)=>{
+  const out={};for(const k of keys){const v=merge(b[k],l[k],r[k],path+'.'+k);if(v!==undefined)out[k]=structuredClone(v)}return out
+ };
+ try{
+  result.root=fields(prior.root,current.root,chosen.root,spec.root,'estudos.data');
+  for(const [i,p] of current.plans.entries())result.plans.push(fields(prior.plans[i],p,chosen.plans[i],spec.plan,'estudos.data.plans['+i+']'));
+  return result
+ }catch{throw Error('Alterações novas dependem desta escolha. As duas versões seguem guardadas; nenhuma atividade posterior será substituída.')}
+}
+function syncReviewSafeWeek(next,previous){
+ // All durations and histories remain exact; no duplicated partial identity
+ // may enter the active route. Require every timer's binding unchanged.
+ for(const p of next.plans){
+  const parts=(p.week?.days||[]).flatMap(d=>d.slots.map(s=>s.partId).filter(Boolean));
+  if(new Set(parts).size!==parts.length)throw Error('Esta combinação duplicaria um bloco parcial; escolha outra versão.');
+ }
+ if(!syncReviewTimerSafe(next,[previous]))throw Error('Finalize o cronômetro vinculado antes deste ajuste.');
+}
+function syncReviewWeekPreview(row,current){
+ const {alternatives,identity,base}=row.payload;
+ const describe=(s,d,i)=>{if(!s)return '<small>Sem bloco</small>';const topic=state.topics.find(t=>t.id===s.id);
+  const p=state.plans[i],tracked=s.partId?blockSpent(p,s,d):0;
+  return '<strong>'+esc(topic?.name||'Assunto')+'</strong><small>'+s.min+' min previstos · '+(s.done?'Feito':'Pendente')+(s.partId?' · parcial':'')+(tracked?' · '+Math.round(tracked/60000)+' min registrados':'')+'</small>'
+ };
+ let html='<p>As marcas e os minutos <strong>planejados</strong> são da agenda; sessões e tempo registrados ficam intactos. Escolha a agenda inteira ou cada bloco compatível; ambas as alternativas permanecem recuperáveis.</p>';
+ for(const [i,goal] of identity.entries()){
+  const sides=alternatives.map(a=>a.plans[i].week),now=current.plans[i]?.week;
+  if(equalStudy(sides[0],sides[1]))continue;
+  const dates=[...new Set([...sides,now].flatMap(w=>(w?.days||[]).map(d=>d.date)))].sort();
+  html+='<h3>'+esc(goal.name)+'</h3><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px"><strong>Versão A</strong><strong>Versão B</strong></div>';
+  for(const date of dates){
+   const [a,b,c]=[...sides,now].map(w=>w?.days?.find(d=>d.date===date)?.slots||[]);
+   html+='<h4>'+esc(date)+'</h4>';
+   for(let j=0;j<Math.max(a.length,b.length,c.length);j++){
+    const key=i+'|'+date+'|'+j,editable=!!now?.days?.some(day=>day.date===date);
+    html+='<div class="box" style="padding:8px;margin:5px 0"><small>Bloco '+(j+1)+' · atual: '+(c[j]?esc((state.topics.find(t=>t.id===c[j].id)?.name||'Assunto')+' · '+c[j].min+' min · '+(c[j].done?'Feito':'Pendente')):'sem bloco')+'</small><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px"><div>'+describe(a[j],date,i)+'</div><div>'+describe(b[j],date,i)+'</div></div>'+
+     (editable?'<label>Usar neste bloco<select name="block:'+esc(key)+'"><option value="">Manter atual</option><option value="0">Versão A'+(a[j]?'':' (sem bloco)')+'</option><option value="1">Versão B'+(b[j]?'':' (sem bloco)')+'</option></select></label>':'<small>Data fora do roteiro atual; ambas as versões ficam guardadas.</small>')+'</div>'
+   }
+  }
+ }
+ return html+'<details><summary>Conferir cópia base preservada</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(JSON.stringify(base,null,2))+'</pre></details>'
+}
+function syncReviewGenericPreview(row,current){
+ const describe=v=>{
+  const logs=v.root.logs||[],times=[...(v.root.freeFocusHistory||[]),...v.plans.flatMap(p=>p.focusHistory||[])];
+  return '<p>'+logs.length+' registros · '+logs.reduce((n,l)=>n+(l.n||0),0)+' questões · '+Math.round(times.reduce((n,f)=>n+(f.ms||0),0)/60000)+' min históricos (se incluídos no grupo)</p><details><summary>Ver valores completos</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(JSON.stringify(v,null,2))+'</pre></details>'
+ };
+ return '<details><summary>Valores atuais (provisórios)</summary>'+describe(current)+'</details><p>Nenhuma versão foi apagada. O conjunto ativo é provisório. A escolha preserva os dados atuais anteriores e pode ser desfeita sem apagar o histórico de revisão.</p><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px"><div><strong>Versão A</strong>'+describe(row.payload.alternatives[0])+'</div><div><strong>Versão B</strong>'+describe(row.payload.alternatives[1])+'</div></div>'
+}
+function syncReviewOpen(id){
+ const row=(state.syncReviews||[]).find(c=>c.kind==='capture'&&c.id===id);if(!row)return;
+ if(!equalStudy(syncReviewIdentity(state),row.payload.identity)){alert('O objetivo mudou. As versões continuam guardadas; confira o objetivo antes de aplicar.');return}
+ const current=structuredClone(syncReviewSlice(state,row.payload.group));
+ const week=row.payload.group==='week';
+ modal('Conferir '+syncReviewLabel(row.payload.group),(week?syncReviewWeekPreview(row,current):syncReviewGenericPreview(row,current))+
+  '<label>Como prefere resolver?<select name="reviewChoice"><option value="later">Depois, sem alterar nada</option>'+(week?'<option value="blocks">Escolher por bloco (seleções acima)</option>':'')+'<option value="0">Usar versão A</option><option value="1">Usar versão B</option><option value="keep">Manter as duas guardadas e continuar com a versão atual</option></select></label>',f=>{
+   const choice=String(f.get('reviewChoice'));if(choice==='later'){$('dialog').close();return false}
+   const choices=Object.fromEntries([...f.entries()].filter(([k])=>k.startsWith('block:')).map(([k,v])=>[k.slice(6),String(v)]));
+   void syncReviewApply(row,current,choice,choices).then(()=>{$('dialog').close();render()},e=>alert(e.message));return false
+  })
+}
+async function syncReviewApply(row,current,choice,choices={}){
+ const previous=state,edit=driveEdit,group=row.payload.group;
+ if(!equalStudy(syncReviewIdentity(previous),row.payload.identity)||!equalStudy(syncReviewSlice(previous,group),current))throw Error('Os dados mudaram. Reabra a conferência.');
+ const next=structuredClone(previous);
+ let after=choice==='blocks'&&group==='week'?syncReviewWeekMix(current,row.payload.alternatives,choices):
+  choice==='0'||choice==='1'?structuredClone(row.payload.alternatives[Number(choice)]):structuredClone(current);
+ if(!['blocks','0','1','keep'].includes(choice))throw Error('Escolha inválida.');
+ if(group!=='week'&&choice!=='keep'){
+  const prior=row.payload.alternatives[row.provisional];
+  if(!equalStudy(current,prior))after=syncReviewRebase(prior,current,after,group);
+ }
+ if(group==='week'&&choice!=='keep'){
+  // Historic routes can be viewed but never replace a different current day
+  // wholesale. The block chooser can explicitly apply overlapping days.
+  for(const [i,p] of after.plans.entries())if(p.week){
+   if(!current.plans[i].week||p.week.start!==current.plans[i].week.start)throw Error('Datas diferentes. Use as escolhas por bloco ou mantenha as duas versões.');
+   // While a conflict is visible, a choice keeps the current signature if
+   // it belongs to the same rolling window. A linked timer must still pass.
+   p.week.sig=weekSignature(previous.plans[i],scheduleConfig(previous.plans[i]),previous.plans[i].mentor?.pause)
+  }
+ }
+ syncReviewProject(next,group,after);
+ if(group==='week')syncReviewSafeWeek(next,previous);
+ // Generic history choices may change a provisional total only on this
+ // explicit in-app action. Do not choose while a timer is live.
+ if(group==='history'&&choice!=='keep'){
+  if(previous.freeTimer||previous.plans.some(p=>p.timer))throw Error('Finalize o cronômetro antes de ajustar tempo e histórico.');
+  if(!await mentorCloud.reviewTimeAllowed(next))throw Error('A versão diverge de um recibo de sessão confirmado. Ambas permanecem guardadas; não será recontado tempo.');
+ }
+ const capture=next.syncReviews.find(x=>x.id===row.id);if(!capture)throw Error('Registro de ajuste indisponível.');
+ const parents=syncReviewHeads(next.syncReviews,capture).map(x=>x.id).sort();
+ next.syncReviews=mergeSyncReviews(next.syncReviews,[{id:crypto.randomUUID(),kind:'decision',captureId:row.id,parents,action:choice==='keep'?'keep':'apply',before:current,after:structuredClone(after)}]);
+ await commitStudyReplacement(next,{previous,edit,syncReviewDecision:group==='history'?row.id:false})
+}
+async function syncReviewUndo(id){
+ const previous=state,edit=driveEdit,row=previous.syncReviews?.find(c=>c.kind==='capture'&&c.id===id);if(!row)return;
+ const heads=syncReviewHeads(previous.syncReviews,row);
+ if(heads.length!==1||heads[0].action==='undo')throw Error('Este ajuste já está pendente ou tem decisões concorrentes.');
+ const event=heads[0],group=row.payload.group;
+ if(!equalStudy(syncReviewIdentity(previous),row.payload.identity)||!equalStudy(syncReviewSlice(previous,group),event.after))throw Error('O conjunto recebeu novas alterações. As versões antigas continuam preservadas na conferência; não sobrescreveremos seus estudos.');
+ const next=structuredClone(previous);
+ syncReviewProject(next,group,event.before);
+ if(group==='week')syncReviewSafeWeek(next,previous);
+ if(group==='history'){
+  if(previous.freeTimer||previous.plans.some(p=>p.timer))throw Error('Finalize o cronômetro antes de desfazer.');
+  if(!await mentorCloud.reviewTimeAllowed(next))throw Error('O ajuste não pode contrariar um recibo de sessão confirmado.');
+ }
+ next.syncReviews=mergeSyncReviews(next.syncReviews,[{id:crypto.randomUUID(),kind:'decision',captureId:id,parents:[event.id],action:'undo',before:event.after,after:event.before}]);
+ await commitStudyReplacement(next,{previous,edit,syncReviewDecision:group==='history'?row.id:false})
+}
+
 function weekView(){
  const days=weekly(),ts=topics(),p=plan(),ctx=planningContext(studyItems()),timePlan=weekTimePlan(p,days),reviews=weekReviewPlan(p,days);
  if(pilotObserve(p,days[0])===false)showStorage('Não foi possível atualizar o acompanhamento local.');
- return '<div class="between"><div><p class="tag">Mentor · '+esc(p.name)+'</p><h1>Minha semana</h1></div>'+btn('Mentor','mentorOpen')+btn('Ajustar disponibilidade','weekEdit')+' '+btn('Estratégia','priorityEdit')+'</div><p class="sub">Próximos 7 dias · '+esc(p.ref)+'</p><section class="box" id="weekTimePlan"><h2>Meta e tempo disponível</h2><p><strong>'+timePlan.goal.minutes+' min/dia</strong> · '+(timePlan.goal.personal?'Sua meta pessoal':'Sugestão padrão (nenhuma meta pessoal definida)')+'</p><p><strong>'+timePlan.available+' min</strong> disponíveis nos próximos 7 dias'+(p.capacity?'':' · disponibilidade ainda não informada')+'</p><p><strong>'+timePlan.lessons+' aulas médias de ~'+weekAverageLesson+' min</strong> cabem no tempo disponível, antes das revisões; estimativa, não é uma meta nem altera os blocos.</p><p>Revisões programadas usam parte do tempo; as extras opcionais podem passar dele. Ambas respeitam o teto diário proporcional; vencidas mais antigas primeiro em cada fila.</p>'+(reviews.pending.length?'<p><strong>'+reviews.pending.length+' revisões pendentes além desta previsão.</strong> Elas continuam disponíveis e serão reavaliadas nos próximos dias.</p>':'')+'</section>'+pilotPanel(p)+days.map((d,i)=>'<section class="weekDay"><div class="dateTile"><b>'+localDay(d.date).getDate()+'</b><small>'+dayNames[localDay(d.date).getDay()]+'</small></div><div><h3>'+(i===0?'Hoje':dayNames[localDay(d.date).getDay()])+'</h3><small>'+timePlan.rows[i].capacity+' min disponíveis · '+timePlan.rows[i].lessons+' aulas médias antes das revisões · teto de revisões '+reviews.rows[i].cap+' min</small>'+(d.slots.length?d.slots.map((s,j)=>{const t=ts.find(t=>t.id===s.id);return '<div class="weekSlot"><div><small>'+esc(Mentor.activityLabel(s)+(s.distribution?' · '+s.distribution:''))+' · '+esc(t?.subject||'Assunto')+' · '+s.min+' min'+(j<d.slots.length-1&&s.min>=40?' · pausa sugerida 5–10 min':'')+'</small><strong>'+esc(t?.name||'')+'</strong>'+(s.resumed?'<small>Retomada</small>':s.requested?'<small>Reestudo solicitado</small>':s.recovered?'<small>Reposição</small>':'')+(Mentor.practicePlan(s)?'<small>'+esc(Mentor.practicePlan(s))+'</small>':'')+(t?'<small>'+esc(priorityReason(t,ctx))+'</small>':'')+'</div>'+((state.freeTimer||state.plans.some(p=>p.timer))||s.review&&i!==0?'':btn(i?'▶ Antecipar hoje':'▶ Iniciar',s.review?'focusReview':'focus',JSON.stringify([s.id,d.date,j])))+(i?'':' '+btn(s.done?'✓ Bloco feito':'Marcar bloco feito','weekDone',i+','+j))+'</div>'}).join(''):'<small>Dia livre</small>')+(reviews.rows[i].extra.length?'<p><strong>Revisões extras sugeridas</strong></p>'+reviews.rows[i].extra.map(r=>'<div class="weekSlot"><div><small>'+r.min+' min · '+(r.due<d.date?'Vencida desde '+esc(r.due):'Vence em '+esc(r.due))+'</small><strong>'+esc(ts.find(t=>t.id===r.id)?.name||'Assunto')+'</strong></div>'+(!i?'<div class="actions">'+(!state.freeTimer&&!state.plans.some(p=>p.timer)?btn('Iniciar revisão','reviewReminderStart',r.id,true):'')+btn('Já revisei','reviewReminderDone',r.id)+btn('Pular hoje','reviewReminderSkip',r.id)+'</div>':'')+'</div>').join(''):'')+'</div></section>').join('')
+ return syncReviewPanel(true)+'<div class="between"><div><p class="tag">Mentor · '+esc(p.name)+'</p><h1>Minha semana</h1></div>'+btn('Mentor','mentorOpen')+btn('Ajustar disponibilidade','weekEdit')+' '+btn('Estratégia','priorityEdit')+'</div><p class="sub">Próximos 7 dias · '+esc(p.ref)+'</p><section class="box" id="weekTimePlan"><h2>Meta e tempo disponível</h2><p><strong>'+timePlan.goal.minutes+' min/dia</strong> · '+(timePlan.goal.personal?'Sua meta pessoal':'Sugestão padrão (nenhuma meta pessoal definida)')+'</p><p><strong>'+timePlan.available+' min</strong> disponíveis nos próximos 7 dias'+(p.capacity?'':' · disponibilidade ainda não informada')+'</p><p><strong>'+timePlan.lessons+' aulas médias de ~'+weekAverageLesson+' min</strong> cabem no tempo disponível, antes das revisões; estimativa, não é uma meta nem altera os blocos.</p><p>Revisões programadas usam parte do tempo; as extras opcionais podem passar dele. Ambas respeitam o teto diário proporcional; vencidas mais antigas primeiro em cada fila.</p>'+(reviews.pending.length?'<p><strong>'+reviews.pending.length+' revisões pendentes além desta previsão.</strong> Elas continuam disponíveis e serão reavaliadas nos próximos dias.</p>':'')+'</section>'+pilotPanel(p)+days.map((d,i)=>'<section class="weekDay"><div class="dateTile"><b>'+localDay(d.date).getDate()+'</b><small>'+dayNames[localDay(d.date).getDay()]+'</small></div><div><h3>'+(i===0?'Hoje':dayNames[localDay(d.date).getDay()])+'</h3><small>'+timePlan.rows[i].capacity+' min disponíveis · '+timePlan.rows[i].lessons+' aulas médias antes das revisões · teto de revisões '+reviews.rows[i].cap+' min</small>'+(d.slots.length?d.slots.map((s,j)=>{const t=ts.find(t=>t.id===s.id);return '<div class="weekSlot"><div><small>'+esc(Mentor.activityLabel(s)+(s.distribution?' · '+s.distribution:''))+' · '+esc(t?.subject||'Assunto')+' · '+s.min+' min'+(j<d.slots.length-1&&s.min>=40?' · pausa sugerida 5–10 min':'')+'</small><strong>'+esc(t?.name||'')+'</strong>'+(s.resumed?'<small>Retomada</small>':s.requested?'<small>Reestudo solicitado</small>':s.recovered?'<small>Reposição</small>':'')+(Mentor.practicePlan(s)?'<small>'+esc(Mentor.practicePlan(s))+'</small>':'')+(t?'<small>'+esc(priorityReason(t,ctx))+'</small>':'')+'</div>'+((state.freeTimer||state.plans.some(p=>p.timer))||s.review&&i!==0?'':btn(i?'▶ Antecipar hoje':'▶ Iniciar',s.review?'focusReview':'focus',JSON.stringify([s.id,d.date,j])))+(i?'':' '+btn(s.done?'✓ Bloco feito':'Marcar bloco feito','weekDone',i+','+j))+'</div>'}).join(''):'<small>Dia livre</small>')+(reviews.rows[i].extra.length?'<p><strong>Revisões extras sugeridas</strong></p>'+reviews.rows[i].extra.map(r=>'<div class="weekSlot"><div><small>'+r.min+' min · '+(r.due<d.date?'Vencida desde '+esc(r.due):'Vence em '+esc(r.due))+'</small><strong>'+esc(ts.find(t=>t.id===r.id)?.name||'Assunto')+'</strong></div>'+(!i?'<div class="actions">'+(!state.freeTimer&&!state.plans.some(p=>p.timer)?btn('Iniciar revisão','reviewReminderStart',r.id,true):'')+btn('Já revisei','reviewReminderDone',r.id)+btn('Pular hoje','reviewReminderSkip',r.id)+'</div>':'')+'</div>').join(''):'')+'</div></section>').join('')
 }
 function watch(p=plan()){
  const t=p.timer;if(!t)return null;
@@ -6621,7 +6769,150 @@ let driveSyncPaused=false,driveConflict=false;
 let driveLoginGeneration=0,driveLoginPending=false;
 const driveCache=new Map();
 const equalStudy=(a,b)=>a===b||JSON.stringify(a)===JSON.stringify(b);
+// Append-only reconciliation evidence. This is ordinary state metadata,
+// encoded by the existing bank and Drive snapshot format; no new storage schema.
+// Captures and decisions are immutable. Even an older snapshot must not remove them.
+function mergeSyncReviews(...lists){
+ const rows=new Map();
+ for(const list of lists){
+  if(list===undefined)continue;
+  if(!Array.isArray(list))throw Error('Histórico de ajustes inválido.');
+  for(const row of list){
+   if(!row||typeof row.id!=='string'||!['capture','decision'].includes(row.kind))throw Error('Histórico de ajustes inválido.');
+   if(rows.has(row.id)&&!equalStudy(rows.get(row.id),row))throw Error('Histórico de ajustes divergente.');
+   rows.set(row.id,row);
+  }
+ }
+ return [...rows.values()].sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0)
+}
+function withSyncReviews(snapshot,archive){
+ const out={},ledgers=[];
+ for(const [key,value] of Object.entries(snapshot)){
+  if(key==='syncReviews')continue;
+  if(key==='declaredScores'||key==='scoreActions')ledgers.push([key,value]);else out[key]=value
+ }
+ out.syncReviews=archive;
+ for(const [key,value] of ledgers)out[key]=value;
+ return out
+}
+function reviewGroups(){
+ // A field is never resolved solely by its error string. Linked state is
+ // isolated as a dependency group, with both exact values and a provisional view.
+ return {
+  week:{root:[],plan:['week']},
+  history:{root:['logs','freeTimer','freeFocusHistory','declaredScores','scoreActions','reviewDays'],plan:['week','timer','focusHistory','discardedTimers','declaredReceipts','stages','sessionChecks','studyReviewDays','theoryDays','studyReviewDeferrals','journey','journeyClosed','dayChange']},
+  practice:{root:['cards','myQuestions','myPairs'],plan:['quizHistory','quizExposures','trialQuizDays','ankiGroups','ankiPaths','seenStarters','trialOwner']},
+  material:{root:['notes'],plan:['materials','readingMaterials','resumePoints','hiddenLessons','hideCourseSuggestions']},
+  simulations:{root:[],plan:['externalMocks']},
+  settings:{root:['onboarded','mentor28Reports'],plan:['localIds','own','setupOnly','archived','capacity','studyGoalMinutes','mentor','priorityConfig','weights','unknown','incidence','minimums','practiceOnly','restDays','post26','edital','examWeights','examRules','mentor28','ref','officialATRFB']},
+ }
+}
+function syncReviewIdentity(x){return x.plans.map(p=>({name:p.name,ids:p.ids}))}
+function syncReviewSlice(x,group){
+ const spec=reviewGroups()[group];if(!spec)throw Error('Grupo de ajuste desconhecido.');
+ const fields=(obj,keys)=>Object.fromEntries(keys.filter(k=>Object.hasOwn(obj,k)).map(k=>[k,obj[k]]));
+ return {root:fields(x,spec.root),plans:x.plans.map(p=>fields(p,spec.plan))}
+}
+function syncReviewProject(x,group,value){
+ const spec=reviewGroups()[group];if(!spec||!value||value.plans.length!==x.plans.length)throw Error('Grupo de ajuste incompatível.');
+ const set=(obj,keys,from)=>{for(const k of keys){if(Object.hasOwn(from,k))obj[k]=structuredClone(from[k]);else delete obj[k]}};
+ set(x,spec.root,value.root);
+ for(const [i,p] of x.plans.entries())set(p,spec.plan,value.plans[i]);
+ return x
+}
+function syncReviewTimerSafe(x,source){
+ // When the published projection includes a timer, its referenced block
+ // must remain an exact local route witness, including legacy pending order.
+ const key=s=>JSON.stringify([s.id,s.min,!!s.review,!!s.mixed,!!s.discursive,!!s.recovered,...(s.activity?[s.activity]:[])]);
+ for(const [i,p] of x.plans.entries()){
+  const t=p.timer;if(!t)continue;
+  const pending=w=>w?.days?.find(d=>d.date===t.date)?.slots?.filter(s=>s.id===t.id&&!s.done&&!!s.review===!!t.review)||[];
+  if(t.block===null)continue;
+  if(t.block===undefined){
+   const origins=source.filter(s=>equalStudy(s.plans[i]?.timer,t));
+   if(!origins.length||!origins.every(s=>equalStudy(pending(s.plans[i].week),pending(p.week))))return false;
+   continue
+  }
+  const w=p.week,ref=t.block,slot=w?.days?.find(d=>d.date===t.date)?.slots?.[ref.index];
+  if(!slot||w.sig!==ref.sig||slot.id!==t.id||key(slot)!==ref.key)return false;
+  const origins=source.filter(s=>equalStudy(s.plans[i]?.timer,t)).map(s=>s.plans[i].week?.days?.find(d=>d.date===t.date)?.slots?.[ref.index]);
+  if(!origins.length||!origins.every(s=>s&&equalStudy(Object.entries(s).sort(),Object.entries(slot).sort())))return false;
+ }
+ return true
+}
+function syncReviewRouteSafe(snapshot){
+ return snapshot.plans.every(p=>{
+  const ids=(p.week?.days||[]).flatMap(d=>d.slots.map(s=>s.partId).filter(Boolean));
+  return new Set(ids).size===ids.length
+ })
+}
+async function isolateCloudHistory(base,local,remote,preferLocalHistory=false){
+ const sources=[base,local,remote],clone=x=>structuredClone(x);
+ if(!base||!sources.every(x=>x&&Array.isArray(x.plans))||!equalStudy(syncReviewIdentity(base),syncReviewIdentity(local))||!equalStudy(syncReviewIdentity(base),syncReviewIdentity(remote)))throw Error('Conflito de identidade: cópias preservadas.');
+ const audit=auditCloudConflicts(...sources);
+  let groups=new Set(),spec=reviewGroups();
+ for(const f of audit.independentFields){
+  const g=Object.keys(spec).find(k=>spec[k].root.includes(f)||spec[k].plan.includes(f));
+  if(!g)throw Error('Conflito de dependência não comprovada.');
+  groups.add(g)
+ }
+ if(!groups.size)throw Error('Conflito de dependência não comprovada.');
+ if(groups.has('history'))groups.delete('week');
+ // A topic/objective semantic edit with a concurrent dependent edit is
+ // not automatically projected. The released scope requires stable identities.
+ const archives=mergeSyncReviews(...sources.map(s=>s.syncReviews));
+ const records=[];
+ for(const group of [...groups].sort()){
+  const [prior,l,r]=sources.map(s=>syncReviewSlice(s,group));
+  const ordered=[l,r].sort((a,b)=>JSON.stringify(a)<JSON.stringify(b)?-1:JSON.stringify(a)>JSON.stringify(b)?1:0);
+  const payload={group,identity:syncReviewIdentity(base),base:prior,alternatives:ordered};
+  const id=await digest(JSON.stringify(payload));
+  const existing=archives.find(a=>a.id===id);
+  if(existing&&(!equalStudy(existing.payload,payload)||existing.kind!=='capture'))throw Error('Histórico de ajustes divergente.');
+  records.push(existing||{id,kind:'capture',payload})
+ }
+ // Try only existing exact projections, never construct an artificial
+ // live record or concatenate conflicting durations. The archive is atomic
+ // with the surviving data, and only the original CAS can publish it.
+ const n=records.length;if(n>6)throw Error('Dependências simultâneas demais.');
+ const options=records.map(row=>{
+  if(row.provisional!==undefined)return [row.provisional];
+  if(row.payload.group==='week')return [0,1,2];
+  if(row.payload.group==='history'&&preferLocalHistory){
+   const i=row.payload.alternatives.findIndex(a=>equalStudy(a,syncReviewSlice(local,'history')));
+   if(i>=0)return [i,1-i]
+  }
+  return [0,1]
+ });
+ const combinations=options.reduce((acc,list)=>acc.flatMap(a=>list.map(i=>[...a,i])),[[]]);
+ for(const indices of combinations){
+  const copies=sources.map(clone);
+  records.forEach((row,i)=>{const choice=indices[i]===2?row.payload.base:row.payload.alternatives[indices[i]];copies.forEach(x=>syncReviewProject(x,row.payload.group,choice))});
+  try{
+   const next=mergeCloudHistory(...copies,true);
+   if(!syncReviewRouteSafe(next)||!syncReviewTimerSafe(next,sources))continue;
+   const captured=records.map((row,i)=>row.provisional===undefined?{...row,provisional:indices[i]}:row);
+   return withSyncReviews(next,mergeSyncReviews(archives,captured))
+  }catch{}
+ }
+ throw Error('Dependências sem projeção íntegra.')
+}
+function syncReviewHeads(archive,capture){
+ const events=(archive||[]).filter(x=>x.kind==='decision'&&x.captureId===capture.id);
+ const parents=new Set(events.flatMap(e=>e.parents||[]));
+ return events.filter(e=>!parents.has(e.id))
+}
+function syncReviewPending(snapshot){
+ return (snapshot?.syncReviews||[]).filter(c=>c.kind==='capture'&&(!syncReviewHeads(snapshot.syncReviews,c).length||syncReviewHeads(snapshot.syncReviews,c).length!==1||syncReviewHeads(snapshot.syncReviews,c)[0].action==='undo'))
+}
+function syncReviewLabel(group){return ({week:'Semana',history:'Tempo e histórico',practice:'Prática e cartões',material:'Materiais',simulations:'Simulados',settings:'Configurações'})[group]||'Dados'}
+
 function driveMerge(base,left,right,path='estudos'){
+ if(path==='estudos'&&[base,left,right].some(x=>x?.syncReviews)){
+  const strip=x=>{if(!x)return x;const {syncReviews,...rest}=x;return rest};
+  return withSyncReviews(driveMerge(strip(base),strip(left),strip(right)),mergeSyncReviews(base?.syncReviews,left?.syncReviews,right?.syncReviews))
+ }
+
  // Immutable external references and their undo tombstones form an independent ledger.
  if(path==='declaredScores'){
   const rows=new Map();
@@ -6841,10 +7132,35 @@ function unpackMentor28(s){
  }
  return s;
 }
+// The Drive legacy snapshots may still contain the pre-review alternative.
+// Reuse evidence already committed in the bank, only when the other copy
+// has the exact archived value, no review record, and the same objective.
+// Never manufacture a new Drive review or choose over a newer divergent edit.
+function mergeReviewedDrive(base,left,right){
+ const sources=[base,left,right];
+ if(!sources.every(x=>x&&Array.isArray(x.plans))||!equalStudy(syncReviewIdentity(base),syncReviewIdentity(left))||!equalStudy(syncReviewIdentity(base),syncReviewIdentity(right)))return driveMerge(base,left,right);
+ const [b,l,r]=sources.map(x=>structuredClone(x)),archive=mergeSyncReviews(base.syncReviews,left.syncReviews,right.syncReviews);
+ let projected=false;const projectedGroups=new Set();
+ for(const capture of archive.filter(e=>e.kind==='capture')){
+  if(base.syncReviews?.some(x=>x.id===capture.id))continue;
+  const leftHas=left.syncReviews?.some(x=>x.id===capture.id),rightHas=right.syncReviews?.some(x=>x.id===capture.id);
+  if(!!leftHas===!!rightHas||!equalStudy(capture.payload.identity,syncReviewIdentity(base)))continue;
+  const group=capture.payload.group,known=[capture.payload.base,...capture.payload.alternatives];
+  const [older,newer]=leftHas?[right,left]:[left,right];
+  if(!known.some(v=>equalStudy(v,syncReviewSlice(older,group)))||!known.some(v=>equalStudy(v,syncReviewSlice(base,group))))continue;
+  const current=syncReviewSlice(newer,group);
+  if(group==='history'&&projectedGroups.has('week')||group==='week'&&projectedGroups.has('history'))throw Error('Dependências do Drive requerem conferência; cópias preservadas.');
+  projectedGroups.add(group);
+  syncReviewProject(b,group,current);syncReviewProject(l,group,current);syncReviewProject(r,group,current);projected=true;
+ }
+ const result=driveMerge(b,l,r);
+ if(projected&&(!syncReviewRouteSafe(result)||!syncReviewTimerSafe(result,sources)))throw Error('Ajuste do Drive requer conferência; cópias preservadas.');
+ return result
+}
 function driveWorkerMain(){
  let localSnapshot;
  function merge(base,left,right){
-  const merged=driveMerge(base,left,right);
+  const merged=[base,left,right].some(x=>x?.syncReviews?.length)?mergeReviewedDrive(base,left,right):driveMerge(base,left,right);
   return {merged,sameLocal:equalStudy(merged,left),sameRemote:equalStudy(merged,right)};
  }
  self.onmessage=async ({data:{operation,args}})=>{
@@ -6865,7 +7181,7 @@ function driveWorkerMain(){
  };
 }
 function openDriveWorker(){
- const source='const equalStudy='+equalStudy.toString()+';\n'+packMentor28.toString()+'\n'+mergeMentor28.toString()+'\n'+driveMerge.toString()+'\n('+driveWorkerMain.toString()+')();';
+ const source='const equalStudy='+equalStudy.toString()+';\n'+packMentor28.toString()+'\n'+mergeMentor28.toString()+'\n'+[mergeSyncReviews,withSyncReviews,reviewGroups,syncReviewIdentity,syncReviewSlice,syncReviewProject,syncReviewTimerSafe,syncReviewRouteSafe,mergeReviewedDrive].map(f=>f.toString()).join('\n')+'\n'+driveMerge.toString()+'\n('+driveWorkerMain.toString()+')();';
  const url=URL.createObjectURL(new Blob([source],{type:'text/javascript'}));
  let worker;
  try{worker=new Worker(url)}catch(e){URL.revokeObjectURL(url);throw e}
@@ -7716,12 +8032,21 @@ function scheduleSave(snapshot,baseOverride,resetPanel=false){
  const job=studyQueue.then(async()=>{if(storageBlocked||!studyDB)throw Error('Estudos em proteção: a gravação local está indisponível. Exporte as cópias disponíveis e reabra o aplicativo.');const base=baseOverride===undefined?driveBase:baseOverride;await dbWrite(copy,base,owners,resetPanel)});
  studyQueue=job.catch(e=>{storageBlocked=true;showStorage(e.message+' Os dados em memória continuam disponíveis para exportar em Estudos em proteção.');}).finally(()=>{pendingWrites--});job.then(()=>{void autoStudyCheckpoint(copy)},()=>{});return job;
 }
-async function commitStudyReplacement(next,{previous=state,edit=driveEdit,base,keepSubjectView=false,resetPanel=false}={}){
+async function commitStudyReplacement(next,{previous=state,edit=driveEdit,base,keepSubjectView=false,resetPanel=false,syncReviewDecision=false}={}){
  if(storageBlocked||studyReplacementBusy)throw Error('A gravação local está bloqueada ou há outra alteração em andamento.');
  if(state!==previous||driveEdit!==edit)throw Error('O histórico mudou. Confira os dados e tente novamente.');
  const candidate=validate(structuredClone(next));
- if(previous.scoreActions)candidate.scoreActions=driveMerge([],previous.scoreActions,candidate.scoreActions,'scoreActions');
- if(previous.declaredScores)candidate.declaredScores=driveMerge([],previous.declaredScores,candidate.declaredScores,'declaredScores');
+ if(syncReviewDecision){
+  const capture=previous.syncReviews?.find(r=>r.kind==='capture'&&r.id===syncReviewDecision&&r.payload.group==='history');
+  const event=candidate.syncReviews?.find(r=>r.kind==='decision'&&r.captureId===syncReviewDecision&&!previous.syncReviews.some(x=>x.id===r.id));
+  if(!capture||!event||!equalStudy(event.before,syncReviewSlice(previous,'history'))||!equalStudy(event.after,syncReviewSlice(candidate,'history')))throw Error('Ajuste sem registro íntegro de recuperação.');
+  const unaffected=structuredClone(candidate);syncReviewProject(unaffected,'history',event.before);delete unaffected.syncReviews;
+  const original={...previous};delete original.syncReviews;
+  if(!equalStudy(unaffected,original))throw Error('A escolha mudaria dados fora do conjunto em revisão.');
+ }
+ if(previous.syncReviews)candidate.syncReviews=mergeSyncReviews(previous.syncReviews,candidate.syncReviews);
+ if(!syncReviewDecision&&previous.scoreActions)candidate.scoreActions=driveMerge([],previous.scoreActions,candidate.scoreActions,'scoreActions');
+ if(!syncReviewDecision&&previous.declaredScores)candidate.declaredScores=driveMerge([],previous.declaredScores,candidate.declaredScores,'declaredScores');
  const before=structuredClone(previous),previousBase=base===undefined?undefined:driveBase;
  studyReplacementBusy=true;const unlock=lockStudyEditing();
  try{
@@ -7869,6 +8194,13 @@ async function preserveBeforeUpgrade(record){
 window.addEventListener('beforeunload',e=>{if(pendingWrites||storageBlocked){e.preventDefault();e.returnValue=''}});
 
 function validate(x){
+ if(x?.syncReviews!==undefined){
+  const archive=mergeSyncReviews(x.syncReviews);
+  if(archive.length!==x.syncReviews.length||archive.some(row=>row.kind==='capture'?
+   !/^[a-f0-9]{64}$/.test(row.id)||!Object.hasOwn(reviewGroups(),row.payload?.group)||!(row.payload?.group==='week'?[0,1,2]:[0,1]).includes(row.provisional)||!Array.isArray(row.payload?.identity)||!Array.isArray(row.payload?.alternatives)||row.payload.alternatives.length!==2||![row.payload.base,...row.payload.alternatives].every(v=>v?.root&&Array.isArray(v.plans)&&v.plans.length===row.payload.identity.length):
+   typeof row.captureId!=='string'||!Array.isArray(row.parents)||!['apply','keep','undo'].includes(row.action)||!row.before||!row.after||!archive.some(c=>c.kind==='capture'&&c.id===row.captureId)))throw Error('Histórico de ajustes inválido.');
+ }
+
  if(x?.declaredScores!==undefined)validateDeclaredScores(x);
  if(x?.mentor28Reports)unpackMentor28(x);
  if(x?.scoreActions!==undefined&&(!Array.isArray(x.scoreActions)||!x.scoreActions.every(a=>a&&typeof a.id==='string'&&Number.isFinite(a.at)&&typeof a.reason==='string'&&typeof a.row?.id==='string'&&(!a.undo||Array.isArray(a.undo)&&a.undo.every(k=>typeof k==='string')))))throw Error('Histórico de revisões inválido.');
@@ -8706,6 +9038,8 @@ document.onclick=e=>{const b=e.target.closest('[data-act]');if(!b)return;const i
  case 'pilotExport':{
   const p=plan(),x=pilotRead(p);if(x)downloadStudyFile(JSON.stringify(pilotReport(p,x),null,2),'resumo-mentor.json');return
  }
+ case 'syncReviewOpen':syncReviewOpen(id);return;
+ case 'syncReviewUndo':void syncReviewUndo(id).catch(e=>alert(e.message));return;
  case 'weekEdit':weekEditor();return;
  case 'weekDone':{const [d,i]=id.split(',').map(Number),day=weekly()[d],slot=day?.slots[i];if(slot){
  if(day.date!==dayKey(new Date()))return;
@@ -10262,14 +10596,14 @@ window.mentorCloud=(()=>{
 
  const showLogin=()=>!enabled||loginNeeded;
  function bindOwner(owner){if(!owner)throw Error('owner');const known=smallGet(ownerKey);if(known&&known!==owner)throw Error('owner');if(!known)smallSet(ownerKey,owner);if(smallGet(ownerKey)!==owner)throw Error('auth-storage')}
- function panel(){return '<section class="box"><h2>Sincronização automática</h2><p id="syncLabel">'+esc(message)+'</p><small>Versão do aplicativo: '+syncBuild+'</small><form method="post" id="mentorSign" '+(showLogin()?'':'hidden')+'><input required type="email" autocomplete="email" placeholder="Seu e-mail" aria-label="E-mail" name="email"><input hidden name="code" inputmode="numeric" autocomplete="one-time-code" placeholder="Código do e-mail" aria-label="Código do e-mail"><button type="submit">Entrar</button></form></section>'}
+ function panel(){return syncReviewPanel(false)+'<section class="box"><h2>Sincronização automática</h2><p id="syncLabel">'+esc(message)+'</p><small>Versão do aplicativo: '+syncBuild+'</small><form method="post" id="mentorSign" '+(showLogin()?'':'hidden')+'><input required type="email" autocomplete="email" placeholder="Seu e-mail" aria-label="E-mail" name="email"><input hidden name="code" inputmode="numeric" autocomplete="one-time-code" placeholder="Código do e-mail" aria-label="Código do e-mail"><button type="submit">Entrar</button></form></section>'}
  function status(s){if(historyOnly&&/^(Conferindo com o banco|Comparando alterações|Histórico recebido|Recebendo|Enviando alterações|Preparando alterações|Alterações locais pendentes)/.test(s))return;message=s;const l=document.getElementById('syncLabel');if(l)l.textContent=s;const f=document.getElementById('mentorSign');if(f)f.hidden=!showLogin();
   const badge=document.getElementById('mentorSyncBadge');if(!badge)return;
   badge.hidden=!enabled&&!loginNeeded&&!permissionBlocked;
   const emptyBank=s==='Conectado. Ainda sem histórico no banco.';
   const mode=emptyBank||s.startsWith('Conferido com o banco')?'ok':/não autorizado|Conta diferente|Sessão não disponível|Não foi possível vincular|Históricos diferentes/.test(s)?'error':/pendente|Sem internet|Aguardando|nova tentativa automática|Tempo recebido/i.test(s)?'pending':'busy';
   const bankOnly=s.startsWith('Conferido com o banco')&&s.includes('Drive segue pausado');
-  const label=s.startsWith('Correções declaradas no banco')?'Correções OK · histórico pendente':emptyBank?'Conectado · sem histórico':bankOnly?'Banco OK · Drive pausado':mode==='ok'?'Sincronizado':mode==='error'?'Sincronização: atenção':mode==='pending'?'Sincronização pendente':'Sincronizando…';
+  const label=s.startsWith('Correções declaradas no banco')?'Correções OK · histórico pendente':emptyBank?'Conectado · sem histórico':bankOnly?'Banco OK · Drive pausado':mode==='ok'?'Sincronizado'+(syncReviewPending(state).length?(syncReviewPending(state).every(c=>c.payload.group==='week')?' · Semana: ajuste pendente':' · Ajustes pendentes'):''):mode==='error'?'Sincronização: atenção':mode==='pending'?'Sincronização pendente':'Sincronizando…';
   if(badge.dataset.status!==mode||badge.textContent!==label){badge.dataset.status=mode;badge.textContent=label}
   if(enabled&&mode!=='busy'){
    const detail=bankOnly?'Conferido com o banco · Drive segue pausado.':mode==='ok'?'Conferido com o banco':s;
@@ -10800,7 +11134,7 @@ window.mentorCloud=(()=>{
   for(const row of next.logs)if(row.origin==='cronometro'&&row.sessionId){if(newSessions.has(row.sessionId))return false;newSessions.add(row.sessionId)}
   return true
  }
- async function combine(base,local,remote,cpu){
+ async function combine(base,local,remote,cpu,allowIsolation=false,receiptProof=null){
   if(!remote)return local;
   if(!base&&empty(local))return remote;
   if(!base&&empty(remote))return local;
@@ -10809,6 +11143,8 @@ window.mentorCloud=(()=>{
    if(local.plans.length!==remote.plans.length||local.plans.some((p,i)=>p.name!==remote.plans[i].name||!equalStudy(p.ids,remote.plans[i].ids)))throw Error('different');
    base={plans:local.plans.map(p=>({name:p.name,ids:p.ids})),topics:[],logs:[],cards:[],active:local.active};
   }
+  const original=x=>({...x,plans:x.plans.map(p=>({...p,...(p.focusHistory?{focusHistory:p.focusHistory.slice()}:{})}))});
+  const originals=allowIsolation&&hasCommonBase?[base,original(local),original(remote)]:null;
   for(const [i,p] of local.plans.entries()){
    const q=remote.plans[i],b=base.plans[i];if(!q||!b||q.name!==p.name)continue;
    if(p.timer?.sessionId&&p.timer.sessionId===q.timer?.sessionId&&p.timer.id===q.timer.id&&(p.timer.liveStep||q.timer.liveStep)){
@@ -10829,7 +11165,20 @@ window.mentorCloud=(()=>{
     p.timer=q.timer=p.timer.ms>q.timer.ms?p.timer:q.timer
    }
   }
-  const merged=await cpu.run('merge',base,local,remote,hasCommonBase);
+  let merged;
+  try{merged=await cpu.run('merge',base,local,remote,hasCommonBase)}
+  catch(error){
+   if(!originals||error?.message==='sync-worker')throw error;
+   try{
+    const proven=x=>{
+     if(!receiptProof||!x.syncReviews?.some(c=>c.kind==='capture'&&c.payload.group==='history'))return true;
+     const result=focusMerge(structuredClone(x),receiptProof.events,receiptProof.old);
+     return !result.changed&&!result.conflict
+    };
+    merged=await cpu.run('isolate',...originals);
+    if(!proven(merged)){merged=await cpu.run('isolate',...originals,true);if(!proven(merged))throw error}
+   }catch{throw error}
+  }
   for(const p of merged.plans){
    if(p.timer?.sessionId&&p.focusHistory?.some(f=>f.sessionId===p.timer.sessionId)){
     if(p.timer.since||p.timer.ms>p.focusHistory.find(f=>f.sessionId===p.timer.sessionId).ms)throw Error('timer');
@@ -11230,20 +11579,21 @@ window.mentorCloud=(()=>{
   if(op==='equal')return equalStudy(...args);
   if(op==='decode')return decodeRaw(args[0]);
   if(op==='merge')return mergeCloudHistory(...args);
+  if(op==='isolate')return isolateCloudHistory(...args);
   if(op==='audit-conflicts')return auditCloudConflicts(...args);
   if(op==='paused-proof')return pausedBankUnion(...args);
   if(op==='pack')return pack(args[0]);
   if(op==='unpack')return unpackBodies(...args);
-  if(op==='prepare'){const target=encode(typeof args[0]==='string'?JSON.parse(args[0]):args[0]),changes=Object.keys(diff(args[1],target)).length;cpuPrepared=target;return {changes,blocks:changes?await pack(target):[]}}
+  if(op==='prepare'){const snapshot=typeof args[0]==='string'?JSON.parse(args[0]):args[0];for(const row of snapshot.syncReviews||[])if(row.kind==='capture'&&row.id!==await digest(JSON.stringify(row.payload)))throw Error('Histórico de ajustes inválido.');const target=encode(snapshot),changes=Object.keys(diff(args[1],target)).length;cpuPrepared=target;return {changes,blocks:changes?await pack(target):[]}}
   if(op==='prepared'){const target=cpuPrepared;cpuPrepared=undefined;return target}
   throw Error('invalid')
  }
  const yieldSyncUi=()=>new Promise(ok=>setTimeout(ok,0));
  function openCloudCpu(){
-  const source='let cpuPrepared;const utf=new TextEncoder(),equalStudy='+equalStudy.toString()+';\n'+[digest,encode,decodeRaw,diff,pack,unpackBodies,mergeMentor28,driveMerge,canonicalFocusOrder,mergeCloudHistory,pausedBankUnion,auditCloudConflicts,cpuOperation].map(f=>f.toString()).join('\n')+'\nself.onmessage=async({data:{op,args}})=>{try{self.postMessage({value:await cpuOperation(op,args)})}catch(e){self.postMessage({error:e.message||"invalid"})}}';
+  const source='let cpuPrepared;const utf=new TextEncoder(),equalStudy='+equalStudy.toString()+';\n'+[digest,encode,decodeRaw,diff,pack,unpackBodies,mergeMentor28,mergeSyncReviews,withSyncReviews,reviewGroups,syncReviewIdentity,syncReviewSlice,syncReviewProject,syncReviewTimerSafe,syncReviewRouteSafe,isolateCloudHistory,driveMerge,canonicalFocusOrder,mergeCloudHistory,pausedBankUnion,auditCloudConflicts,cpuOperation].map(f=>f.toString()).join('\n')+'\nself.onmessage=async({data:{op,args}})=>{try{self.postMessage({value:await cpuOperation(op,args)})}catch(e){self.postMessage({error:e.message||"invalid"})}}';
   let worker,url;
   try{url=URL.createObjectURL(new Blob([source],{type:'text/javascript'}));worker=new Worker(url)}
-  catch(e){if(url)URL.revokeObjectURL(url);return {run:async(op,...args)=>{await yieldSyncUi();/* Match Worker isolation: merge may normalize its inputs before throwing. */return cpuOperation(op,op==='merge'?structuredClone(args):args)},close(){cpuPrepared=undefined}}}
+  catch(e){if(url)URL.revokeObjectURL(url);return {run:async(op,...args)=>{await yieldSyncUi();/* Match Worker isolation: merge may normalize its inputs before throwing. */return cpuOperation(op,['merge','isolate'].includes(op)?structuredClone(args):args)},close(){cpuPrepared=undefined}}}
   return {
    async run(op,...args){await yieldSyncUi();return new Promise((resolve,reject)=>{
     let timer;
@@ -11310,7 +11660,7 @@ window.mentorCloud=(()=>{
   // conflicts must survive. Re-read the manifest before reporting confirmation.
   schedule(300);return true
  }
- const syncBuild='20261230-week-legacy-proof1';
+ const syncBuild='20261230-isolated-review1';
  let syncDiagnostic=null,historyOnly=false,historyBlock=null;
  function stopHistorySync(reason,detail={}){
   historyOnly=reason==='declared-only';historyBlock=historyOnly?{generation:studyRev,revision:detail.remoteRevision,edit:typeof driveEdit==='number'?driveEdit:null,paused:detail.paused}:null;loopStopped=!historyOnly;clearTimeout(clock);waiting=false;confirmed=partialProof=null;
@@ -11474,7 +11824,7 @@ function schedule(delay=300){if(loopStopped)return;clearTimeout(clock);clock=set
      const prior=syncDiagnostic?.combinePhase?{phase:syncDiagnostic.combinePhase,field:syncDiagnostic.combineField,weekBlock:syncDiagnostic.weekBlock,weekDetail:syncDiagnostic.weekDetail,...(syncDiagnostic.auditStatus?{audit:{auditStatus:syncDiagnostic.auditStatus,independentFields:syncDiagnostic.independentFields,weekFacts:syncDiagnostic.weekFacts,integrityFlags:syncDiagnostic.integrityFlags}}:{})}:undefined;
      if(!await correctionOnly(syncDiagnostic?.blockedBy,prior))stopHistorySync('combine',{remoteRevision:remote.revision,sessionConflict:session.conflict,paused:pausedBank,baseRevision:saved.revision,combineDetail:prior});return
     }
-    next=await combine(base,remote.revision?structuredClone(local):local,pausedBank&&cloud?structuredClone(cloud):cloud,cpu)
+    next=await combine(base,remote.revision?structuredClone(local):local,pausedBank&&cloud?structuredClone(cloud):cloud,cpu,!pausedBank&&!session.conflict,{events:session.events,old:focusSaved.events})
    }catch(e){
     const detail=e?.message==='sync-worker'?undefined:e?.mergeDetail||combineFailure(e,cloud?'merge':'validate');
     if(detail&&base&&cloud){
@@ -11579,7 +11929,13 @@ function schedule(delay=300){if(loopStopped)return;clearTimeout(clock);clock=set
   confirmed=partialProof=null;
   if(enabled&&!loginNeeded&&!permissionBlocked)status(navigator.onLine?'Alterações locais pendentes.':'Sem internet. Envio pendente neste aparelho.')
  }
- return {start,written,pending,panel,take,pulse,mirrorView,activeMirror,connected:()=>enabled,shellIdle:()=>!working&&!liveBusy&&!taking&&!loginWorking&&!applying}
+ async function reviewTimeAllowed(snapshot){
+  const stored=await studyCheckpointRead(key+'.focus');
+  const events={...stored?.events,...liveRows};
+  const result=focusMerge(structuredClone(snapshot),events,stored?.events||{});
+  return !result.changed&&!result.conflict
+ }
+ return {start,written,pending,panel,take,pulse,mirrorView,activeMirror,reviewTimeAllowed,connected:()=>enabled,shellIdle:()=>!working&&!liveBusy&&!taking&&!loginWorking&&!applying}
 })();
 
 
