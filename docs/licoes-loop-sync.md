@@ -10,7 +10,7 @@ Base: 0168f439da6035fbe25efd73c8f7b95c7b078832. Não homologada no aparelho. Nã
 - Pronto exige caminho real Praticar → loop → botão → sincronizado, preservando 9/766 PLN, 121/138, 15/20 e as duas questões uma única vez. Laboratório não é homologação.
 
 ## Alteração
-Contenção na sessão e diagnóstico local com lista fechada de campos. Botão apenas exibe JSON, sem sync e sem envio. Combine falhando e paused-proof recusando param antes de correctionOnly. Conflito de sessão também pausa. SW entrega HTML sem patchLoop, cache diagnostic1.
+Contenção na sessão e diagnóstico local com lista fechada de campos. Botão apenas exibe JSON, sem sync e sem envio. Combine falhando e paused-proof recusando tentam o ledger independente existente. Quando ele confirma, historyOnly impede novas conciliações completas e mantém a troca do ledger. Sem ledger reconciliável, a pausa é total. Conflito de sessão também pausa. SW entrega HTML sem patchLoop, cache diagnostic1.
 A pausa não persiste após recarregar. O espelhamento de tempo permanece independente. A candidata NÃO resolve a divergência do histórico nem comprova sincronização completa.
 O ramo paused-proof que lança exceção (em vez de retornar false) ainda segue o tratamento externo existente: limitação a investigar antes de homologar.
 
@@ -42,3 +42,8 @@ Limitações: não clica a UI Praticar, não usa IndexedDB real, não realiza RP
 - [ ] Contagens e duas questões preservadas uma única vez.
 - [ ] Caminho real chega a sincronizado após resolver a causa revelada.
 - [ ] Aprovação explícita do usuário antes de merge/publicação.
+
+## Lição da regressão detectada no PR
+Pausar antes de correctionOnly bloqueia correções declaradas e seu desfazer durante conflito independente nos cartões. O contrato de navegador QA_UNRELATED detectou o que o laboratório inicial não cobria. Preservamos esse contrato integralmente. A candidata agora separa pausa da conciliação completa (historyOnly) de parada total (loopStopped). O ledger continua usando merge por ID e tombstones existentes, sem escolher vencedor para cartões divergentes nem substituir logs de questões. O teste comportamental verifica um merge completo, uma aplicação por ID e propagação posterior de desfazer; Chromium verifica armazenamento e banco simulados reais do aplicativo.
+
+O estado 9/766 PLN, 121/138, 15/20 e as duas questões são referências obrigatórias no aparelho, não garantias comprovadas por dados sintéticos. Nenhuma instalação/publicação autorizada. Checks desta revisão ainda devem ser confirmados no PR.
