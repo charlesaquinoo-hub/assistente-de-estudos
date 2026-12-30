@@ -7,8 +7,5 @@ jobs:
       - uses: actions/checkout@v4
       - name: contexto
         run: |
-          ls tests scripts .github/workflows; echo ---; cat .github/workflows/regressao.yml
-          echo ---SCHED---; grep -n 'function schedule\|function retrySoon\|let working\|var working\|working=' index.html | head -20
-          sed -n '10254,10340p' index.html
-          echo ---MERGE---; grep -n 'mergeHistories' index.html | head
-          echo ---PANEL---; grep -n 'driveRecovery' index.html | head -30
+          sed -n '11030,11140p' index.html
+          echo ---PAUSEDTEST---; cat tests/paused-bank-union.test.cjs
