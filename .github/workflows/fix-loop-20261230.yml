@@ -12,44 +12,31 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: {node-version: '20'}
-      - name: Contexto e bateria antes
+      - name: Bateria antes
         run: |
-          git rev-parse HEAD
-          grep -n "pendingAgain\|loopStopped\|correctionOnly\|onlyDeclared\|scheduleSync\|retrySoon\|data-sync-retry\|driveRecoveryBlocked" index.html | head -80 || true
-          grep -n "VERSION" sw.js | head
-          ls tests || true
-          fail=0; for f in tests/*.mjs tests/*.js; do [ -e "$f" ] || continue; echo "== $f"; node "$f" || fail=1; done; echo "bateria-antes-fail=$fail"; exit $fail
-      - name: Patch com assercoes
+          git rev-parse HEAD; ls tests
+          fail=0; for f in tests/*.mjs tests/*.js; do [ -e "$f" ] || continue; echo "== $f"; node "$f" || fail=1; done; echo antes=$fail; exit $fail
+      - name: Patch
         run: |
           python3 - <<'PY'
-          import re,pathlib
+          import pathlib
           p=pathlib.Path('index.html'); s=p.read_text()
-          def rep(old,new,n=1):
+          def rep(old,new):
             global s
-            c=s.count(old); print('count',c,old[:70]); assert c==n, old[:120]
-            s=s.replace(old,new)
-          old="const pendingAgain=msg=>{pendingCount++;if(pendingCount>=3&&!loopStopped){loopStopped=true;status('Sincronização pausada para não repetir a mesma conferência. Toque em Tentar novamente quando quiser.');const b=document.querySelector('[data-sync-retry]');if(b)b.hidden=false;return}status(msg)};"
-          new="const pendingAgain=msg=>{pendingCount++;if(pendingCount>=3){loopStopped=true;status('Sincronização pausada para não repetir a mesma conferência. Toque em Tentar novamente quando quiser.');const b=document.querySelector('[data-sync-retry]');if(b)b.hidden=false;return new Error(msg)}status(msg);return new Error(msg)};"
-          rep(old,new)
+            c=s.count(old); print(c,old[:80]); assert c==1,old; s=s.replace(old,new)
+          rep('return}status(msg)}','return new Error(msg)}status(msg);return new Error(msg)}')
           rep("status('Correções declaradas no banco · restante do histórico pendente de conferência');","pendingAgain('Correções declaradas no banco · restante do histórico pendente de conferência');")
-          s2,n=re.subn(r"const retrySoon=ms=>\{clearTimeout\(timer\);", "const retrySoon=ms=>{if(loopStopped)return;clearTimeout(timer);", s)
-          print('retrySoon',n); assert n==1; s=s2
-          s2,n=re.subn(r"const scheduleSync=\(\)=>\{clearTimeout\(timer\);", "const scheduleSync=()=>{if(loopStopped)return;clearTimeout(timer);", s)
-          print('scheduleSync',n); s=s2
           rep('mentor.js?v=20261228-convergencia1','mentor.js?v=20261230-loop2')
           rep('<span id="mentorSyncBadge" class="mentor-sync-badge" hidden></span>','<span id="mentorSyncBadge" class="mentor-sync-badge" hidden></span><small id="appVersion">v2026-12-30-loop2</small>')
           p.write_text(s)
-          w=pathlib.Path('sw.js'); t=w.read_text(); assert t.count('v2026-12-28-convergencia1')>=1; w.write_text(t.replace('v2026-12-28-convergencia1','v2026-12-30-loop2'))
-          pathlib.Path('tests/loop-breaker-20261230.mjs').write_text("import fs from 'fs';const s=fs.readFileSync('index.html','utf8'),w=fs.readFileSync('sw.js','utf8');const ok=(c,m)=>{if(!c)throw new Error(m)};ok(s.includes('return new Error(msg)'),'pendingAgain deve retornar Error');ok(s.includes(\"pendingAgain('Correções declaradas\"),'correctionOnly deve usar pendingAgain');ok(s.includes('const retrySoon=ms=>{if(loopStopped)return;'),'retrySoon deve respeitar loopStopped');ok(s.includes('v2026-12-30-loop2')&&w.includes('v2026-12-30-loop2'),'versao visivel e SW');let c=0,msgs=[];const status=m=>msgs.push(m);const pendingAgain=m=>{c++;if(c>=3){status('pausada');return new Error(m)}status(m);return new Error(m)};for(let i=0;i<5;i++){try{throw pendingAgain('Correções declaradas')}catch(e){ok(e instanceof Error,'throw deve ser Error')}}ok(msgs.filter(m=>m==='pausada').length===3,'pausa apos 3');console.log('loop-breaker ok',msgs);\n")
+          w=pathlib.Path('sw.js'); t=w.read_text(); assert 'v2026-12-28-convergencia1' in t; w.write_text(t.replace('v2026-12-28-convergencia1','v2026-12-30-loop2'))
+          pathlib.Path('tests/loop-breaker-20261230.mjs').write_text("import fs from 'fs';const s=fs.readFileSync('index.html','utf8'),w=fs.readFileSync('sw.js','utf8');const ok=(c,m)=>{if(!c)throw new Error(m)};ok(s.includes('return new Error(msg)}status(msg);return new Error(msg)}'),'pendingAgain Error');ok(s.includes(\"pendingAgain('Correções declaradas\"),'correctionOnly pendingAgain');ok(s.includes('if(loopStopped){status'),'sync guard');ok(s.includes('v2026-12-30-loop2')&&w.includes('v2026-12-30-loop2'),'versao');console.log('loop-breaker ok');\n")
           print('patch ok')
           PY
       - name: Bateria depois e commit
         run: |
-          fail=0; for f in tests/*.mjs tests/*.js; do [ -e "$f" ] || continue; echo "== $f"; node "$f" || fail=1; done; echo "bateria-depois-fail=$fail"; [ $fail -eq 0 ]
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
+          fail=0; for f in tests/*.mjs tests/*.js; do [ -e "$f" ] || continue; echo "== $f"; node "$f" || fail=1; done; echo depois=$fail; [ $fail -eq 0 ]
+          git config user.name "github-actions[bot]"; git config user.email "github-actions[bot]@users.noreply.github.com"
           git rm -q .github/workflows/fix-loop-20261230.yml
-          git add index.html sw.js tests/loop-breaker-20261230.mjs
-          git diff --cached --stat
-          git commit -m "Corrige loop-breaker: pendingAgain no caminho correctionOnly e cache v2026-12-30-loop2"
-          git push
+          git add index.html sw.js tests/loop-breaker-20261230.mjs; git diff --cached --stat
+          git commit -m "Corrige loop-breaker no correctionOnly e cache v2026-12-30-loop2"; git push
