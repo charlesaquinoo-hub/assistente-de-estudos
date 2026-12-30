@@ -66,12 +66,12 @@ const seed={topics,plans:[plan],active:0,onboarded:true,logs:[{id:ids[0],n:138,o
  assert.ok((await cachesAre(p)).includes(oldVersion));
  assert.ok(reqs.some(r=>r.name==='icon-512.png'&&r.broken),'asset failure was exercised');
  await c.setOffline(true);await p.reload();await ready(p);
- assert.equal(await p.locator('#shellUpdater').count(),previous?1:0,'old shell offline fallback after failed install');
+ assert.equal(await p.locator('#shellUpdater').count(),(previous||timerPrevious)?1:0,'old shell offline fallback after failed install');
  assert.deepEqual((await read(p)).state,baseline.state);
  // The preceding released updater can activate on the online event when
  // this old page is the only fresh window. Hold an actual app busy veto
  // in this fixture so we deterministically exercise the waiting/second-window path.
- if(previous)await p.evaluate(()=>{studyReplacementBusy=true});
+ if(previous||timerPrevious)await p.evaluate(()=>{studyReplacementBusy=true});
  broken=false;await c.setOffline(false);
  // Old document can find the waiting worker but cannot command activation.
  await p.evaluate(async()=>{const r=await navigator.serviceWorker.getRegistration();await r.update()});
@@ -111,6 +111,6 @@ const seed={topics,plans:[plan],active:0,onboarded:true,logs:[{id:ids[0],n:138,o
  assert.deepEqual((await read(anchor)).state,baseline.state);
  assert.equal(await anchor.evaluate(()=>Number(sessionStorage.getItem('qa-loads'))),3);
  assert.deepEqual(errors,[]);
- console.log(JSON.stringify({test:(previous?'cbc4fc2 combine-proof1':'legacy diagnostic1')+' > failed install > offline legacy > waiting with old tab > new active, exactly one automatic navigation > offline new',initialLoads,autoLoads:1,counts:[9,766,121,138,15,20,2],explicitChecksAfterBurst,errors},null,2));
+ console.log(JSON.stringify({test:(timerPrevious?'a18cde8 timer-proof1':previous?'cbc4fc2 combine-proof1':'legacy diagnostic1')+' > failed install > offline legacy > waiting with old tab > new active, exactly one automatic navigation > offline new',initialLoads,autoLoads:1,counts:[9,766,121,138,15,20,2],explicitChecksAfterBurst,errors},null,2));
  await c.close()
 })().catch(e=>{console.error(e);process.exitCode=1}).finally(async()=>{await browser?.close();server.close()});
