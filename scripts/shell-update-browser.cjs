@@ -67,7 +67,11 @@ const seed={topics,plans:[plan],active:0,onboarded:true,logs:[{id:ids[0],n:138,o
  await c.setOffline(true);await p.reload();await ready(p);
  assert.equal(await p.locator('#shellUpdater').count(),previous?1:0,'old shell offline fallback after failed install');
  assert.deepEqual((await read(p)).state,baseline.state);
- await c.setOffline(false);broken=false;
+ // The preceding released updater can activate on the online event when
+ // this old page is the only fresh window. Hold an actual app busy veto
+ // in this fixture so we deterministically exercise the waiting/second-window path.
+ if(previous)await p.evaluate(()=>{studyReplacementBusy=true});
+ broken=false;await c.setOffline(false);
  // Old document can find the waiting worker but cannot command activation.
  await p.evaluate(async()=>{const r=await navigator.serviceWorker.getRegistration();await r.update()});
  await poll(p,async()=>!!(await navigator.serviceWorker.getRegistration())?.waiting);
