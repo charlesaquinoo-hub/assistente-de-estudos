@@ -7,11 +7,14 @@ jobs:
       - uses: actions/checkout@v4
       - name: contexto
         run: |
-          ls -R tests scripts 2>/dev/null | head -n 100
-          cat package.json 2>/dev/null | head -n 80
+          ls tests scripts api
+          cat package.json
           python3 - <<'PY'
-          import textwrap
+          import re
           L=open('index.html').read().splitlines()
-          for i in range(10480,10860):
-              print(i+1, textwrap.fill(L[i],150))
+          kw=['setTimeout','setInterval','Sincroniza','pendente','confer','historico','correcoes','mentorCloudSync','syncStatus','schedule','poll','retry','tentativa']
+          for i in range(10253,11300):
+              s=L[i]
+              if any(k in s for k in kw) or re.match(r'\s*(async\s+)?function\s+\w+',s):
+                  print(i+1, s.strip()[:260])
           PY
