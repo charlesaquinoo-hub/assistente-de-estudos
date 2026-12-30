@@ -10254,7 +10254,7 @@ window.hybridLimit=(slots,cap,active,items,load,count,ctx,p,key,now,cfg)=>{
 window.mentorCloud=(()=>{
  const url='https://ep-wild-block-bn2wi70p.apirest.c-10.us-east-2.aws.neon.tech/neondb/rest/v1/rpc/mentor_sync94',key='mentor.neon.s94',entry='mentor-connected-v1';
  // mentor-session-incremental-v6: this flag is consent, not an authentication credential.
- let enabled=false,loginNeeded=false,loginWorking=false,permissionBlocked=false,working=false,loopStopped=false,pendingKey="",pendingCount=0,retryCount=0,applying=null,clock,last=Date.now(),message='Entre uma vez neste aparelho.',waiting=false,forceSession=true,permissionProbe=false,cycleBearer=null,cycleOwner=null,preflight=null,retryCount=0;
+ let enabled=false,loginNeeded=false,loginWorking=false,permissionBlocked=false,working=false,loopStopped=false,pendingKey="",pendingCount=0,applying=null,clock,last=Date.now(),message='Entre uma vez neste aparelho.',waiting=false,forceSession=true,permissionProbe=false,cycleBearer=null,cycleOwner=null,preflight=null,retryCount=0;
  const ownerKey='mentor-connected-owner-v1',networkTimeout=8000;
  // Bound provider calls too: an SDK promise must not leave the app forever
  // in a running sync. The underlying identity is rechecked on the next pass.
