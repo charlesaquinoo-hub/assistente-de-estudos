@@ -30,7 +30,7 @@ jobs:
           # 3) pendingAgain + guardas, inserido antes de function schedule
           helper='''function pendingAgain(msg){const key=msg;if(key===pendingKey)pendingCount++;else{pendingKey=key;pendingCount=1}if(pendingCount>=3){loopStopped=true;status('Sincronização pausada para não repetir sem progresso · seus estudos estão salvos neste aparelho · toque em Reconciliar agora quando quiser');let b=document.getElementById('mentorCloudReconcile');if(!b){b=document.createElement('button');b.id='mentorCloudReconcile';b.type='button';b.textContent='Reconciliar agora (prévia: nada é apagado; checkpoint é criado antes)';b.style.cssText='position:fixed;left:12px;right:12px;bottom:76px;z-index:9999;padding:12px;border-radius:12px';b.onclick=()=>{loopStopped=false;pendingCount=0;b.remove();sync()};document.body.appendChild(b)}return}status(msg)}\n'''
           rep(r'function schedule\(',helper+'function schedule(')
-          rep(r'function schedule\(ms=300\)\{','function schedule(ms=300){if(loopStopped)return;')
+          rep(r'(function schedule\([^)]*\)\{)',r'\1if(loopStopped)return;')
           # 4) status pendente passa pelo quebra-loop
           s=s.replace("status('Correções declaradas no banco · restante do histórico pendente de conferência')","pendingAgain('Correções declaradas no banco · restante do histórico pendente de conferência')")
           # 5) intervalo nao chama sync com loop parado; online retoma
