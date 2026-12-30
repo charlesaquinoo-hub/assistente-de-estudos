@@ -1106,10 +1106,13 @@ run().catch(error=>{console.error(error);process.exitCode=1}).finally(async()=>{
  ['declared-scores-browser.cjs',{QA_COMBINE_LOOP:'1'}],
  ['declared-scores-browser.cjs',{QA_WEEK_LOOP:'1'}],
  ['declared-scores-browser.cjs',{QA_WEEK_TIMER:'1'}],
+ ['declared-scores-browser.cjs',{QA_CHAIN_CASE:'compatible'}],
+ ['declared-scores-browser.cjs',{QA_CHAIN_CASE:'ambiguous'}],
  ['declared-scores-browser.cjs',{QA_STATE_AUDIT:'1'}],
   ['cache-compat-browser.cjs',{}],
   ['shell-update-browser.cjs',{}],
  ['shell-update-browser.cjs',{QA_SHELL_PREVIOUS:'1'}],
+ ['shell-update-browser.cjs',{QA_SHELL_PREVIOUS_TIMER:'1'}],
   ['sync-scroll-benchmark.cjs',{QA_RECEIVE:'0',QA_RUNNING:'0'}],
   ['sync-scroll-benchmark.cjs',{QA_RECEIVE:'1',QA_RUNNING:'0'}],
   ['sync-scroll-benchmark.cjs',{QA_RECEIVE:'0',QA_RUNNING:'1'}]

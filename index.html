@@ -10474,8 +10474,8 @@ window.mentorCloud=(()=>{
     const days=l.days.map((d,i)=>({date:d.date,slots:d.slots.map((x,j)=>{
      const a=b.days[i].slots[j],z=r.days[i].slots[j];
      const identical=ls[i].slots.filter(s=>same(s,ls[i].slots[j])).length===1;
-     if(!identical&&(!same(a,x)||!same(a,z)))fail('protected');
-     const done=atom(a.done,x.done,z.done,'protected'),partId=atom(a.partId,x.partId,z.partId,'protected');
+     if(!identical&&(!same(a,x)||!same(a,z)))fail('protected.protected-shape-ambiguous');
+     const done=atom(a.done,x.done,z.done,'protected'),partId=atom(a.partId,x.partId,z.partId,'protected.distinct-partial-identities');
      return {...ls[i].slots[j],done,...(partId===undefined?{}:{partId})}
     })}));
     // Signatures summarize derived inputs; neither timestamp nor device is a
@@ -10488,14 +10488,35 @@ window.mentorCloud=(()=>{
     // in any of the three plans. Distinct future *suggestions* are derived.
     const protectedRows=w=>w.days.flatMap(d=>d.slots.filter(s=>s.done||s.partId||s.requested||s.recovered||s.resumed&&!s.automatic||
      plans.some(p=>(p.focusHistory||[]).some(f=>f.id===s.id&&(!f.date||f.date===d.date)))).map(s=>[d.date,s]));
-    if(!same(protectedRows(l),protectedRows(r))||!b&&protectedRows(l).length)fail('protected');
+    let routes=[l,r];
+    if(!same(protectedRows(l),protectedRows(r))){
+     // Narrow proof: the route may differ in unstarted suggestions, while
+     // an independently marked slot still has a unique exact shape in all
+     // three agendas. Reconcile only its flags, never move or add a slot.
+     // Explicit requests/recoveries and real competing partIds stay protected.
+     if(!b)fail('protected.protected-shape-absent');
+     const slotShape=({done,partId,...s})=>s;
+     const locate=(w,date,s)=>w.days.find(d=>d.date===date)?.slots.filter(x=>same(slotShape(x),slotShape(s)))||[];
+     const changes=new Map();
+     for(const [date,s] of [b,l,r].flatMap(protectedRows)){
+      const rows=[b,l,r].map(w=>locate(w,date,s));
+      if(rows.some(matches=>!matches.length))fail('protected.protected-shape-absent');
+      if(rows.some(matches=>matches.length!==1))fail('protected.protected-shape-ambiguous');
+      const [a,x,z]=rows.map(matches=>matches[0]);
+      const done=atom(a.done,x.done,z.done,'protected'),partId=atom(a.partId,x.partId,z.partId,'protected.distinct-partial-identities');
+      changes.set(JSON.stringify([date,slotShape(s)]),{done,partId})
+     }
+     routes=[l,r].map(w=>({...w,days:w.days.map(d=>({...d,slots:d.slots.map(s=>{
+      const change=changes.get(JSON.stringify([d.date,slotShape(s)]));
+      if(!change)return s;
+      return {...slotShape(s),done:change.done,...(change.partId===undefined?{}:{partId:change.partId})}
+     })}))}));
+     if(!same(protectedRows(routes[0]),protectedRows(routes[1])))fail('protected.protected-shape-ambiguous');
+    }else if(!b&&protectedRows(l).length)fail('protected.protected-shape-absent');
     if(!same(l.backlog,r.backlog)||!b&&l.backlog?.length)fail('backlog');
     backlog=l.backlog;
-    // Prefer the later rolling date; for the same date select a single
-    // deterministic generated route, not a union (which doubles capacity).
-    // All protected rows have been proven identical. The original planner
-    // recomputes unstarted suggestions if its signature no longer matches.
-    route=choose([l,r])
+    // Prefer the later rolling date; retain only a single proven route.
+    route=choose(routes)
    }
    const offers=mergeOffers();
    const out={start:route.start,sig:route.sig,days:route.days};
@@ -10555,6 +10576,24 @@ window.mentorCloud=(()=>{
     if(map.size!==p.focusHistory.length||b.focusHistory.some(f=>!map.has(identity(f))||!equalStudy(f,map.get(identity(f)))))continue;
     p.focusHistory=[...b.focusHistory.map(f=>map.get(identity(f))),...p.focusHistory.filter(f=>!ids.has(identity(f)))];
    }
+  }
+  // Quiz rounds are appended by the UI, not mutated. Competing changes to
+  // existing positional rows cannot prove identity; never fabricate a hybrid.
+  if(hasCommonBase)for(const [i,b] of (base?.plans||[]).entries()){
+   const l=local.plans[i],r=remote.plans[i];
+   if(!l||!r||b.name!==l.name||b.name!==r.name||!equalStudy(b.ids,l.ids)||!equalStudy(b.ids,r.ids))continue;
+   const [a,x,z]=[b,l,r].map(p=>p.quizHistory);
+   if(equalStudy(x,z)||equalStudy(a,x)||equalStudy(a,z))continue;
+   const prev=a??[],left=x??[],right=z??[],prefix=(p,q)=>Array.isArray(p)&&Array.isArray(q)&&p.length<=q.length&&p.every((v,j)=>equalStudy(v,q[j]));
+   if(!prefix(prev,left)||!prefix(prev,right))throw Error('Conflito em estudos.data.plans.quizHistory.nonappend');
+  }
+  // Guard the independent ledger before the generic Drive merge; its legacy
+  // pendingAgain handler is not visible in the worker. True collisions are
+  // not recoverable by guessing which correction to retain.
+  const declared=new Map();
+  for(const x of [base,local,remote])for(const row of x?.declaredScores||[]){
+   if(declared.has(row.id)&&!equalStudy(declared.get(row.id),row))throw Error('Conflito em estudos.data.declaredScores');
+   declared.set(row.id,row)
   }
   // Identical heavy collections cannot participate in a three-way conflict.
   // Skip recursive comparisons only on byte-equivalent JSON.
@@ -10713,7 +10752,7 @@ window.mentorCloud=(()=>{
  // Closed taxonomy: no raw errors, paths, identifiers or study contents in diagnostics.
  function combineFailure(error,phase='merge'){
   const message=String(error?.message||'');
-  const fields=['trialQuizDays','quizHistory','quizExposures','declaredScores','declaredReceipts','scoreActions','logs','cards','ankiMedia','myQuestions','myPairs','reviewDays','studyReviewDays','theoryDays','focusHistory','freeFocusHistory','timer','freeTimer','stages','externalMocks','notes','materials','readingMaterials','resumePoints','week','mentor28','edital','ids','topics','plans','active'];
+  const fields=['trialQuizDays','quizHistory','quizExposures','declaredScores','declaredReceipts','scoreActions','logs','cards','ankiMedia','myQuestions','myPairs','reviewDays','studyReviewDays','theoryDays','focusHistory','freeFocusHistory','timer','freeTimer','stages','externalMocks','notes','materials','readingMaterials','resumePoints','week','mentor28','edital','ids','topics','plans','active','name','localIds','weights','ref','own','setupOnly','archived','officialATRFB','discardedTimers','mentor','dayChange','hiddenLessons','hideCourseSuggestions','restDays','post26','priorityConfig','practiceOnly','incidence','minimums','studyGoalMinutes','capacity','studyReviewDeferrals','sessionChecks','journey','journeyClosed','unknown','examWeights','examRules','ankiGroups','ankiPaths','seenStarters','trialOwner','onboarded','mentor28Reports'];
   let field='unknown';
   if(phase==='merge'){
    const raw=/estudos(?:\.data)?((?:\.[A-Za-z][A-Za-z0-9]*|\[\d+\])*)/.exec(message)?.[1]||'';
@@ -10735,8 +10774,57 @@ window.mentorCloud=(()=>{
    else if(message.includes('revisões'))field='reviewDays';
    else if(message.includes('retomada'))field='resumePoints';
   }
-  const reason=phase==='merge'&&field==='week'?/^Conflito em estudos\.data\.plans\.week\.(schema|timer|offers|backlog|protected)$/.exec(message)?.[1]:undefined;
-  return {phase:phase==='validate'?'validate':'merge',field,...(reason?{weekBlock:reason}:{})}
+  const weekReason=phase==='merge'&&field==='week'?/^Conflito em estudos\.data\.plans\.week\.(schema|timer|offers|backlog|protected)(?:\.(protected-shape-absent|protected-shape-ambiguous|distinct-partial-identities))?$/.exec(message):null;
+  return {phase:phase==='validate'?'validate':'merge',field,...(weekReason?{weekBlock:weekReason[1]}:{}),...(weekReason?.[2]?{weekDetail:weekReason[2]}:{})}
+ }
+ function auditCloudConflicts(base,local,remote){
+  if(!base||!local||!remote)return {auditStatus:'no-base',independentFields:[],weekFacts:[],integrityFlags:[]};
+  const clone=x=>structuredClone(x),same=equalStudy,both=(b,l,r)=>!same(l,r)&&!same(b,l)&&!same(b,r);
+ const allowedRoot=['topics','plans','active','logs','cards','ankiMedia','reviewDays','notes','myQuestions','myPairs','freeTimer','freeFocusHistory','declaredScores','scoreActions','onboarded','mentor28Reports'];
+ const allowedPlan=['name','ids','localIds','weights','ref','own','setupOnly','archived','officialATRFB','edital','stages','declaredReceipts','focusHistory','timer','discardedTimers','trialQuizDays','quizHistory','quizExposures','externalMocks','readingMaterials','materials','resumePoints','mentor28','mentor','dayChange','hiddenLessons','hideCourseSuggestions','ankiGroups','ankiPaths','seenStarters','trialOwner','week','restDays','post26','priorityConfig','practiceOnly','incidence','minimums','studyGoalMinutes','capacity','studyReviewDeferrals','studyReviewDays','theoryDays','sessionChecks','journey','journeyClosed','unknown','examWeights','examRules'];
+
+  const categories=new Set(),weekFacts=new Set(),integrityFlags=new Set();
+  const probe=(name,b,l,r)=>{
+   try{mergeCloudHistory(clone(b),clone(l),clone(r),true)}catch{categories.add(name)}
+  };
+  const projectRoot=(x,k)=>({plans:[],active:0,topics:[],logs:[],cards:[],[k]:x[k]});
+  for(const k of new Set([...Object.keys(base),...Object.keys(local),...Object.keys(remote)])){
+   if(k==='plans'||k==='active'||!both(base[k],local[k],remote[k]))continue;
+   probe(allowedRoot.includes(k)?k:'root-other',...[base,local,remote].map(x=>projectRoot(x,k)));
+  }
+  if(base.plans.length!==local.plans.length||base.plans.length!==remote.plans.length)categories.add('plan-structure');
+  // The full merge remains authoritative. These probes only isolate independent
+  // fields from an already failed full merge; no projected results are applied.
+  for(const [i,p] of base.plans.entries()){
+   const l=local.plans[i],r=remote.plans[i];
+   if(!l||!r||p.name!==l.name||p.name!==r.name||!same(p.ids,l.ids)||!same(p.ids,r.ids)){categories.add('plan-identity');continue}
+   for(const k of new Set([...Object.keys(p),...Object.keys(l),...Object.keys(r)])){
+    if(k==='name'||k==='ids'||!both(p[k],l[k],r[k]))continue;
+    const project=q=>({topics:[],logs:[],cards:[],active:0,plans:[{name:p.name,ids:p.ids,[k]:q[k],...(k==='week'?{timer:q.timer,focusHistory:q.focusHistory}:{})}]});
+    probe(allowedPlan.includes(k)?k:'plan-other',...[p,l,r].map(project));
+   }
+   if([p,l,r].some(q=>(q.focusHistory||[]).some(f=>!f.date)))integrityFlags.add('legacy-focus-without-date');
+   const [a,x,z]=[p,l,r].map(q=>q.quizHistory||[]),prefix=(b,c)=>Array.isArray(b)&&Array.isArray(c)&&b.length<=c.length&&b.every((v,j)=>same(v,c[j]));
+   if(both(a,x,z)){
+    if(!prefix(a,x)||!prefix(a,z))integrityFlags.add('quiz-history-nonappend');
+    else if(!prefix(x,z)&&!prefix(z,x))integrityFlags.add('quiz-history-competing-suffixes')
+   }
+   const [b,u,v]=[p,l,r].map(q=>q.week);
+   if(!both(b,u,v))continue;
+   if(!b||!u||!v){weekFacts.add('protected-shape-absent');continue}
+   if(![b,u,v].every(w=>Array.isArray(w.days)&&w.days.every(d=>Array.isArray(d.slots))))continue;
+   const shape=({done,partId,...s})=>s,protectedRow=(s,d)=>s.done||s.partId||s.requested||s.recovered||s.resumed&&!s.automatic||[p,l,r].some(q=>(q.focusHistory||[]).some(f=>f.id===s.id&&(!f.date||f.date===d.date)));
+   for(const w of [b,u,v])for(const d of w.days)for(const s of d.slots){
+    if(!protectedRow(s,d))continue;
+    const matches=[b,u,v].map(q=>q.days.find(day=>day.date===d.date)?.slots.filter(t=>same(shape(t),shape(s)))||[]);
+    if(matches.some(m=>!m.length)){weekFacts.add('protected-shape-absent');continue}
+    if(matches.some(m=>m.length!==1)){weekFacts.add('protected-shape-ambiguous');continue}
+    const [a,x,z]=matches.map(m=>m[0]);
+    if(both(a.partId,x.partId,z.partId))weekFacts.add('distinct-partial-identities');
+    else if(x.done!==z.done||x.partId!==z.partId)weekFacts.add('unique-flag-delta');
+   }
+  }
+  return {auditStatus:'independent-only-full-merge-blocked',independentFields:[...categories].sort(),weekFacts:[...weekFacts].sort(),integrityFlags:[...integrityFlags].sort()}
  }
  // A foreground pause is a separate, small, compare-and-swap exchange.
  const utf=new TextEncoder();
@@ -11046,6 +11134,7 @@ window.mentorCloud=(()=>{
   if(op==='equal')return equalStudy(...args);
   if(op==='decode')return decodeRaw(args[0]);
   if(op==='merge')return mergeCloudHistory(...args);
+  if(op==='audit-conflicts')return auditCloudConflicts(...args);
   if(op==='paused-proof')return pausedBankUnion(...args);
   if(op==='pack')return pack(args[0]);
   if(op==='unpack')return unpackBodies(...args);
@@ -11055,10 +11144,10 @@ window.mentorCloud=(()=>{
  }
  const yieldSyncUi=()=>new Promise(ok=>setTimeout(ok,0));
  function openCloudCpu(){
-  const source='let cpuPrepared;const utf=new TextEncoder(),equalStudy='+equalStudy.toString()+';\n'+[digest,encode,decodeRaw,diff,pack,unpackBodies,mergeMentor28,driveMerge,canonicalFocusOrder,mergeCloudHistory,pausedBankUnion,cpuOperation].map(f=>f.toString()).join('\n')+'\nself.onmessage=async({data:{op,args}})=>{try{self.postMessage({value:await cpuOperation(op,args)})}catch(e){self.postMessage({error:e.message||"invalid"})}}';
+  const source='let cpuPrepared;const utf=new TextEncoder(),equalStudy='+equalStudy.toString()+';\n'+[digest,encode,decodeRaw,diff,pack,unpackBodies,mergeMentor28,driveMerge,canonicalFocusOrder,mergeCloudHistory,pausedBankUnion,auditCloudConflicts,cpuOperation].map(f=>f.toString()).join('\n')+'\nself.onmessage=async({data:{op,args}})=>{try{self.postMessage({value:await cpuOperation(op,args)})}catch(e){self.postMessage({error:e.message||"invalid"})}}';
   let worker,url;
   try{url=URL.createObjectURL(new Blob([source],{type:'text/javascript'}));worker=new Worker(url)}
-  catch(e){if(url)URL.revokeObjectURL(url);return {run:async(op,...args)=>{await yieldSyncUi();return cpuOperation(op,args)},close(){cpuPrepared=undefined}}}
+  catch(e){if(url)URL.revokeObjectURL(url);return {run:async(op,...args)=>{await yieldSyncUi();/* Match Worker isolation: merge may normalize its inputs before throwing. */return cpuOperation(op,op==='merge'?structuredClone(args):args)},close(){cpuPrepared=undefined}}}
   return {
    async run(op,...args){await yieldSyncUi();return new Promise((resolve,reject)=>{
     let timer;
@@ -11077,6 +11166,11 @@ window.mentorCloud=(()=>{
  // Do not advance the full-history cursor or claim the other fields are synced.
  async function reconcileDeclaredOnly(local,rawRemote,remote,ids,parts,cpu,steady,exact,paused){
   if(!rawRemote||!remote.revision||!local.declaredScores?.length&&!rawRemote.declaredScores?.length)return false;
+  const ledger=new Map();
+  for(const row of [...(local.declaredScores||[]),...(rawRemote.declaredScores||[])]){
+   if(ledger.has(row.id)&&!equalStudy(ledger.get(row.id),row))return false;
+   ledger.set(row.id,row)
+  }
   const merged=driveMerge([],local.declaredScores,rawRemote.declaredScores,'declaredScores');
   const updateLocal=!equalStudy(merged,local.declaredScores||[]),updateRemote=!equalStudy(merged,rawRemote.declaredScores||[]);
   // Even with unrelated conflicts, accept a confirmed completion and its
@@ -11120,7 +11214,7 @@ window.mentorCloud=(()=>{
   // conflicts must survive. Re-read the manifest before reporting confirmation.
   schedule(300);return true
  }
- const syncBuild='20261230-timer-proof1';
+ const syncBuild='20261230-chain-proof1';
  let syncDiagnostic=null,historyOnly=false,historyBlock=null;
  function stopHistorySync(reason,detail={}){
   historyOnly=reason==='declared-only';historyBlock=historyOnly?{generation:studyRev,revision:detail.remoteRevision,edit:typeof driveEdit==='number'?driveEdit:null,paused:detail.paused}:null;loopStopped=!historyOnly;clearTimeout(clock);waiting=false;confirmed=partialProof=null;
@@ -11131,6 +11225,15 @@ window.mentorCloud=(()=>{
    syncDiagnostic.baseRevision=Number.isSafeInteger(detail.baseRevision)?detail.baseRevision:null;
    syncDiagnostic.drivePaused=detail.paused===true;
    if(['schema','timer','offers','backlog','protected'].includes(detail.combineDetail.weekBlock))syncDiagnostic.weekBlock=detail.combineDetail.weekBlock;
+   if(['protected-shape-absent','protected-shape-ambiguous','distinct-partial-identities'].includes(detail.combineDetail.weekDetail))syncDiagnostic.weekDetail=detail.combineDetail.weekDetail;
+   const a=detail.combineDetail.audit;
+   if(a){
+    const fieldCodes=new Set(['topics','plans','active','logs','cards','ankiMedia','reviewDays','notes','myQuestions','myPairs','freeTimer','freeFocusHistory','declaredScores','scoreActions','onboarded','mentor28Reports','name','ids','localIds','weights','ref','own','setupOnly','archived','officialATRFB','edital','stages','declaredReceipts','focusHistory','timer','discardedTimers','trialQuizDays','quizHistory','quizExposures','externalMocks','readingMaterials','materials','resumePoints','mentor28','mentor','dayChange','hiddenLessons','hideCourseSuggestions','week','restDays','post26','priorityConfig','practiceOnly','incidence','minimums','studyGoalMinutes','capacity','studyReviewDeferrals','studyReviewDays','theoryDays','sessionChecks','journey','journeyClosed','unknown','examWeights','examRules','ankiGroups','ankiPaths','seenStarters','trialOwner','root-other','plan-other','plan-structure','plan-identity']);
+    syncDiagnostic.auditStatus=['no-base','independent-only-full-merge-blocked','unavailable'].includes(a.auditStatus)?a.auditStatus:'unavailable';
+    syncDiagnostic.independentFields=(Array.isArray(a.independentFields)?a.independentFields:[]).filter(x=>fieldCodes.has(x));
+    syncDiagnostic.weekFacts=(Array.isArray(a.weekFacts)?a.weekFacts:[]).filter(x=>['unique-flag-delta','protected-shape-absent','protected-shape-ambiguous','distinct-partial-identities'].includes(x));
+    syncDiagnostic.integrityFlags=(Array.isArray(a.integrityFlags)?a.integrityFlags:[]).filter(x=>['legacy-focus-without-date','quiz-history-nonappend','quiz-history-competing-suffixes'].includes(x));
+   }
   }
   document.getElementById('mentorCloudReconcile')?.remove();
   status(historyOnly?'Correções declaradas no banco · restante do histórico pendente de conferência. Conciliação completa pausada; correções seguem acompanhadas.':'Sincronização do histórico pausada para conferência. Estudos locais preservados; esta sessão não repetirá a tentativa.');
@@ -11272,12 +11375,16 @@ function schedule(delay=300){if(loopStopped)return;clearTimeout(clock);clock=set
     rawRemote=shared?decoded:remote.revision?await cpu.run('decode',parts):null;
     cloud=rawRemote?validate(structuredClone(rawRemote)):null;
     if(historyOnly&&!retryHistory(remote.revision,pausedBank)){
-     const prior=syncDiagnostic?.combinePhase?{phase:syncDiagnostic.combinePhase,field:syncDiagnostic.combineField,weekBlock:syncDiagnostic.weekBlock}:undefined;
+     const prior=syncDiagnostic?.combinePhase?{phase:syncDiagnostic.combinePhase,field:syncDiagnostic.combineField,weekBlock:syncDiagnostic.weekBlock,weekDetail:syncDiagnostic.weekDetail,...(syncDiagnostic.auditStatus?{audit:{auditStatus:syncDiagnostic.auditStatus,independentFields:syncDiagnostic.independentFields,weekFacts:syncDiagnostic.weekFacts,integrityFlags:syncDiagnostic.integrityFlags}}:{})}:undefined;
      if(!await correctionOnly(syncDiagnostic?.blockedBy,prior))stopHistorySync('combine',{remoteRevision:remote.revision,sessionConflict:session.conflict,paused:pausedBank,baseRevision:saved.revision,combineDetail:prior});return
     }
     next=await combine(base,remote.revision?structuredClone(local):local,pausedBank&&cloud?structuredClone(cloud):cloud,cpu)
    }catch(e){
     const detail=e?.message==='sync-worker'?undefined:e?.mergeDetail||combineFailure(e,cloud?'merge':'validate');
+    if(detail&&base&&cloud){
+     try{detail.audit=await cpu.run('audit-conflicts',base,local,cloud)}catch{detail.audit={auditStatus:'unavailable'}}
+     if(!steady()){schedule();return}
+    }
     if(cloud&&e?.message!=='sync-worker'&&await correctionOnly('combine',detail))return;
     stopHistorySync(e?.message==='sync-worker'?'worker':'combine',{remoteRevision:remote.revision,sessionConflict:session.conflict,paused:pausedBank,combineDetail:detail,baseRevision:saved.revision});return
    }

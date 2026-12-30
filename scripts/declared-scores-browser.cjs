@@ -18,10 +18,11 @@ const topics=labels.map(([id,name,subject])=>({id,name,subject,group:subject,inc
 const ids=topics.map(t=>t.id),now=Date.now(),referenceDate=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date(now));
 const logs=[{id:'adu',time:now-7000,n:30,ok:26,fresh:true},{id:'cdc',time:now-6000,n:30,ok:26,fresh:true},{id:'seg',time:now-5000,n:30,ok:26,fresh:true},{id:'practice',time:now-4000,n:20,ok:15,fresh:true}];
 const sessions=[{id:'adu',sessionId:'a1c00c51-720f-4710-a280-5b9ba365643f',ms:94000,ended:now-7000,date:referenceDate}];
+const chainCase=['compatible','ambiguous'].includes(process.env.QA_CHAIN_CASE)?process.env.QA_CHAIN_CASE:null;
 const timerLoop=process.env.QA_WEEK_TIMER==='1';
-const weekLoop=process.env.QA_WEEK_LOOP==='1'||timerLoop;
+const weekLoop=process.env.QA_WEEK_LOOP==='1'||timerLoop||!!chainCase;
 const unrelated=process.env.QA_UNRELATED==='1',combineLoop=process.env.QA_COMBINE_LOOP==='1',practiceLoop=process.env.QA_PRACTICE_LOOP==='1'||combineLoop||weekLoop,stateAudit=process.env.QA_STATE_AUDIT==='1';
-let oldShell=practiceLoop?require('node:child_process').execFileSync('git',['show',(timerLoop?'eccaf33827e125f978bd9335074a8b6dddc05d53':weekLoop?'cbc4fc2f481cba610822113aa71a1c5de16e08cf':combineLoop?'18180935f0310ec45399c26fb4d0ce29880250f4':'8d3f24c6c70d4a3b9ad30f55a47bc0d10cce18f3')+':index.html'],{cwd:root,maxBuffer:20*1024*1024}):null;
+let oldShell=practiceLoop?require('node:child_process').execFileSync('git',['show',(chainCase?'a18cde8f1eb8a238b56ee00b8b2379b2944fbf0a':timerLoop?'eccaf33827e125f978bd9335074a8b6dddc05d53':weekLoop?'cbc4fc2f481cba610822113aa71a1c5de16e08cf':combineLoop?'18180935f0310ec45399c26fb4d0ce29880250f4':'8d3f24c6c70d4a3b9ad30f55a47bc0d10cce18f3')+':index.html'],{cwd:root,maxBuffer:20*1024*1024}):null;
 const seed={topics,plans:[{name:'Objetivo fictício',own:true,ids,localIds:ids,weights:Object.fromEntries(topics.map(t=>[t.group,1])),ref:'Dados fictícios',practiceOnly:['practice'],capacity:{auto:false,minutes:Array(7).fill(60),block:30},stages:Object.fromEntries(ids.map(id=>[id,1])),focusHistory:sessions}],active:0,onboarded:true,logs,notes:[],cards:unrelated?[{id:'ir',q:'Cartão fictício',a:'Original',due:0,step:0}]:[],myQuestions:[]};
 const bundle={id:'2e67f884-24a1-4426-ac98-d46190448309',source:'Declaração fictícia de teste',referenceDate,planName:seed.plans[0].name,rows:[
  {id:'04f8476f-b0d0-4afc-90f3-67097d91ca6c',subject:'Legislação Tributária',topicId:'ir',topicName:'Imposto sobre a Renda',ok:41,n:45},
@@ -35,7 +36,7 @@ if(weekLoop){
 if(practiceLoop){
  // All synthetic. Preserve the actual reported aggregate counts, not user data.
  const p=seed.plans[0];
- if(timerLoop)p.timer={id:'practice',date:new Date(now).toISOString().slice(0,10),sessionId:'35f7462e-4150-4f35-9164-07713a7f82a2',ms:120000,since:0};
+ if(timerLoop||chainCase)p.timer={id:'practice',date:new Date(now).toISOString().slice(0,10),sessionId:'35f7462e-4150-4f35-9164-07713a7f82a2',ms:120000,since:0,...(chainCase?{block:null}:{})};
  for(let i=0;i<760;i++){const id='fixture-'+i;topics.push({id,name:'Assunto de teste '+i,subject:'Matéria fictícia',group:'Matéria fictícia',inc:null,source:'Teste'});ids.push(id);p.stages[id]=i<9?2:0}
  p.weights['Matéria fictícia']=1;
  seed.myQuestions=['q-a','q-b'].map(id=>({id,topic:'practice',q:'Pergunta '+id,why:'Teste',answers:['Correta','Errada'],quizOnly:true}));
@@ -51,6 +52,7 @@ let browser;
  await new Promise(ok=>server.listen(0,'127.0.0.1',ok));const origin='http://127.0.0.1:'+server.address().port;
  let rejectNext401=false,rejected401=0,rejectNext503=false,rejected503=0;
  let revision=0,manifest=[],focusRev=0,focusEvents={},blocks=new Map(),rpcCount=0;
+ let faultArmed=false,lostCommitResponse=0,failedPostCommitHead=0,fullCommits=0,gotReadAfterFault=false;
  browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{}),args:['--no-sandbox']});
  const errors=[];
  async function setup(viewport,mobile){
@@ -63,6 +65,13 @@ let browser;
    if(rejectNext401){rejectNext401=false;rejected401++;return route.fulfill({status:401,headers:{'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*'},body:'{}'})}
    if(rejectNext503){rejectNext503=false;rejected503++;return route.fulfill({status:503,headers:{'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*'},body:'{}'})}
    const {op,arg}=req.postDataJSON();let value;
+   if(faultArmed&&mobile&&op==='head'&&lostCommitResponse&&!failedPostCommitHead){
+    failedPostCommitHead++;
+    const mode=await route.request().frame().page().evaluate(()=>document.querySelector('#mentorSyncBadge')?.dataset.status);
+    assert.notEqual(mode,'ok','must not report verified while confirmation head fails');
+    return route.fulfill({status:503,headers:{'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*'},body:'{}'})
+   }
+   if(faultArmed&&mobile&&op==='head'&&failedPostCommitHead)gotReadAfterFault=true;
    switch(op){
     case 'head':value={revision,delta:revision===arg.known?{}:{manifest:JSON.stringify(manifest)}};break;
     case 'focus':{
@@ -76,7 +85,17 @@ let browser;
     case 'get':value={body:blocks.get(arg.id)};break;
     case 'commit':{
      if(arg.known!==revision){value={accepted:false,revision};break}
-     manifest=arg.ids;revision=weekLoop&&!revision?45:revision+1;value={accepted:true,revision};break
+     manifest=arg.ids;revision=weekLoop&&!revision?(chainCase?43:45):revision+1;value={accepted:true,revision};
+     if(faultArmed&&revision>=50){
+      fullCommits++;
+      if(!lostCommitResponse){
+       lostCommitResponse++;
+       const mode=await route.request().frame().page().evaluate(()=>document.querySelector('#mentorSyncBadge')?.dataset.status);
+       assert.notEqual(mode,'ok','must not report verified before commit acknowledgement');
+       return route.abort('failed');
+      }
+     }
+     break
     }
     default:throw Error(op)
    }
@@ -208,13 +227,42 @@ let browser;
    await A.page.clock.setFixedTime(now);await synced(A.page);
   }
   await append(A.page,bundle);await synced(A.page);await returnToApp(B.page);await contains(B.page,bundle.id);await synced(B.page);
-  if(weekLoop)assert.equal(revision,48,'shared bank base revision');
+  if(weekLoop)assert.equal(revision,chainCase?46:48,'shared bank base revision');
   await verify(A.page,'before quiz',true,[121,138]);
-  const timerBefore=timerLoop?await A.page.evaluate(()=>structuredClone(plan().timer)):null;
-  const before=await counts(A.page);assert.equal(before.completed,9);assert.equal(before.total,766);
+  const timerBefore=timerLoop||chainCase?await A.page.evaluate(()=>structuredClone(plan().timer)):null;
+  let markedSlot;const before=await counts(A.page);assert.equal(before.completed,9);assert.equal(before.total,766);
   await online(A.page,false);
   if(!weekLoop)await A.page.evaluate(()=>drivePauseSync(true));
-  if(weekLoop){
+  if(chainCase){
+   const baseWeek=await A.page.evaluate(()=>structuredClone(plan().week));
+   const mutate=(p,side)=>p.evaluate(async ({side,chainCase,baseWeek})=>{
+    const w=structuredClone(baseWeek);
+    // Stable unique first slot; only a different day's generated suggestion
+    // is changed in the compatible branch.
+    const d=w.days.findIndex(d=>d.slots.length&&d.slots.filter(s=>JSON.stringify(s)===JSON.stringify(d.slots[0])).length===1);
+    const other=w.days.findIndex((day,i)=>i!==d&&day.slots.length);
+    if(d<0||other<0)throw Error('fixture route unavailable');
+    if(chainCase==='compatible'){
+     if(side==='local')w.days[d].slots[0].done=true;
+     else w.days[other].slots[0].min+=1;
+    }else {
+     w.days[d].slots[0].partId=side==='local'?'11111111-1111-4111-8111-111111111111':'22222222-2222-4222-8222-222222222222';
+    }
+    plan().week=w;
+    // Persist directly to avoid the current-date screen regenerating this
+    // precise historical synthetic fixture; real UI is used for Praticar.
+    await persist(true);await studyQueue;
+   },{side,chainCase,baseWeek});
+   await mutate(B.page,'remote');await synced(B.page);assert.equal(revision,47);
+   for(const goal of [31,32]){
+    await B.page.evaluate(async goal=>{plan().studyGoalMinutes=goal;await persist(true);await studyQueue},goal);
+    await synced(B.page);
+   }
+   assert.equal(revision,49,'remote revision');
+   await mutate(A.page,'local');
+   if(chainCase==='compatible')markedSlot=await A.page.evaluate(()=>{for(const d of plan().week.days)for(const slot of d.slots)if(slot.done)return {date:d.date,slot};throw Error('marked slot missing')});
+   if(chainCase==='ambiguous')await A.page.evaluate(async()=>{plan().studyGoalMinutes=33;await persist(true);await studyQueue});
+  }else if(weekLoop){
    const baseWeek=await A.page.evaluate(()=>plan().week);
    await B.page.clock.setFixedTime(now-86400000);await B.nav('Semana');await B.nav('Painel');
    await B.page.evaluate(async()=>{await persist(true);await studyQueue});
@@ -243,18 +291,23 @@ let browser;
   for(let i=0;i<2;i++){await A.page.locator('button[data-act="quizPick"]').filter({hasText:'Correta'}).click();await A.page.locator('button[data-act="quizNext"]').click()}
   await A.page.evaluate(()=>studyQueue);
   const after=await counts(A.page);assert.equal(after.quiz.length,1);assert.equal(after.quiz[0].total,2);assert.equal(after.quiz[0].ok,2);assert.deepEqual(after.logs,before.logs);
-  if(weekLoop)await A.page.evaluate(async()=>{
+  if(weekLoop)await A.page.evaluate(async generation=>{
    // The local generation is a synthetic IndexedDB counter, independent
    // from CAS revision. No real account/storage is involved.
-   await studyQueue;await new Promise((ok,no)=>{const tx=studyDB.transaction('records','readwrite'),store=tx.objectStore('records'),q=store.get('history');q.onsuccess=()=>store.put({...q.result,rev:315},'history');tx.oncomplete=ok;tx.onabort=no});studyRev=315
-  });
+   await studyQueue;await new Promise((ok,no)=>{const tx=studyDB.transaction('records','readwrite'),store=tx.objectStore('records'),q=store.get('history');q.onsuccess=()=>store.put({...q.result,rev:generation},'history');tx.oncomplete=ok;tx.onabort=no});studyRev=generation
+  },chainCase?172:315);
   await online(A.page,true);
   await A.page.waitForFunction(()=>document.querySelector('#mentorSyncBadge')?.textContent.includes('Correções OK')&&document.querySelector('#mentorSyncBadge')?.textContent.includes('histórico pendente'),{},{timeout:90000});
   const blockedRevision=revision,localOnly=structuredClone(after);
   if(weekLoop){
    const diagnostic=await A.page.evaluate(()=>{const prev=window.alert;let out;window.alert=x=>out=JSON.parse(x);try{document.getElementById('mentorCloudDiagnostic').onclick();return out}finally{window.alert=prev}});
+   if(chainCase){
+    assert.deepEqual(diagnostic,{build:'20261230-timer-proof1',reason:'declared-only',localGeneration:172,remoteRevision:49,sessionConflict:false,blockedBy:'combine',combinePhase:'merge',combineField:'week',baseRevision:46,drivePaused:false,weekBlock:'protected'});
+    console.log('a18cde8 exact synthetic diagnostic',chainCase,JSON.stringify(diagnostic));
+   }else {
    assert.deepEqual(diagnostic,{build:timerLoop?'20261230-week-proof1':'20261230-combine-proof1',reason:'declared-only',localGeneration:315,remoteRevision:49,sessionConflict:false,blockedBy:'combine',combinePhase:'merge',combineField:'week',baseRevision:48,drivePaused:false,...(timerLoop?{weekBlock:'timer'}:{})});
    console.log('cbc4fc2 exact synthetic diagnostic:',JSON.stringify(diagnostic));
+   }
   }
   if(combineLoop){
    const dialog=A.page.waitForEvent('dialog');await A.page.locator('#mentorCloudDiagnostic').click();const diagnostic=JSON.parse((await dialog).message());
@@ -268,20 +321,58 @@ let browser;
   if(combineLoop||weekLoop){
    assert.deepEqual(await counts(A.page),localOnly,'offline candidate must preserve exact local studies');
    assert.equal(revision,blockedRevision);
-   rejectNext503=true;await online(A.page,true)
+   rejectNext503=true;
+   faultArmed=chainCase==='compatible';
+   await online(A.page,true)
+  }
+  if(faultArmed){
+   const until=Date.now()+90000;while((!lostCommitResponse||!failedPostCommitHead)&&Date.now()<until)await new Promise(ok=>setTimeout(ok,50));
+   assert.equal(lostCommitResponse,1);assert.equal(failedPostCommitHead,1);
+   await online(A.page,false);
+   assert.deepEqual(await counts(A.page),localOnly,'lost commit and failed confirmation must preserve local data');
+   assert.equal(revision,blockedRevision+1);
+   await A.page.reload();await A.page.waitForFunction(()=>storageMode==='IndexedDB'&&!storageBlocked);
+   assert.deepEqual(await counts(A.page),localOnly,'reopening during network failure must preserve local data');
+   await online(A.page,true)
+  }
+  if(chainCase==='ambiguous'){
+   await A.page.waitForFunction(()=>document.querySelector('#mentorSyncBadge')?.textContent.includes('Correções OK')&&document.querySelector('#mentorSyncBadge')?.textContent.includes('histórico pendente'),{},{timeout:90000});
+   assert.equal(rejected503,1);
+   const diagnostic=await A.page.evaluate(()=>{const prev=window.alert;let out;window.alert=x=>out=JSON.parse(x);try{document.getElementById('mentorCloudDiagnostic').onclick();return out}finally{window.alert=prev}});
+   // The new shell must distinguish the genuine ambiguity and report the
+   // independent concurrent setting too. No values/IDs enter this report.
+   assert.equal(diagnostic.build,'20261230-chain-proof1');
+   assert.equal(diagnostic.weekBlock,'protected');
+   assert.equal(diagnostic.weekDetail,'distinct-partial-identities');
+   assert.ok(diagnostic.weekFacts.includes('distinct-partial-identities'));
+   assert.ok(diagnostic.independentFields.includes('week'));
+   assert.ok(diagnostic.independentFields.includes('studyGoalMinutes'));
+   assert.equal(diagnostic.auditStatus,'independent-only-full-merge-blocked');
+   console.log('candidate classified all independent blocks',JSON.stringify(diagnostic));
+   assert.deepEqual(await counts(A.page),localOnly);
+   assert.equal(revision,blockedRevision);
+   const preserved=await Promise.all(P.map(p=>p.evaluate(()=>({week:structuredClone(plan().week),focus:structuredClone(plan().focusHistory),timer:plan().timer}))));
+   await A.page.clock.install();await A.page.clock.fastForward(310000);await returnToApp(A.page);
+   await A.page.waitForTimeout(300);
+   assert.deepEqual(await counts(A.page),localOnly);assert.equal(revision,blockedRevision);
+   assert.deepEqual(await Promise.all(P.map(p=>p.evaluate(()=>({week:structuredClone(plan().week),focus:structuredClone(plan().focusHistory),timer:plan().timer})))),preserved);
+   console.log('CANDIDATE REFUSES genuine different partial IDs; 49 unchanged, 310000ms, no data mutation');
+   await A.context.close();await B.context.close();return;
   }
   await synced(A.page);
   if(combineLoop||weekLoop)assert.equal(rejected503,1,'transient RPC failure exercised before successful recovery');
   await returnToApp(B.page);await B.page.waitForFunction(()=>plan().quizHistory?.length===1,{},{timeout:90000});await synced(B.page);
   for(const p of P){assert.deepEqual(await counts(p),after);await verify(p,'quiz preserved',true,[121,138])}
   assert.equal(revision,blockedRevision+1,'exactly one full-history commit');
-  if(timerLoop)for(const p of P)assert.deepEqual(await p.evaluate(()=>plan().timer),timerBefore,'timer bytes preserved across full sync');
+  if(faultArmed){assert.equal(fullCommits,1);assert.equal(lostCommitResponse,1);assert.equal(failedPostCommitHead,1);assert.ok(gotReadAfterFault);console.log('CAS accepted 49->50, response lost, head 503, reopened offline, confirmation recovered, one commit only')}
+  if(timerLoop||chainCase)for(const p of P)assert.deepEqual(await p.evaluate(()=>plan().timer),timerBefore,'timer bytes preserved across full sync');
   assert.equal((await stored(A.page)).pause,!weekLoop);
   if(weekLoop){
    // The common week survives receipt, then the real current-date planner
    // is allowed to regenerate its ordinary suggestions on both devices.
    const savedWeeks=await Promise.all(P.map(p=>p.evaluate(async()=>{const row=await dbRead();return row.state.plans[row.state.active].week})));
    assert.deepEqual(savedWeeks[0],savedWeeks[1]);
+   if(markedSlot){const key=s=>JSON.stringify(Object.entries(s).sort(([a],[b])=>a.localeCompare(b)));assert.ok(savedWeeks[0].days.find(d=>d.date===markedSlot.date)?.slots.some(s=>key(s)===key(markedSlot.slot)),'protected completion retained exactly')}
    await A.nav('Semana');await B.nav('Semana');
    const displayed=await Promise.all(P.map(p=>p.evaluate(()=>plan().week)));
    assert.deepEqual(displayed[0],displayed[1],'same merged records generate same agenda');
@@ -293,8 +384,8 @@ let browser;
   for(let i=0;i<3;i++){await returnToApp(A.page);await returnToApp(B.page);await synced(A.page);await synced(B.page);await A.page.waitForTimeout(400)}
   // Advance wall-clock in the browser; no payment, data, Drive or backend.
   await A.page.clock.install();await A.page.clock.fastForward(310000);await returnToApp(A.page);await synced(A.page);
-  assert.equal(revision,done);if(timerLoop)assert.deepEqual(await A.page.evaluate(()=>plan().timer),timerBefore);assert.deepEqual(await counts(A.page),after);assert.equal(await A.page.locator('#mentorCloudDiagnostic').count(),0);assert.deepEqual(errors,[]);
-  console.log(JSON.stringify({test:weekLoop?'cbc4fc2 week conflict -> full sync':combineLoop?'old combine -> monotone days -> full sync':'old declared-only -> new full sync',revision,blockedRevision,counts:[after.completed,after.total],quiz:after.quiz[0].total,virtualElapsedMs:310000}));
+  assert.equal(revision,done);if(timerLoop||chainCase)assert.deepEqual(await A.page.evaluate(()=>plan().timer),timerBefore);assert.deepEqual(await counts(A.page),after);assert.equal(await A.page.locator('#mentorCloudDiagnostic').count(),0);assert.deepEqual(errors,[]);
+  console.log(JSON.stringify({test:chainCase?'a18cde8 protected compatible -> full sync':weekLoop?'cbc4fc2 week conflict -> full sync':combineLoop?'old combine -> monotone days -> full sync':'old declared-only -> new full sync',revision,blockedRevision,counts:[after.completed,after.total],quiz:after.quiz[0].total,virtualElapsedMs:310000}));
   await A.context.close();await B.context.close();return
  }
  if(unrelated){

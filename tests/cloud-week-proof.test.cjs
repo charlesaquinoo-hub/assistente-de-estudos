@@ -98,3 +98,47 @@ test('running unbound timer preserves since, run identity and accumulated time',
  for(const x of [b,l,r]){x.plans[0].timer=timer();x.plans[0].timer.since=1798632000000}
  const n=merge(b,l,r);assert.deepEqual(n.plans[0].timer,l.plans[0].timer);
 });
+
+test('same unique protected block survives independent generated route difference, no extra slots',()=>{
+ const b=state(agenda('a','base')),l=copy(b),r=copy(b);
+ l.plans[0].week.days[0].slots[0].done=true;
+ r.plans[0].week.days[1].slots[0].min=31;
+ const n=merge(b,l,r);
+ assert.ok(n.plans[0].week.days[0].slots[0].done);
+ assert.equal(n.plans[0].week.days[0].slots.length,1);
+ assert.deepEqual(n,merge(b,r,l));
+ assert.deepEqual(n,merge(b,l,n));
+ assert.deepEqual(n,merge(n,n,n));
+});
+test('both branches change identity of same partial block: identical diagnostic, no safe atom',()=>{
+ const b=state(agenda('a','base')),l=copy(b),r=copy(b);
+ l.plans[0].week.days[0].slots[0].partId='part-left';
+ r.plans[0].week.days[0].slots[0].partId='part-right';
+ assert.throws(()=>merge(b,l,r),e=>c.combineFailure(e).weekDetail==='distinct-partial-identities');
+});
+test('duplicate slot shape, independent route changes: cannot infer which completion is intended',()=>{
+ const b=state(agenda('a','base'));b.plans[0].week.days[0].slots.push(slot('a'));
+ const l=copy(b),r=copy(b);l.plans[0].week.days[0].slots[0].done=true;
+ r.plans[0].week.days[1].slots[0].min=31;
+ assert.throws(()=>merge(b,l,r),e=>c.combineFailure(e).weekDetail==='protected-shape-ambiguous');
+});
+test('an explicit new request cannot be replaced by a generated suggestion',()=>{
+ const b=state(agenda('a','base')),l=copy(b),r=copy(b);
+ l.plans[0].week.days[0].slots[0].requested=true;
+ r.plans[0].week.days[1].slots[0].min=31;
+ assert.throws(()=>merge(b,l,r),e=>c.combineFailure(e).weekDetail==='protected-shape-absent');
+});
+test('after safe week resolution, incompatible flashcard answer is still protected',()=>{
+ const b=state(agenda('a','base')),l=copy(b),r=copy(b);
+ l.plans[0].week.days[0].slots[0].done=true;r.plans[0].week.days[1].slots[0].min=31;
+ b.cards=[{id:'a',q:'Synthetic',a:'base',step:0}];l.cards=[{...b.cards[0],a:'left'}];r.cards=[{...b.cards[0],a:'right'}];
+ assert.throws(()=>merge(b,l,r),e=>c.combineFailure(e).field==='cards');
+});
+test('after safe week resolution, incompatible simulado score cannot be guessed',()=>{
+ const b=state(agenda('a','base')),l=copy(b),r=copy(b);
+ l.plans[0].week.days[0].slots[0].done=true;r.plans[0].week.days[1].slots[0].min=31;
+ b.plans[0].externalMocks={synthetic:{correct:1,total:10}};
+ l.plans[0].externalMocks={synthetic:{correct:2,total:10}};
+ r.plans[0].externalMocks={synthetic:{correct:3,total:10}};
+ assert.throws(()=>merge(b,l,r),e=>c.combineFailure(e).field==='externalMocks');
+});
