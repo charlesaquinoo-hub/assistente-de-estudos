@@ -1,0 +1,30 @@
+const test=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
+const html=fs.readFileSync('index.html','utf8');
+const helper=html.slice(html.indexOf(" const syncBuild="),html.indexOf("\n function retrySoon",html.indexOf(" const syncBuild=")));
+const branch=html.slice(html.indexOf("   try{\n    rawRemote=shared?decoded"),html.indexOf("   if(driveRecoveryBlocked()!==pausedBank)",html.indexOf("   try{\n    rawRemote=shared?decoded")));
+for(const mode of ['normal','combine','paused-proof','worker'])test(mode+' after two synthetic practice records',async()=>{
+ const nodes={},alerts=[];let attempts=0,scheduled=0;
+ const state={pln:9,total:766,declared:[121,138],legacy:[15,20],answers:[]};
+ const c={Number,JSON,Error,structuredClone,clearTimeout(){},setTimeout(){scheduled++},alert:x=>alerts.push(JSON.parse(x)),document:{getElementById:id=>nodes[id],createElement:()=>({style:{}}),body:{appendChild:b=>nodes[b.id]=b}},status(){},state};
+ vm.createContext(c);
+ vm.runInContext('let loopStopped=false,clock,waiting=false,confirmed=null,partialProof=null,studyRev=1;'+helper,c);
+ // A successful initial generation followed by two unique local answers.
+ state.answers.push({id:'synthetic-a'},{id:'synthetic-b'});
+ vm.runInContext('studyRev=3',c);const before=JSON.stringify(state);
+ Object.assign(c,{shared:true,decoded:state,remote:{revision:7},local:state,base:state,pausedBank:true,session:{events:{},conflict:false},validate:x=>x,combine:async()=>{attempts++;if(mode==='combine'||mode==='worker')throw Error(mode==='worker'?'sync-worker':'synthetic-conflict');return state},cpu:{run:async op=>op==='paused-proof'?mode!=='paused-proof':state},waitSyncQuiet:async()=>{},stable:()=>true});
+ vm.runInContext('async function sync(){if(loopStopped)return;let rawRemote,cloud,next;'+branch+'return "normal"}',c);
+ const result=await c.sync();
+ if(mode==='normal'){assert.equal(result,'normal');assert.equal(nodes.mentorCloudDiagnostic,undefined)}
+ else{
+  for(let i=0;i<60;i++){await c.sync();vm.runInContext('schedule(100)',c)}
+  nodes.mentorCloudDiagnostic.onclick();assert.equal(attempts,1);assert.equal(scheduled,0);
+  assert.equal(alerts[0].reason,mode);assert.deepEqual(Object.keys(alerts[0]).sort(),['build','localGeneration','reason','remoteRevision','sessionConflict'].sort());
+ }
+ assert.equal(JSON.stringify(state),before);
+});
+test('Drive source unchanged',()=>{
+ const base=require('node:child_process').execFileSync('git',['show','0168f439da6035fbe25efd73c8f7b95c7b078832:index.html'],{encoding:'utf8',maxBuffer:10000000});
+ const slice=s=>s.slice(s.indexOf('function driveMerge('),s.indexOf('window.mentorCloud='));
+ assert.equal(slice(html),slice(base));
+});
+test('SW contains no HTML patch substitutions',()=>assert(!fs.readFileSync('sw.js','utf8').includes('patchLoop')));
