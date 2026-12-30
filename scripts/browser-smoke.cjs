@@ -1105,6 +1105,7 @@ run().catch(error=>{console.error(error);process.exitCode=1}).finally(async()=>{
  ['declared-scores-browser.cjs',{QA_PRACTICE_LOOP:'1'}],
  ['declared-scores-browser.cjs',{QA_COMBINE_LOOP:'1'}],
  ['declared-scores-browser.cjs',{QA_WEEK_LOOP:'1'}],
+ ['declared-scores-browser.cjs',{QA_WEEK_TIMER:'1'}],
  ['declared-scores-browser.cjs',{QA_STATE_AUDIT:'1'}],
   ['cache-compat-browser.cjs',{}],
   ['shell-update-browser.cjs',{}],

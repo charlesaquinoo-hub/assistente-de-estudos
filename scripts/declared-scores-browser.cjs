@@ -18,9 +18,10 @@ const topics=labels.map(([id,name,subject])=>({id,name,subject,group:subject,inc
 const ids=topics.map(t=>t.id),now=Date.now(),referenceDate=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date(now));
 const logs=[{id:'adu',time:now-7000,n:30,ok:26,fresh:true},{id:'cdc',time:now-6000,n:30,ok:26,fresh:true},{id:'seg',time:now-5000,n:30,ok:26,fresh:true},{id:'practice',time:now-4000,n:20,ok:15,fresh:true}];
 const sessions=[{id:'adu',sessionId:'a1c00c51-720f-4710-a280-5b9ba365643f',ms:94000,ended:now-7000,date:referenceDate}];
-const weekLoop=process.env.QA_WEEK_LOOP==='1';
+const timerLoop=process.env.QA_WEEK_TIMER==='1';
+const weekLoop=process.env.QA_WEEK_LOOP==='1'||timerLoop;
 const unrelated=process.env.QA_UNRELATED==='1',combineLoop=process.env.QA_COMBINE_LOOP==='1',practiceLoop=process.env.QA_PRACTICE_LOOP==='1'||combineLoop||weekLoop,stateAudit=process.env.QA_STATE_AUDIT==='1';
-let oldShell=practiceLoop?require('node:child_process').execFileSync('git',['show',(weekLoop?'cbc4fc2f481cba610822113aa71a1c5de16e08cf':combineLoop?'18180935f0310ec45399c26fb4d0ce29880250f4':'8d3f24c6c70d4a3b9ad30f55a47bc0d10cce18f3')+':index.html'],{cwd:root,maxBuffer:20*1024*1024}):null;
+let oldShell=practiceLoop?require('node:child_process').execFileSync('git',['show',(timerLoop?'eccaf33827e125f978bd9335074a8b6dddc05d53':weekLoop?'cbc4fc2f481cba610822113aa71a1c5de16e08cf':combineLoop?'18180935f0310ec45399c26fb4d0ce29880250f4':'8d3f24c6c70d4a3b9ad30f55a47bc0d10cce18f3')+':index.html'],{cwd:root,maxBuffer:20*1024*1024}):null;
 const seed={topics,plans:[{name:'Objetivo fictício',own:true,ids,localIds:ids,weights:Object.fromEntries(topics.map(t=>[t.group,1])),ref:'Dados fictícios',practiceOnly:['practice'],capacity:{auto:false,minutes:Array(7).fill(60),block:30},stages:Object.fromEntries(ids.map(id=>[id,1])),focusHistory:sessions}],active:0,onboarded:true,logs,notes:[],cards:unrelated?[{id:'ir',q:'Cartão fictício',a:'Original',due:0,step:0}]:[],myQuestions:[]};
 const bundle={id:'2e67f884-24a1-4426-ac98-d46190448309',source:'Declaração fictícia de teste',referenceDate,planName:seed.plans[0].name,rows:[
  {id:'04f8476f-b0d0-4afc-90f3-67097d91ca6c',subject:'Legislação Tributária',topicId:'ir',topicName:'Imposto sobre a Renda',ok:41,n:45},
@@ -34,6 +35,7 @@ if(weekLoop){
 if(practiceLoop){
  // All synthetic. Preserve the actual reported aggregate counts, not user data.
  const p=seed.plans[0];
+ if(timerLoop)p.timer={id:'practice',date:new Date(now).toISOString().slice(0,10),sessionId:'qa-week-unbound-timer',ms:120000,since:0};
  for(let i=0;i<760;i++){const id='fixture-'+i;topics.push({id,name:'Assunto de teste '+i,subject:'Matéria fictícia',group:'Matéria fictícia',inc:null,source:'Teste'});ids.push(id);p.stages[id]=i<9?2:0}
  p.weights['Matéria fictícia']=1;
  seed.myQuestions=['q-a','q-b'].map(id=>({id,topic:'practice',q:'Pergunta '+id,why:'Teste',answers:['Correta','Errada'],quizOnly:true}));
@@ -208,6 +210,7 @@ let browser;
   await append(A.page,bundle);await synced(A.page);await returnToApp(B.page);await contains(B.page,bundle.id);await synced(B.page);
   if(weekLoop)assert.equal(revision,48,'shared bank base revision');
   await verify(A.page,'before quiz',true,[121,138]);
+  const timerBefore=timerLoop?await A.page.evaluate(()=>structuredClone(plan().timer)):null;
   const before=await counts(A.page);assert.equal(before.completed,9);assert.equal(before.total,766);
   await online(A.page,false);
   if(!weekLoop)await A.page.evaluate(()=>drivePauseSync(true));
@@ -250,7 +253,7 @@ let browser;
   const blockedRevision=revision,localOnly=structuredClone(after);
   if(weekLoop){
    const diagnostic=await A.page.evaluate(()=>{const prev=window.alert;let out;window.alert=x=>out=JSON.parse(x);try{document.getElementById('mentorCloudDiagnostic').onclick();return out}finally{window.alert=prev}});
-   assert.deepEqual(diagnostic,{build:'20261230-combine-proof1',reason:'declared-only',localGeneration:315,remoteRevision:49,sessionConflict:false,blockedBy:'combine',combinePhase:'merge',combineField:'week',baseRevision:48,drivePaused:false});
+   assert.deepEqual(diagnostic,{build:timerLoop?'20261230-week-proof1':'20261230-combine-proof1',reason:'declared-only',localGeneration:315,remoteRevision:49,sessionConflict:false,blockedBy:'combine',combinePhase:'merge',combineField:'week',baseRevision:48,drivePaused:false,...(timerLoop?{weekBlock:'timer'}:{})});
    console.log('cbc4fc2 exact synthetic diagnostic:',JSON.stringify(diagnostic));
   }
   if(combineLoop){
@@ -272,6 +275,7 @@ let browser;
   await returnToApp(B.page);await B.page.waitForFunction(()=>plan().quizHistory?.length===1,{},{timeout:90000});await synced(B.page);
   for(const p of P){assert.deepEqual(await counts(p),after);await verify(p,'quiz preserved',true,[121,138])}
   assert.equal(revision,blockedRevision+1,'exactly one full-history commit');
+  if(timerLoop)for(const p of P)assert.deepEqual(await p.evaluate(()=>plan().timer),timerBefore,'timer bytes preserved across full sync');
   assert.equal((await stored(A.page)).pause,!weekLoop);
   if(weekLoop){
    // The common week survives receipt, then the real current-date planner
@@ -289,7 +293,7 @@ let browser;
   for(let i=0;i<3;i++){await returnToApp(A.page);await returnToApp(B.page);await synced(A.page);await synced(B.page);await A.page.waitForTimeout(400)}
   // Advance wall-clock in the browser; no payment, data, Drive or backend.
   await A.page.clock.install();await A.page.clock.fastForward(310000);await returnToApp(A.page);await synced(A.page);
-  assert.equal(revision,done);assert.deepEqual(await counts(A.page),after);assert.equal(await A.page.locator('#mentorCloudDiagnostic').count(),0);assert.deepEqual(errors,[]);
+  assert.equal(revision,done);if(timerLoop)assert.deepEqual(await A.page.evaluate(()=>plan().timer),timerBefore);assert.deepEqual(await counts(A.page),after);assert.equal(await A.page.locator('#mentorCloudDiagnostic').count(),0);assert.deepEqual(errors,[]);
   console.log(JSON.stringify({test:weekLoop?'cbc4fc2 week conflict -> full sync':combineLoop?'old combine -> monotone days -> full sync':'old declared-only -> new full sync',revision,blockedRevision,counts:[after.completed,after.total],quiz:after.quiz[0].total,virtualElapsedMs:310000}));
   await A.context.close();await B.context.close();return
  }
