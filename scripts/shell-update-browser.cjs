@@ -3,9 +3,10 @@
 const fs=require('node:fs'),path=require('node:path'),http=require('node:http'),assert=require('node:assert/strict');
 const {execFileSync}=require('node:child_process'),{chromium}=require('playwright');
 const root=path.join(__dirname,'..');
-const legacy='8d3f24c6c70d4a3b9ad30f55a47bc0d10cce18f3';
+const previous=process.env.QA_SHELL_PREVIOUS==='1';
+const legacy=previous?'cbc4fc2f481cba610822113aa71a1c5de16e08cf':'8d3f24c6c70d4a3b9ad30f55a47bc0d10cce18f3';
 const old=Object.fromEntries(['index.html','sw.js'].map(f=>[f,execFileSync('git',['show',legacy+':'+f],{cwd:root,maxBuffer:20*1024*1024})]));
-const oldVersion='assistente-estudos-shell-20261230-diagnostic1',newVersion=fs.readFileSync(path.join(root,'sw.js'),'utf8').match(/const VERSION='([^']+)'/)[1];
+const oldVersion=previous?'assistente-estudos-shell-20261230-combine-proof1':'assistente-estudos-shell-20261230-diagnostic1',newVersion=fs.readFileSync(path.join(root,'sw.js'),'utf8').match(/const VERSION='([^']+)'/)[1];
 let offered='old',broken=false,browser;
 const reqs=[];
 const server=http.createServer((req,res)=>{
@@ -64,7 +65,7 @@ const seed={topics,plans:[plan],active:0,onboarded:true,logs:[{id:ids[0],n:138,o
  assert.ok((await cachesAre(p)).includes(oldVersion));
  assert.ok(reqs.some(r=>r.name==='icon-512.png'&&r.broken),'asset failure was exercised');
  await c.setOffline(true);await p.reload();await ready(p);
- assert.ok(!(await p.locator('#shellUpdater').count()),'old shell offline fallback after failed install');
+ assert.equal(await p.locator('#shellUpdater').count(),previous?1:0,'old shell offline fallback after failed install');
  assert.deepEqual((await read(p)).state,baseline.state);
  await c.setOffline(false);broken=false;
  // Old document can find the waiting worker but cannot command activation.
@@ -105,6 +106,6 @@ const seed={topics,plans:[plan],active:0,onboarded:true,logs:[{id:ids[0],n:138,o
  assert.deepEqual((await read(anchor)).state,baseline.state);
  assert.equal(await anchor.evaluate(()=>Number(sessionStorage.getItem('qa-loads'))),3);
  assert.deepEqual(errors,[]);
- console.log(JSON.stringify({test:'legacy diagnostic1 > failed install > offline legacy > waiting with old tab > new active, exactly one automatic navigation > offline new',initialLoads,autoLoads:1,counts:[9,766,121,138,15,20,2],explicitChecksAfterBurst,errors},null,2));
+ console.log(JSON.stringify({test:(previous?'cbc4fc2 combine-proof1':'legacy diagnostic1')+' > failed install > offline legacy > waiting with old tab > new active, exactly one automatic navigation > offline new',initialLoads,autoLoads:1,counts:[9,766,121,138,15,20,2],explicitChecksAfterBurst,errors},null,2));
  await c.close()
 })().catch(e=>{console.error(e);process.exitCode=1}).finally(async()=>{await browser?.close();server.close()});
