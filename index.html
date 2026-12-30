@@ -6626,7 +6626,7 @@ function driveMerge(base,left,right,path='estudos'){
  if(path==='declaredScores'){
   const rows=new Map();
   for(const a of [...(base||[]),...(left||[]),...(right||[])]){
-   if(!a||typeof a.id!=='string'||rows.has(a.id)&&!equalStudy(rows.get(a.id),a))throw Error('Correções declaradas divergentes. Cópias preservadas.');
+   if(!a||typeof a.id!=='string'||rows.has(a.id)&&!equalStudy(rows.get(a.id),a))throw pendingAgain('Correções declaradas divergentes. Cópias preservadas.');
    rows.set(a.id,a)
   }
   return [...rows.values()].sort((a,b)=>a.id.localeCompare(b.id))
@@ -7544,7 +7544,7 @@ function queueDrive(urgent=false){
  driveClock=setTimeout(driveSync,4000)
 }
 window.addEventListener('storage',event=>{if(event.key===drivePauseKey&&event.newValue!==null){driveSyncPaused=true;clearTimeout(driveClock);followReady='';driveStatus('Sincronização pausada por outra aba. Confira o histórico deste aparelho antes de continuar.')}});
-window.addEventListener('online',driveSync);
+window.addEventListener('online',()=>{loopStopped=false;pendingCount=0});window.addEventListener('online',driveSync);
 window.addEventListener('focus',()=>{if(!document.querySelector('dialog[open]'))driveSync()});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!document.querySelector('dialog[open]'))driveSync()});
 
@@ -10254,7 +10254,7 @@ window.hybridLimit=(slots,cap,active,items,load,count,ctx,p,key,now,cfg)=>{
 window.mentorCloud=(()=>{
  const url='https://ep-wild-block-bn2wi70p.apirest.c-10.us-east-2.aws.neon.tech/neondb/rest/v1/rpc/mentor_sync94',key='mentor.neon.s94',entry='mentor-connected-v1';
  // mentor-session-incremental-v6: this flag is consent, not an authentication credential.
- let enabled=false,loginNeeded=false,loginWorking=false,permissionBlocked=false,working=false,applying=null,clock,last=Date.now(),message='Entre uma vez neste aparelho.',waiting=false,forceSession=true,permissionProbe=false,cycleBearer=null,cycleOwner=null,preflight=null,retryCount=0;
+ let enabled=false,loginNeeded=false,loginWorking=false,permissionBlocked=false,working=false,loopStopped=false,pendingKey="",pendingCount=0,applying=null,clock,last=Date.now(),message='Entre uma vez neste aparelho.',waiting=false,forceSession=true,permissionProbe=false,cycleBearer=null,cycleOwner=null,preflight=null,retryCount=0;
  const ownerKey='mentor-connected-owner-v1',networkTimeout=8000;
  // Bound provider calls too: an SDK promise must not leave the app forever
  // in a running sync. The underlying identity is rechecked on the next pass.
@@ -10931,7 +10931,8 @@ window.mentorCloud=(()=>{
   // conflicts must survive. Re-read the manifest before reporting confirmation.
   schedule(300);return true
  }
- function schedule(delay=300){clearTimeout(clock);clock=setTimeout(sync,delay)}
+ function pendingAgain(msg){const key=msg;if(key===pendingKey)pendingCount++;else{pendingKey=key;pendingCount=1}if(pendingCount>=3){loopStopped=true;status('Sincronização pausada para não repetir sem progresso · seus estudos estão salvos neste aparelho · toque em Reconciliar agora quando quiser');let b=document.getElementById('mentorCloudReconcile');if(!b){b=document.createElement('button');b.id='mentorCloudReconcile';b.type='button';b.textContent='Reconciliar agora (prévia: nada é apagado; checkpoint é criado antes)';b.style.cssText='position:fixed;left:12px;right:12px;bottom:76px;z-index:9999;padding:12px;border-radius:12px';b.onclick=()=>{loopStopped=false;pendingCount=0;b.remove();sync()};document.body.appendChild(b)}return}status(msg)}
+function schedule(delay=300){if(loopStopped)return;clearTimeout(clock);clock=setTimeout(sync,delay)}
  function retrySoon(){const delay=[700,1600,3500,7000,12000][Math.min(4,retryCount++)];schedule(delay)}
  // Receipt is valid only for a clean IndexedDB generation. Every history
  // write advances rev. The marker is removed in the same transaction as
@@ -10960,7 +10961,7 @@ window.mentorCloud=(()=>{
   if(enabled){store.put(true,key+'.dirty');status('Alterações locais pendentes.');schedule()}
  }
  function blocked(){return storageBlocked||pendingWrites||studyReplacementBusy||driveBusy||document.querySelector('dialog[open]')||document.activeElement?.matches('input,textarea,[contenteditable=true]')}
- async function sync(){
+ async function sync(){if(loopStopped)return;
   if(!studyDB||!enabled||taking||loginWorking||permissionBlocked||loginNeeded&&document.activeElement?.closest('#mentorSign'))return;
   if(!navigator.onLine){status('Sem internet. Envio pendente neste aparelho.');return}
   if(working){waiting=true;return}
@@ -11059,14 +11060,14 @@ window.mentorCloud=(()=>{
    try{
     rawRemote=shared?decoded:remote.revision?await cpu.run('decode',parts):null;
     cloud=rawRemote?validate(structuredClone(rawRemote)):null;
-    if(!onlyDeclared)next=await combine(base,remote.revision?structuredClone(local):local,pausedBank&&cloud?structuredClone(cloud):cloud,cpu)
+    next=await combine(base,remote.revision?structuredClone(local):local,pausedBank&&cloud?structuredClone(cloud):cloud,cpu)
    }catch{
     if(cloud&&await correctionOnly())return;
     status((partial?'Tempo conferido. ':'')+'Históricos diferentes. Cópias preservadas, conciliação pendente.');return
    }
    if(pausedBank){
     await waitSyncQuiet();if(!stable()){schedule();return}
-    if(onlyDeclared||!await cpu.run('paused-proof',base,local,cloud,next,session.events)){if(!await correctionOnly())pausePending();return}
+    if(!await cpu.run('paused-proof',base,local,cloud,next,session.events)){if(!await correctionOnly())pausePending();return}
    }
    if(driveRecoveryBlocked()!==pausedBank){schedule();return}
    const updated=next!==local&&!await cpu.run('equal',next,local);
