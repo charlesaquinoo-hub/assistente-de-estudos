@@ -32,7 +32,7 @@ jobs:
           rep(r'function schedule\(',helper+'function schedule(')
           rep(r'(function schedule\([^)]*\)\{)',r'\1if(loopStopped)return;')
           # 4) status pendente passa pelo quebra-loop
-          s=s.replace("status('Correções declaradas no banco · restante do histórico pendente de conferência')","pendingAgain('Correções declaradas no banco · restante do histórico pendente de conferência')")
+          rep(r"(\w+)\((['\"])Correções declaradas",r"pendingAgain(\2Correções declaradas")
           # 5) intervalo nao chama sync com loop parado; online retoma
           rep(r'(async function sync\([^)]*\)\{)',r'\1if(loopStopped)return;')
           s=s.replace("window.addEventListener('online'","window.addEventListener('online',()=>{loopStopped=false;pendingCount=0});window.addEventListener('online'")
