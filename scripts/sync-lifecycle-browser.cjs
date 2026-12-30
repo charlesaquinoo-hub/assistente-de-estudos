@@ -209,7 +209,7 @@ let browser;
    const held=await snapshot(A.page),heldRevision=revision;
    const dialogPromise=A.page.waitForEvent('dialog');
    await A.page.locator('#mentorCloudDiagnostic').click();
-   const dialog=await dialogPromise;const diagnostic=JSON.parse(dialog.message());await dialog.dismiss();
+   const dialog=await dialogPromise;const diagnostic=JSON.parse(dialog.message()); // existing page dialog handler accepts it
    assert(['combine','paused-proof'].includes(diagnostic.reason));
    assert.deepEqual(Object.keys(diagnostic).sort(),['build','reason','localGeneration','remoteRevision','sessionConflict'].sort());
    for(let i=0;i<3;i++)await A.page.evaluate(()=>window.dispatchEvent(new Event('focus')));
