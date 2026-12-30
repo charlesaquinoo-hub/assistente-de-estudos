@@ -10412,7 +10412,36 @@ window.mentorCloud=(()=>{
   if(new Set(rows.map(id)).size!==rows.length)return rows;
   return rows.slice().sort((a,b)=>a.ended-b.ended||id(a).localeCompare(id(b),'en'))
  }
- function mergeCloudHistory(base,local,remote){
+ function mergeCloudHistory(base,local,remote,hasCommonBase=true){
+  // trialQuizDays is a date set. quizPick appends once per day; activity
+  // reads membership. Distinct valid dates never compete. A real common
+  // base and retention of every prior date are required; do not infer deletions.
+  const validDay=d=>typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d+'T12:00Z'))&&new Date(d+'T12:00Z').toISOString().slice(0,10)===d;
+  if(hasCommonBase)for(const [i,b] of (base?.plans||[]).entries()){
+   const l=local.plans[i],r=remote.plans[i];
+   if(!l||!r||b.name!==l.name||b.name!==r.name||!equalStudy(b.ids,l.ids)||!equalStudy(b.ids,r.ids))continue;
+   if(equalStudy(l.trialQuizDays,r.trialQuizDays)||equalStudy(b.trialQuizDays,l.trialQuizDays)||equalStudy(b.trialQuizDays,r.trialQuizDays))continue;
+   const days=[b,l,r].map(p=>p.trialQuizDays===undefined?[]:p.trialQuizDays);
+   if(!days.every(a=>Array.isArray(a)&&a.every(validDay)&&new Set(a).size===a.length))continue;
+   if(!days[0].every(d=>days[1].includes(d)&&days[2].includes(d)))continue;
+   const merged=[...new Set([...days[0],...days[1],...days[2]])].sort();
+   l.trialQuizDays=merged;r.trialQuizDays=merged;
+  }
+  // Logs with unchanged base rows and unique immutable identities can be
+  // aligned despite reordering. Never infer an edit, deletion or duplicate.
+  if(hasCommonBase&&[base?.logs,local.logs,remote.logs].every(Array.isArray)&&
+   !equalStudy(local.logs,remote.logs)&&!equalStudy(base.logs,local.logs)&&!equalStudy(base.logs,remote.logs)){
+   const key=x=>x?.eventId?'e:'+x.eventId:JSON.stringify([x?.id,x?.time]);
+   const rowEqual=(a,b)=>equalStudy(Object.keys(a).sort().map(k=>[k,a[k]]),Object.keys(b).sort().map(k=>[k,b[k]]));
+   const lists=[base.logs,local.logs,remote.logs],maps=lists.map(rows=>new Map(rows.map(row=>[key(row),row])));
+   const [prior,left,right]=maps;
+   if(maps.every((m,i)=>m.size===lists[i].length)&&[...prior].every(([k,v])=>left.has(k)&&right.has(k)&&rowEqual(v,left.get(k))&&rowEqual(v,right.get(k)))){
+    for(const [k,v] of left)if(right.has(k)&&!rowEqual(v,right.get(k)))throw Error('Conflito em estudos.data.logs.eventId');
+    const extras=new Map([...left,...right].filter(([k])=>!prior.has(k)));
+    const merged=[...base.logs,...[...extras].sort((a,b)=>a[1].time-b[1].time||a[0].localeCompare(b[0],'en')).map(([,v])=>v)];
+    local.logs=merged;remote.logs=merged;
+   }
+  }
   for(const x of [base,local,remote])for(const p of x?.plans||[])if(p.focusHistory)p.focusHistory=canonicalFocusOrder(p.focusHistory);
   // Keep the common base as a prefix for the existing append-only merge, even
   // if an offline session completed earlier than a session in that base.
@@ -10545,6 +10574,7 @@ window.mentorCloud=(()=>{
   if(!remote)return local;
   if(!base&&empty(local))return remote;
   if(!base&&empty(remote))return local;
+  const hasCommonBase=!!base;
   if(!base){
    if(local.plans.length!==remote.plans.length||local.plans.some((p,i)=>p.name!==remote.plans[i].name||!equalStudy(p.ids,remote.plans[i].ids)))throw Error('different');
    base={plans:local.plans.map(p=>({name:p.name,ids:p.ids})),topics:[],logs:[],cards:[],active:local.active};
@@ -10572,14 +10602,43 @@ window.mentorCloud=(()=>{
     p.timer=q.timer=p.timer.ms>q.timer.ms?p.timer:q.timer
    }
   }
-  const merged=await cpu.run('merge',base,local,remote);
+  const merged=await cpu.run('merge',base,local,remote,hasCommonBase);
   for(const p of merged.plans){
    if(p.timer?.sessionId&&p.focusHistory?.some(f=>f.sessionId===p.timer.sessionId)){
     if(p.timer.since||p.timer.ms>p.focusHistory.find(f=>f.sessionId===p.timer.sessionId).ms)throw Error('timer');
     delete p.timer
    }
   }
-  return validate(merged)
+  try{return validate(merged)}catch(e){
+   const error=Error('combine-validation');error.mergeDetail=combineFailure(e,'validate');throw error
+  }
+ }
+ // Closed taxonomy: no raw errors, paths, identifiers or study contents in diagnostics.
+ function combineFailure(error,phase='merge'){
+  const message=String(error?.message||'');
+  const fields=['trialQuizDays','quizHistory','quizExposures','declaredScores','declaredReceipts','scoreActions','logs','cards','ankiMedia','myQuestions','myPairs','reviewDays','studyReviewDays','theoryDays','focusHistory','freeFocusHistory','timer','freeTimer','stages','externalMocks','notes','materials','readingMaterials','resumePoints','week','mentor28','edital','ids','topics','plans','active'];
+  let field='unknown';
+  if(phase==='merge'){
+   const raw=/estudos(?:\.data)?((?:\.[A-Za-z][A-Za-z0-9]*|\[\d+\])*)/.exec(message)?.[1]||'';
+   const parts=raw.match(/[A-Za-z][A-Za-z0-9]*/g)||[];
+   if(parts[0]==='plans'&&fields.includes(parts[1]))field=parts[1];
+   else if(fields.includes(parts[0]))field=parts[0];
+   if(message==='different')return {phase:'base',field:'plans'};
+   if(message==='timer')return {phase:'merge',field:'timer'};
+   if(message==='pendingAgain is not defined')field='declaredScores';
+   if(message==='Histórico de revisão divergente.')field='scoreActions';
+   if(message.startsWith('Duas edições no mesmo material.'))field='materials';
+   if(message.startsWith('Duas edições no mesmo ponto de retomada.'))field='resumePoints';
+   if(message.startsWith('Importações simultâneas do mesmo cartão.'))field='cards';
+   if(message.startsWith('Objetivos de mesmo nome'))field='plans';
+  }else if(phase==='validate'){
+   if(message.includes('tempo')||message.includes('sessão')||message.includes('Cronômetro'))field='focusHistory';
+   else if(message.includes('simulado'))field='externalMocks';
+   else if(message.includes('exposição'))field='quizExposures';
+   else if(message.includes('revisões'))field='reviewDays';
+   else if(message.includes('retomada'))field='resumePoints';
+  }
+  return {phase:phase==='validate'?'validate':'merge',field}
  }
  // A foreground pause is a separate, small, compare-and-swap exchange.
  const utf=new TextEncoder();
@@ -10963,12 +11022,17 @@ window.mentorCloud=(()=>{
   // conflicts must survive. Re-read the manifest before reporting confirmation.
   schedule(300);return true
  }
- const syncBuild='20261230-shell-update1';
+ const syncBuild='20261230-combine-proof1';
  let syncDiagnostic=null,historyOnly=false,historyBlock=null;
  function stopHistorySync(reason,detail={}){
   historyOnly=reason==='declared-only';historyBlock=historyOnly?{generation:studyRev,revision:detail.remoteRevision,edit:typeof driveEdit==='number'?driveEdit:null,paused:detail.paused}:null;loopStopped=!historyOnly;clearTimeout(clock);waiting=false;confirmed=partialProof=null;
   syncDiagnostic={build:syncBuild,reason:['combine','worker','paused-proof','session-conflict','declared-only','legacy-pending'].includes(reason)?reason:'combine',localGeneration:Number.isSafeInteger(studyRev)?studyRev:null,remoteRevision:Number.isSafeInteger(detail.remoteRevision)?detail.remoteRevision:null,sessionConflict:detail.sessionConflict===true};
   if(historyOnly)syncDiagnostic.blockedBy=['combine','paused-proof'].includes(detail.blockedBy)?detail.blockedBy:'unknown';
+  if(detail.combineDetail){
+   syncDiagnostic.combinePhase=detail.combineDetail.phase;syncDiagnostic.combineField=detail.combineDetail.field;
+   syncDiagnostic.baseRevision=Number.isSafeInteger(detail.baseRevision)?detail.baseRevision:null;
+   syncDiagnostic.drivePaused=detail.paused===true;
+  }
   document.getElementById('mentorCloudReconcile')?.remove();
   status(historyOnly?'Correções declaradas no banco · restante do histórico pendente de conferência. Conciliação completa pausada; correções seguem acompanhadas.':'Sincronização do histórico pausada para conferência. Estudos locais preservados; esta sessão não repetirá a tentativa.');
   let b=document.getElementById('mentorCloudDiagnostic');
@@ -11096,11 +11160,11 @@ function schedule(delay=300){if(loopStopped)return;clearTimeout(clock);clock=set
    const shared=decoded&&remote.revision===saved.revision;
    const base=decoded?validate(shared?structuredClone(decoded):decoded):null;
    let next,cloud,rawRemote;
-   const correctionOnly=async(blockedBy)=>{
+   const correctionOnly=async(blockedBy,combineDetail)=>{
     const ids=remote.revision===saved.revision?saved.ids:remote.ids;
     const done=await reconcileDeclaredOnly(local,rawRemote,remote,ids,parts,cpu,steady,exact,pausedBank);
     if(done){
-     stopHistorySync('declared-only',{remoteRevision:remote.revision,sessionConflict:session.conflict,paused:pausedBank,blockedBy});
+     stopHistorySync('declared-only',{remoteRevision:remote.revision,sessionConflict:session.conflict,paused:pausedBank,blockedBy,combineDetail,baseRevision:saved.revision});
      if(stable()&&!session.conflict)partialProof=remember(remote.revision,session.revision,message)
     }
     return done
@@ -11108,9 +11172,16 @@ function schedule(delay=300){if(loopStopped)return;clearTimeout(clock);clock=set
    try{
     rawRemote=shared?decoded:remote.revision?await cpu.run('decode',parts):null;
     cloud=rawRemote?validate(structuredClone(rawRemote)):null;
-    if(historyOnly&&!retryHistory(remote.revision,pausedBank)){if(!await correctionOnly(syncDiagnostic?.blockedBy))stopHistorySync('combine',{remoteRevision:remote.revision,sessionConflict:session.conflict});return}
+    if(historyOnly&&!retryHistory(remote.revision,pausedBank)){
+     const prior=syncDiagnostic?.combinePhase?{phase:syncDiagnostic.combinePhase,field:syncDiagnostic.combineField}:undefined;
+     if(!await correctionOnly(syncDiagnostic?.blockedBy,prior))stopHistorySync('combine',{remoteRevision:remote.revision,sessionConflict:session.conflict,paused:pausedBank,baseRevision:saved.revision,combineDetail:prior});return
+    }
     next=await combine(base,remote.revision?structuredClone(local):local,pausedBank&&cloud?structuredClone(cloud):cloud,cpu)
-   }catch(e){if(cloud&&e?.message!=='sync-worker'&&await correctionOnly('combine'))return;stopHistorySync(e?.message==='sync-worker'?'worker':'combine',{remoteRevision:remote.revision,sessionConflict:session.conflict});return}
+   }catch(e){
+    const detail=e?.message==='sync-worker'?undefined:e?.mergeDetail||combineFailure(e,cloud?'merge':'validate');
+    if(cloud&&e?.message!=='sync-worker'&&await correctionOnly('combine',detail))return;
+    stopHistorySync(e?.message==='sync-worker'?'worker':'combine',{remoteRevision:remote.revision,sessionConflict:session.conflict,paused:pausedBank,combineDetail:detail,baseRevision:saved.revision});return
+   }
    if(pausedBank){
     await waitSyncQuiet();if(!stable()){schedule();return}
     let unionProven=false;

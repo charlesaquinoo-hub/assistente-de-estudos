@@ -5,7 +5,7 @@ const {execFileSync}=require('node:child_process'),{chromium}=require('playwrigh
 const root=path.join(__dirname,'..');
 const legacy='8d3f24c6c70d4a3b9ad30f55a47bc0d10cce18f3';
 const old=Object.fromEntries(['index.html','sw.js'].map(f=>[f,execFileSync('git',['show',legacy+':'+f],{cwd:root,maxBuffer:20*1024*1024})]));
-const oldVersion='assistente-estudos-shell-20261230-diagnostic1',newVersion='assistente-estudos-shell-20261230-shell-update1';
+const oldVersion='assistente-estudos-shell-20261230-diagnostic1',newVersion=fs.readFileSync(path.join(root,'sw.js'),'utf8').match(/const VERSION='([^']+)'/)[1];
 let offered='old',broken=false,browser;
 const reqs=[];
 const server=http.createServer((req,res)=>{

@@ -18,8 +18,8 @@ const topics=labels.map(([id,name,subject])=>({id,name,subject,group:subject,inc
 const ids=topics.map(t=>t.id),now=Date.now(),referenceDate=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date(now));
 const logs=[{id:'adu',time:now-7000,n:30,ok:26,fresh:true},{id:'cdc',time:now-6000,n:30,ok:26,fresh:true},{id:'seg',time:now-5000,n:30,ok:26,fresh:true},{id:'practice',time:now-4000,n:20,ok:15,fresh:true}];
 const sessions=[{id:'adu',sessionId:'a1c00c51-720f-4710-a280-5b9ba365643f',ms:94000,ended:now-7000,date:referenceDate}];
-const unrelated=process.env.QA_UNRELATED==='1',practiceLoop=process.env.QA_PRACTICE_LOOP==='1',stateAudit=process.env.QA_STATE_AUDIT==='1';
-let oldShell=practiceLoop?require('node:child_process').execFileSync('git',['show','8d3f24c6c70d4a3b9ad30f55a47bc0d10cce18f3:index.html'],{cwd:root,maxBuffer:20*1024*1024}):null;
+const unrelated=process.env.QA_UNRELATED==='1',combineLoop=process.env.QA_COMBINE_LOOP==='1',practiceLoop=process.env.QA_PRACTICE_LOOP==='1'||combineLoop,stateAudit=process.env.QA_STATE_AUDIT==='1';
+let oldShell=practiceLoop?require('node:child_process').execFileSync('git',['show',(combineLoop?'18180935f0310ec45399c26fb4d0ce29880250f4':'8d3f24c6c70d4a3b9ad30f55a47bc0d10cce18f3')+':index.html'],{cwd:root,maxBuffer:20*1024*1024}):null;
 const seed={topics,plans:[{name:'Objetivo fictício',own:true,ids,localIds:ids,weights:Object.fromEntries(topics.map(t=>[t.group,1])),ref:'Dados fictícios',practiceOnly:['practice'],capacity:{auto:false,minutes:Array(7).fill(60),block:30},stages:Object.fromEntries(ids.map(id=>[id,1])),focusHistory:sessions}],active:0,onboarded:true,logs,notes:[],cards:unrelated?[{id:'ir',q:'Cartão fictício',a:'Original',due:0,step:0}]:[],myQuestions:[]};
 const bundle={id:'2e67f884-24a1-4426-ac98-d46190448309',source:'Declaração fictícia de teste',referenceDate,planName:seed.plans[0].name,rows:[
  {id:'04f8476f-b0d0-4afc-90f3-67097d91ca6c',subject:'Legislação Tributária',topicId:'ir',topicName:'Imposto sobre a Renda',ok:41,n:45},
@@ -43,7 +43,7 @@ const server=http.createServer((req,res)=>{
 let browser;
 (async()=>{
  await new Promise(ok=>server.listen(0,'127.0.0.1',ok));const origin='http://127.0.0.1:'+server.address().port;
- let rejectNext401=false,rejected401=0;
+ let rejectNext401=false,rejected401=0,rejectNext503=false,rejected503=0;
  let revision=0,manifest=[],focusRev=0,focusEvents={},blocks=new Map(),rpcCount=0;
  browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{}),args:['--no-sandbox']});
  const errors=[];
@@ -55,6 +55,7 @@ let browser;
    if(!url.pathname.endsWith('/rpc/mentor_sync94'))return route.abort();
    assert.equal(req.method(),'POST');rpcCount++;
    if(rejectNext401){rejectNext401=false;rejected401++;return route.fulfill({status:401,headers:{'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*'},body:'{}'})}
+   if(rejectNext503){rejectNext503=false;rejected503++;return route.fulfill({status:503,headers:{'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*'},body:'{}'})}
    const {op,arg}=req.postDataJSON();let value;
    switch(op){
     case 'head':value={revision,delta:revision===arg.known?{}:{manifest:JSON.stringify(manifest)}};break;
@@ -196,15 +197,44 @@ let browser;
   await append(A.page,bundle);await synced(A.page);await returnToApp(B.page);await contains(B.page,bundle.id);await synced(B.page);
   await verify(A.page,'before quiz',true,[121,138]);
   const before=await counts(A.page);assert.equal(before.completed,9);assert.equal(before.total,766);
-  await online(A.page,false);await A.page.evaluate(()=>drivePauseSync(true));await A.nav('Praticar');
+  await online(A.page,false);await A.page.evaluate(()=>drivePauseSync(true));
+  if(combineLoop){
+   // Other device answered a question on a different day after the common base.
+   // Real UI on both devices; B did not finish the round, so there is only one
+   // completed two-question round, on A. Fix Date only, not interval scheduling.
+   const yesterday=Date.now()-86400000;
+   await B.page.clock.setFixedTime(yesterday);
+   await B.nav('Praticar');await B.page.getByRole('button',{name:'Jogar rodada mista'}).click();
+   await B.page.locator('button[data-act="quizPick"]').filter({hasText:'Correta'}).click();
+   await B.page.evaluate(()=>studyQueue);await synced(B.page);
+   await B.page.clock.setFixedTime(Date.now());
+   await B.nav('Painel');
+   assert.equal((await counts(B.page)).days.length,1);assert.equal((await counts(B.page)).quiz.length,0);
+  }
+  await A.nav('Praticar');
   await A.page.getByRole('button',{name:'Jogar rodada mista'}).click();
   for(let i=0;i<2;i++){await A.page.locator('button[data-act="quizPick"]').filter({hasText:'Correta'}).click();await A.page.locator('button[data-act="quizNext"]').click()}
   await A.page.evaluate(()=>studyQueue);
   const after=await counts(A.page);assert.equal(after.quiz.length,1);assert.equal(after.quiz[0].total,2);assert.equal(after.quiz[0].ok,2);assert.deepEqual(after.logs,before.logs);
   await online(A.page,true);
   await A.page.waitForFunction(()=>document.querySelector('#mentorSyncBadge')?.textContent.includes('Correções OK')&&document.querySelector('#mentorSyncBadge')?.textContent.includes('histórico pendente'),{},{timeout:90000});
-  const blockedRevision=revision;console.log('8d3f24c reproduced declared-only;',blockedRevision);
-  oldShell=null;await A.page.reload();await A.page.waitForFunction(()=>storageMode==='IndexedDB'&&!storageBlocked);await synced(A.page);
+  const blockedRevision=revision,localOnly=structuredClone(after);
+  if(combineLoop){
+   const dialog=A.page.waitForEvent('dialog');await A.page.locator('#mentorCloudDiagnostic').click();const diagnostic=JSON.parse((await dialog).message());
+   assert.equal(diagnostic.reason,'declared-only');assert.equal(diagnostic.blockedBy,'combine');assert.equal(diagnostic.sessionConflict,false);
+   const b=await counts(B.page);after.days=[...new Set([...after.days,...b.days])].sort();assert.equal(after.days.length,2);
+   console.log('18180935 reproduced declared-only/combine;',blockedRevision)
+  }else console.log('8d3f24c reproduced declared-only;',blockedRevision);
+  oldShell=null;
+  if(combineLoop)await online(A.page,false);
+  await A.page.reload();await A.page.waitForFunction(()=>storageMode==='IndexedDB'&&!storageBlocked);
+  if(combineLoop){
+   assert.deepEqual(await counts(A.page),localOnly,'offline candidate must preserve exact local studies');
+   assert.equal(revision,blockedRevision);
+   rejectNext503=true;await online(A.page,true)
+  }
+  await synced(A.page);
+  if(combineLoop)assert.equal(rejected503,1,'transient RPC failure exercised before successful recovery');
   await returnToApp(B.page);await B.page.waitForFunction(()=>plan().quizHistory?.length===1,{},{timeout:90000});await synced(B.page);
   for(const p of P){assert.deepEqual(await counts(p),after);await verify(p,'quiz preserved',true,[121,138])}
   assert.equal(revision,blockedRevision+1,'exactly one full-history commit');
@@ -214,7 +244,7 @@ let browser;
   // Advance wall-clock in the browser; no payment, data, Drive or backend.
   await A.page.clock.install();await A.page.clock.fastForward(310000);await returnToApp(A.page);await synced(A.page);
   assert.equal(revision,done);assert.deepEqual(await counts(A.page),after);assert.equal(await A.page.locator('#mentorCloudDiagnostic').count(),0);assert.deepEqual(errors,[]);
-  console.log(JSON.stringify({test:'old declared-only -> new full sync',revision,blockedRevision,counts:[after.completed,after.total],quiz:after.quiz[0].total,virtualElapsedMs:310000}));
+  console.log(JSON.stringify({test:combineLoop?'old combine -> monotone days -> full sync':'old declared-only -> new full sync',revision,blockedRevision,counts:[after.completed,after.total],quiz:after.quiz[0].total,virtualElapsedMs:310000}));
   await A.context.close();await B.context.close();return
  }
  if(unrelated){
