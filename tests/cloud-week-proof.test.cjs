@@ -42,7 +42,7 @@ for(const [name,mutate,reason] of [
  ['different recovered slot',(l,r)=>l.plans[0].week.days[0].slots[0].recovered=true,'protected'],
  ['focus evidence',(l,r)=>l.plans[0].focusHistory=[{id:'b',date:'2026-12-30',ms:1000,ended:1}],'protected'],
  ['different recovery queue',(l,r)=>l.plans[0].week.backlog=[{id:'a',min:15,requested:true}],'backlog'],
- ['timer present',(l,r)=>l.plans[0].timer={id:'b',ms:30,since:0},'timer'],
+ ['invalid timer reference',(l,r)=>l.plans[0].timer={id:'b',ms:30,since:0,block:{sig:'missing',index:0,key:'invalid'}},'timer'],
  ['offer collision',(l,r)=>{l.plans[0].week.offers=[{date:'2026-12-29',slots:[{id:'a',min:30}]}];r.plans[0].week.offers=[{date:'2026-12-29',slots:[{id:'b',min:30}]}]},'offers'],
  ['unknown state',(l,r)=>l.plans[0].week.extra='x','schema']
 ])test('refuses '+name,()=>{
@@ -54,8 +54,47 @@ test('same days with distinct backlog/offer edits is not overwritten by a shortc
 });
 
 test('stable route plus active block keeps its exact reference while unrelated flags merge',()=>{
- const b=state(agenda('a','base'));b.plans[0].timer={id:'a',date:'2026-12-30',block:{sig:b.plans[0].week.sig,index:0,key:'qa'},ms:2000,since:0};
+ const b=state(agenda('a','base'));b.plans[0].timer={id:'a',date:'2026-12-30',block:{sig:b.plans[0].week.sig,index:0,key:JSON.stringify(['a',30,false,false,false,false,'theory'])},ms:2000,since:0};
  const l=copy(b),r=copy(b);l.plans[0].week.days[1].slots[0].done=true;r.plans[0].week.days[2].slots[0].done=true;
  const n=merge(b,l,r);assert.deepEqual(n.plans[0].timer,b.plans[0].timer);assert.deepEqual(n.plans[0].week.days[0],b.plans[0].week.days[0]);assert.ok(n.plans[0].week.days[1].slots[0].done&&n.plans[0].week.days[2].slots[0].done);
  l.plans[0].week.days[0].slots[0].done=true;assert.throws(()=>merge(b,l,r),/week.timer/)
+});
+
+const timer=(id='a',block=null)=>({id,date:'2026-12-30',sessionId:'synthetic-session',ms:120000,since:0,liveStep:2,liveEpoch:1,runKey:'synthetic-run',dailyMs:{'2026-12-30':120000},block});
+const bound=w=>timer('a',{sig:w.sig,index:0,key:JSON.stringify(['a',30,false,false,false,false,'theory'])});
+test('unbound timer survives generated route/signature differences byte for byte, no sum',()=>{
+ const b=state(agenda('a','base')),l=state(agenda('b','left')),r=state(agenda('c','right'));
+ for(const x of [b,l,r]){x.plans[0].timer=timer();x.plans[0].focusHistory=[{id:'d',sessionId:'past',date:'2026-12-20',ms:5000,ended:1}]}
+ const original=JSON.stringify([b,l,r]),n=merge(b,l,r);
+ assert.deepEqual(n.plans[0].timer,l.plans[0].timer);assert.deepEqual(n.plans[0].focusHistory,l.plans[0].focusHistory);
+ assert.deepEqual(n,merge(b,r,l));assert.deepEqual(n,merge(b,l,n));assert.deepEqual(n,merge(n,n,n));assert.equal(JSON.stringify([b,l,r]),original);
+});
+test('bound timer chooses compatible signature even if deterministic unconstrained rank prefers another',()=>{
+ const b=state(agenda('a','base')),l=state(agenda('a','aaa')),r=state(agenda('a','zzz'));
+ l.plans[0].timer=bound(l.plans[0].week);
+ const n=merge(b,l,r);assert.deepEqual(n.plans[0].timer,l.plans[0].timer);assert.equal(n.plans[0].week.sig,l.plans[0].week.sig);
+ assert.deepEqual(n,merge(b,r,l));assert.deepEqual(n,merge(b,l,n));
+});
+test('linked timer permits changes only to unrelated future suggestions',()=>{
+ const b=state(agenda('a','base')),l=state(agenda('a','aaa')),r=state(agenda('a','zzz'));
+ l.plans[0].week.days[1].slots=[slot('b')];r.plans[0].week.days[1].slots=[slot('c')];
+ l.plans[0].timer=bound(l.plans[0].week);
+ const n=merge(b,l,r);assert.deepEqual(n.plans[0].timer,l.plans[0].timer);assert.deepEqual(n.plans[0].week.days[0],l.plans[0].week.days[0]);
+ assert.deepEqual(n,merge(b,r,l));
+});
+test('two incompatible live block signatures stay protected',()=>{
+ const b=state(agenda('a','base')),l=state(agenda('a','left')),r=state(agenda('a','right'));
+ l.plans[0].timer=bound(l.plans[0].week);r.plans[0].timer=bound(r.plans[0].week);
+ assert.throws(()=>merge(b,l,r),/week.timer/);
+});
+test('unbound timer true concurrent duration edits still conflict, no max or addition introduced',()=>{
+ const b=state(agenda('a','base')),l=state(agenda('a','left')),r=state(agenda('a','right'));
+ for(const x of [b,l,r])x.plans[0].timer=timer();
+ l.plans[0].timer.ms=150000;r.plans[0].timer.ms=180000;
+ assert.throws(()=>merge(b,l,r),/timer/);assert.equal(l.plans[0].timer.ms,150000);assert.equal(r.plans[0].timer.ms,180000);
+});
+test('running unbound timer preserves since, run identity and accumulated time',()=>{
+ const b=state(agenda('a','base')),l=state(agenda('b','left')),r=state(agenda('c','right'));
+ for(const x of [b,l,r]){x.plans[0].timer=timer();x.plans[0].timer.since=1798632000000}
+ const n=merge(b,l,r);assert.deepEqual(n.plans[0].timer,l.plans[0].timer);
 });
