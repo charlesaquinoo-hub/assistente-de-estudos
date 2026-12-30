@@ -10461,8 +10461,11 @@ window.mentorCloud=(()=>{
    }
    const preserves=w=>references.every(({t,slot})=>t.block.sig===w.sig&&same(Object.keys(slot).sort().map(k=>[k,slot[k]]),Object.entries(w.days.find(d=>d.date===t.date)?.slots[t.block.index]||{}).sort(([a],[b])=>a<b?-1:a>b?1:0)));
    const choose=routes=>{
-    const candidates=routes.filter(preserves);
-    if(!candidates.length)fail('timer');
+    const pending=(w,t)=>w.days.find(d=>d.date===t.date)?.slots.filter(s=>s.id===t.id&&!s.done&&!!s.review===!!t.review)||[];
+    const candidates=routes.filter(w=>preserves(w)&&[[l,plans[1].timer],[r,plans[2].timer]].every(([source,t])=>!t||t.block!==undefined||same(pending(source,t),pending(w,t))));
+    if(!candidates.length)fail(routes.some(preserves)?'protected.legacy-timer-route-incompatible':'timer');
+    const uniqueParts=w=>{const ids=w.days.flatMap(d=>d.slots.map(s=>s.partId).filter(Boolean));return new Set(ids).size===ids.length};
+    if(!candidates.every(uniqueParts))fail('protected.explicit-part-duplicate');
     const rank=w=>JSON.stringify([w.start,w.sig,w.days]);
     return candidates.sort((a,z)=>rank(a)<rank(z)?-1:rank(a)>rank(z)?1:0).at(-1)
    };
@@ -10474,7 +10477,11 @@ window.mentorCloud=(()=>{
     const days=l.days.map((d,i)=>({date:d.date,slots:d.slots.map((x,j)=>{
      const a=b.days[i].slots[j],z=r.days[i].slots[j];
      const identical=ls[i].slots.filter(s=>same(s,ls[i].slots[j])).length===1;
-     if(!identical&&(!same(a,x)||!same(a,z)))fail('protected.protected-shape-ambiguous');
+     if(!identical){
+      const positions=ls[i].slots.flatMap((s,k)=>same(s,ls[i].slots[j])?[k]:[]);
+      const [before,left,right]=[b,l,r].map(w=>positions.map(k=>w.days[i].slots[k]));
+      if(!same(left,right)&&!same(before,left)&&!same(before,right))fail('protected.explicit-concurrent-marks');
+     }
      const done=atom(a.done,x.done,z.done,'protected'),partId=atom(a.partId,x.partId,z.partId,'protected.distinct-partial-identities');
      return {...ls[i].slots[j],done,...(partId===undefined?{}:{partId})}
     })}));
@@ -10482,23 +10489,33 @@ window.mentorCloud=(()=>{
     // winner. Keep a deterministic signature; weekly() checks its inputs.
     route=choose([l,r].map(w=>({...w,days})))
    }else{
-    if([b,l,r].filter(Boolean).some(w=>!w.sig.startsWith('["week23-revisoes",')))fail('schema');
-    // Protect every block marked done, explicitly requested, recovered,
-    // resumed by the student, partially worked, or evidenced by real focus
-    // in any of the three plans. Distinct future *suggestions* are derived.
-    const protectedRows=w=>w.days.flatMap(d=>d.slots.filter(s=>s.done||s.partId||s.requested||s.recovered||s.resumed&&!s.automatic||
-     plans.some(p=>(p.focusHistory||[]).some(f=>f.id===s.id&&(!f.date||f.date===d.date)))).map(s=>[d.date,s]));
-    let routes=[l,r];
-    if(!same(protectedRows(l),protectedRows(r))){
-     // Narrow proof: the route may differ in unstarted suggestions, while
-     // an independently marked slot still has a unique exact shape in all
-     // three agendas. Reconcile only its flags, never move or add a slot.
-     // Explicit requests/recoveries and real competing partIds stay protected.
+    // Every signature emitted by a version in the repository history.
+    // Signature payloads are derived inputs; retain an intact original route.
+    const known=new Set(['week2','week3','week4','week5-prioridades','week7-revisao','week8-matriz','week9-roteiro-revisao','week10-global-roteiro','week11-global-roteiro','week12-global-roteiro','week13-global-roteiro','week14-global-roteiro','week15-global-roteiro','week16-global-roteiro','week17-evidencia','week18-pratica','week19-piloto','week21-piloto','week22-piloto','week23-revisoes']);
+    const knownSig=w=>{try{return known.has(JSON.parse(w.sig)[0])}catch{return false}};
+    if([b,l,r].filter(Boolean).some(w=>!knownSig(w)))fail('schema');
+    const history=plans.map(p=>p.focusHistory||[]);
+    const protectedFlag=s=>!!(s.done||s.partId||s.requested||s.recovered||s.resumed&&!s.automatic);
+    const oldProtected=(s,d)=>protectedFlag(s)||history.some(h=>h.some(f=>f.id===s.id&&(!f.date||f.date===d.date)));
+    const protectedRows=(w,protect)=>w.days.flatMap(d=>{
+     const seen=new Map();return d.slots.flatMap(s=>{
+      const {done,partId,...sh}=s,k=JSON.stringify(sh),i=seen.get(k)||0;seen.set(k,i+1);
+      return protect(s,d)?[[d.date,s,protectedFlag(s)?i:null]]:[]
+     })
+    });
+    // First retain the existing exact proof. If it fails, distinguish actual
+    // immutable marks from a planner suggestion merely sharing a subject/date
+    // with a session (including duplicate suggestions and old rolling days).
+    const strictRoutes=protect=>{
+     if(same(protectedRows(l,protect),protectedRows(r,protect))){
+      if(!b&&protectedRows(l,protect).length)fail('protected.protected-shape-absent');
+      return [l,r]
+     }
      if(!b)fail('protected.protected-shape-absent');
      const slotShape=({done,partId,...s})=>s;
      const locate=(w,date,s)=>w.days.find(d=>d.date===date)?.slots.filter(x=>same(slotShape(x),slotShape(s)))||[];
      const changes=new Map();
-     for(const [date,s] of [b,l,r].flatMap(protectedRows)){
+     for(const [date,s] of [b,l,r].flatMap(w=>protectedRows(w,protect))){
       const rows=[b,l,r].map(w=>locate(w,date,s));
       if(rows.some(matches=>!matches.length))fail('protected.protected-shape-absent');
       if(rows.some(matches=>matches.length!==1))fail('protected.protected-shape-ambiguous');
@@ -10506,16 +10523,90 @@ window.mentorCloud=(()=>{
       const done=atom(a.done,x.done,z.done,'protected'),partId=atom(a.partId,x.partId,z.partId,'protected.distinct-partial-identities');
       changes.set(JSON.stringify([date,slotShape(s)]),{done,partId})
      }
-     routes=[l,r].map(w=>({...w,days:w.days.map(d=>({...d,slots:d.slots.map(s=>{
+     const routes=[l,r].map(w=>({...w,days:w.days.map(d=>({...d,slots:d.slots.map(s=>{
       const change=changes.get(JSON.stringify([d.date,slotShape(s)]));
-      if(!change)return s;
-      return {...slotShape(s),done:change.done,...(change.partId===undefined?{}:{partId:change.partId})}
+      return change?{...slotShape(s),done:change.done,...(change.partId===undefined?{}:{partId:change.partId})}:s
      })}))}));
-     if(!same(protectedRows(routes[0]),protectedRows(routes[1])))fail('protected.protected-shape-ambiguous');
-    }else if(!b&&protectedRows(l).length)fail('protected.protected-shape-absent');
-    if(!same(l.backlog,r.backlog)||!b&&l.backlog?.length)fail('backlog');
-    backlog=l.backlog;
-    // Prefer the later rolling date; retain only a single proven route.
+     if(!same(protectedRows(routes[0],protect),protectedRows(routes[1],protect)))fail('protected.protected-shape-ambiguous');
+     return routes
+    };
+    for(const w of [b,l,r].filter(Boolean)){const parts=w.days.flatMap(d=>d.slots.map(s=>s.partId).filter(Boolean));if(new Set(parts).size!==parts.length)fail('protected.explicit-part-duplicate')}
+    let routes;
+    try{routes=strictRoutes(oldProtected)}catch(e){
+     if(!b||!/^Conflito em estudos\.data\.plans\.week\.protected\.protected-shape-(absent|ambiguous)$/.test(e.message))throw e;
+     // The old predicate uses the union of all histories as if each session
+     // identified ALL same-topic slots. In reality even the historical UI
+     // retains at most one unmarked generated slot per topic/day; hybridLimit
+     // can resize it, and committedMinutes counts the session independently.
+     // Never rewrite a session or assign a legacy session a new partId.
+     if(history.some(h=>h.some(f=>!date(f.date)&&[b,l,r].some(w=>w.days.some(d=>d.slots.some(s=>s.id===f.id))))))fail('protected.legacy-focus-undated');
+     const role=s=>s.review?'review':s.mixed?'mixed':s.discursive?'discursive':'study';
+     const keyFor=(d,s)=>JSON.stringify([d,s.id,role(s)]);
+     const rows=(w,k)=>w.days.flatMap(d=>d.slots.filter(s=>keyFor(d.date,s)===k));
+     // Equivalent serialization: false optional flags are absence in all
+     // historical readers; property order is not identity. Never rewrite the
+     // selected original rows (including their optional field values).
+     const bools=new Set(['review','mixed','discursive','recovered','requested','resumed','automatic','overdueReview','catchUp']);
+     const linkedParts=new Set();
+     for(const d of b.days)for(const s of d.slots)if(s.partId&&[b,l,r].every((w,i)=>{
+      const list=w.days.flatMap(day=>day.slots.filter(t=>t.partId===s.partId).map(t=>[day.date,t]));
+      return list.length===1&&list[0][0]===d.date&&list[0][1].id===s.id&&role(list[0][1])===role(s)&&history[i].some(f=>f.partId===s.partId&&f.date===d.date&&f.id===s.id&&!f.review&&Number.isFinite(f.ms)&&f.ms>0)
+     }))linkedParts.add(s.partId);
+     const canon=(s,shape=false)=>Object.entries(s).filter(([k,v])=>!(bools.has(k)&&v===false)&&!(shape&&(k==='done'||k==='partId'))&&!(k==='min'&&linkedParts.has(s.partId))).sort(([a],[z])=>a<z?-1:a>z?1:0);
+     const explicit=(w,k)=>{
+      const list=rows(w,k),seen=new Map();
+      return list.flatMap(s=>{
+       const sh=JSON.stringify(canon(s,true)),i=seen.get(sh)||0;seen.set(sh,i+1);
+       return protectedFlag(s)?[[i,canon(s)]]:[]
+      });
+     };
+     const groups=new Set([b,l,r].flatMap(w=>w.days.flatMap(d=>d.slots.filter(protectedFlag).map(s=>keyFor(d.date,s)))));
+     try{routes=strictRoutes(protectedFlag)}catch(explicitError){
+      if(!/^Conflito em estudos\.data\.plans\.week\.protected\.protected-shape-(absent|ambiguous)$/.test(explicitError.message))throw explicitError;
+      // If exact shape correspondence is absent, only accept an intact route
+      // which already carries every unambiguously selected group of marks.
+      // Same-shaped copies with competing marked positions cannot be guessed.
+      const expected=new Map();
+      for(const k of groups){
+       const [a,x,z]=[b,l,r].map(w=>explicit(w,k));
+       if(same(x,z)){expected.set(k,x);continue}
+       let changed,other,chosen;
+       if(same(a,x)){changed=r;other=l;chosen=z}else if(same(a,z)){changed=l;other=r;chosen=x}else fail('protected.explicit-concurrent-marks');
+       // A missing formerly marked row is not an undo. The matching slot
+       // must still exist with its previous shape, or the mark stays protected.
+       // Likewise, a new mark can be adopted only without a rival marked row.
+       const before=rows(b,k),after=rows(changed,k);
+       // A day that rolled out of one device's seven-day window is not an
+       // undo. Keep the other intact route if it still has the original mark.
+       if(a.length&&!chosen.length&&JSON.parse(k)[0]<changed.start){expected.set(k,a);continue}
+       if(before.some(s=>protectedFlag(s)&&!after.some(t=>same(canon(s,true),canon(t,true))&&(!s.partId||s.partId===t.partId))))fail('protected.explicit-mark-absence');
+       if(a.length&&rows(other,k).length===0)fail('protected.explicit-mark-absence');
+       const previousParts=new Set(before.map(s=>s.partId).filter(Boolean));
+       const sourceHistory=history[changed===l?1:2];
+       if(after.some(s=>s.partId&&!previousParts.has(s.partId)&&!sourceHistory.some(f=>f.partId===s.partId&&f.id===s.id&&f.date===JSON.parse(k)[0]&&!f.review&&Number.isFinite(f.ms)&&f.ms>0)))fail('protected.explicit-part-unbacked');
+       expected.set(k,chosen)
+      }
+      routes=[l,r].filter(w=>[...expected].every(([k,v])=>same(explicit(w,k),v)));
+      if(!routes.length)fail('protected.explicit-route-incompatible');
+     }
+     // Exact part identity/shape, explicit marks and bound timers are handled
+     // above/at choose(). For older sessions without a block ID, preserve the
+     // activity's presence on the same day when a source actually offered it.
+     // Only its recorded ms counts; duplicate unmarked suggestions are not
+     // separate sessions. Expired unmarked suggestions naturally roll off.
+     const covers=(w,source,h)=>h.every(f=>{
+      if(!Number.isFinite(f.ms)||f.ms<=0||f.review||f.partId||!date(f.date))return true;
+      const offered=source.days.find(d=>d.date===f.date)?.slots.some(s=>s.id===f.id&&role(s)===role(f)&&!protectedFlag(s));
+      if(!offered||f.date<w.start)return true;
+      return !!w.days.find(d=>d.date===f.date)?.slots.some(s=>s.id===f.id&&role(s)===role(f))
+     });
+     routes=routes.filter(w=>[b,l,r].every((source,i)=>covers(w,source,history[i])));
+     if(!routes.length)fail('protected.legacy-started-route-incompatible');
+    }
+    // Older generators omitted the empty optional queue. Do not treat absence
+    // and an empty list as two incompatible recovery ledgers.
+    if([l.backlog,r.backlog].some(q=>q!==undefined&&!Array.isArray(q))||!same(l.backlog??[],r.backlog??[])||!b&&(l.backlog??[]).length)fail('backlog');
+    backlog=l.backlog===undefined?r.backlog:l.backlog;
     route=choose(routes)
    }
    const offers=mergeOffers();
@@ -10774,7 +10865,7 @@ window.mentorCloud=(()=>{
    else if(message.includes('revisões'))field='reviewDays';
    else if(message.includes('retomada'))field='resumePoints';
   }
-  const weekReason=phase==='merge'&&field==='week'?/^Conflito em estudos\.data\.plans\.week\.(schema|timer|offers|backlog|protected)(?:\.(protected-shape-absent|protected-shape-ambiguous|distinct-partial-identities))?$/.exec(message):null;
+  const weekReason=phase==='merge'&&field==='week'?/^Conflito em estudos\.data\.plans\.week\.(schema|timer|offers|backlog|protected)(?:\.(protected-shape-absent|protected-shape-ambiguous|distinct-partial-identities|legacy-focus-undated|explicit-part-duplicate|explicit-part-unbacked|explicit-concurrent-marks|explicit-mark-absence|explicit-route-incompatible|legacy-started-route-incompatible|legacy-timer-route-incompatible))?$/.exec(message):null;
   return {phase:phase==='validate'?'validate':'merge',field,...(weekReason?{weekBlock:weekReason[1]}:{}),...(weekReason?.[2]?{weekDetail:weekReason[2]}:{})}
  }
  function auditCloudConflicts(base,local,remote){
@@ -10817,6 +10908,11 @@ window.mentorCloud=(()=>{
    for(const w of [b,u,v])for(const d of w.days)for(const s of d.slots){
     if(!protectedRow(s,d))continue;
     const matches=[b,u,v].map(q=>q.days.find(day=>day.date===d.date)?.slots.filter(t=>same(shape(t),shape(s)))||[]);
+    const explicit=!!(s.done||s.partId||s.requested||s.recovered||s.resumed&&!s.automatic);
+    if(matches.some(m=>m.length!==1)){
+     weekFacts.add(explicit?'explicit-mark-shape-difference':'inferred-focus-alias');
+     for(const [i,m] of matches.entries())if(m.length!==1)weekFacts.add(['base','local','remote'][i]+(m.length?'-shape-ambiguous':'-shape-absent'));
+    }
     if(matches.some(m=>!m.length)){weekFacts.add('protected-shape-absent');continue}
     if(matches.some(m=>m.length!==1)){weekFacts.add('protected-shape-ambiguous');continue}
     const [a,x,z]=matches.map(m=>m[0]);
@@ -11214,7 +11310,7 @@ window.mentorCloud=(()=>{
   // conflicts must survive. Re-read the manifest before reporting confirmation.
   schedule(300);return true
  }
- const syncBuild='20261230-chain-proof1';
+ const syncBuild='20261230-week-legacy-proof1';
  let syncDiagnostic=null,historyOnly=false,historyBlock=null;
  function stopHistorySync(reason,detail={}){
   historyOnly=reason==='declared-only';historyBlock=historyOnly?{generation:studyRev,revision:detail.remoteRevision,edit:typeof driveEdit==='number'?driveEdit:null,paused:detail.paused}:null;loopStopped=!historyOnly;clearTimeout(clock);waiting=false;confirmed=partialProof=null;
@@ -11225,13 +11321,13 @@ window.mentorCloud=(()=>{
    syncDiagnostic.baseRevision=Number.isSafeInteger(detail.baseRevision)?detail.baseRevision:null;
    syncDiagnostic.drivePaused=detail.paused===true;
    if(['schema','timer','offers','backlog','protected'].includes(detail.combineDetail.weekBlock))syncDiagnostic.weekBlock=detail.combineDetail.weekBlock;
-   if(['protected-shape-absent','protected-shape-ambiguous','distinct-partial-identities'].includes(detail.combineDetail.weekDetail))syncDiagnostic.weekDetail=detail.combineDetail.weekDetail;
+   if(['protected-shape-absent','protected-shape-ambiguous','distinct-partial-identities','legacy-focus-undated','explicit-part-duplicate','explicit-part-unbacked','explicit-concurrent-marks','explicit-mark-absence','explicit-route-incompatible','legacy-started-route-incompatible','legacy-timer-route-incompatible'].includes(detail.combineDetail.weekDetail))syncDiagnostic.weekDetail=detail.combineDetail.weekDetail;
    const a=detail.combineDetail.audit;
    if(a){
     const fieldCodes=new Set(['topics','plans','active','logs','cards','ankiMedia','reviewDays','notes','myQuestions','myPairs','freeTimer','freeFocusHistory','declaredScores','scoreActions','onboarded','mentor28Reports','name','ids','localIds','weights','ref','own','setupOnly','archived','officialATRFB','edital','stages','declaredReceipts','focusHistory','timer','discardedTimers','trialQuizDays','quizHistory','quizExposures','externalMocks','readingMaterials','materials','resumePoints','mentor28','mentor','dayChange','hiddenLessons','hideCourseSuggestions','week','restDays','post26','priorityConfig','practiceOnly','incidence','minimums','studyGoalMinutes','capacity','studyReviewDeferrals','studyReviewDays','theoryDays','sessionChecks','journey','journeyClosed','unknown','examWeights','examRules','ankiGroups','ankiPaths','seenStarters','trialOwner','root-other','plan-other','plan-structure','plan-identity']);
     syncDiagnostic.auditStatus=['no-base','independent-only-full-merge-blocked','unavailable'].includes(a.auditStatus)?a.auditStatus:'unavailable';
     syncDiagnostic.independentFields=(Array.isArray(a.independentFields)?a.independentFields:[]).filter(x=>fieldCodes.has(x));
-    syncDiagnostic.weekFacts=(Array.isArray(a.weekFacts)?a.weekFacts:[]).filter(x=>['unique-flag-delta','protected-shape-absent','protected-shape-ambiguous','distinct-partial-identities'].includes(x));
+    syncDiagnostic.weekFacts=(Array.isArray(a.weekFacts)?a.weekFacts:[]).filter(x=>['unique-flag-delta','protected-shape-absent','protected-shape-ambiguous','distinct-partial-identities','explicit-mark-shape-difference','inferred-focus-alias','base-shape-absent','base-shape-ambiguous','local-shape-absent','local-shape-ambiguous','remote-shape-absent','remote-shape-ambiguous'].includes(x));
     syncDiagnostic.integrityFlags=(Array.isArray(a.integrityFlags)?a.integrityFlags:[]).filter(x=>['legacy-focus-without-date','quiz-history-nonappend','quiz-history-competing-suffixes'].includes(x));
    }
   }
