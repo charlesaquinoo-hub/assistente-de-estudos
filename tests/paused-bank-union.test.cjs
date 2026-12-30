@@ -31,3 +31,42 @@ for(const [name,change] of [
 ]){
  test('paused bank refuses '+name,()=>{const a=fixture();change(a);assert.equal(proof(a),false)})
 }
+
+const quizRound={ids:['q1','q2'],missed:[],form:0,total:2,ok:2};
+const quizFixture=()=>{
+ const a=[state(),state(),state(),state()];
+ for(const i of [1,3])Object.assign(a[i].plans[0],{quizHistory:[quizRound],quizExposures:{'"q1"':true,'"q2"':true},trialQuizDays:['2026-12-30']});
+ return a
+};
+test('two questions in Praticar: exact one-sided round, exposure and day proof',()=>assert.equal(proof(quizFixture()),true));
+for(const [name,change] of [
+ ['existing round removed',a=>a[0].plans[0].quizHistory=[quizRound]],
+ ['new round dropped',a=>a[3].plans[0].quizHistory=[]],
+ ['malformed result',a=>{for(const i of [1,3])a[i].plans[0].quizHistory=[{...quizRound,ok:1}]}],
+ ['exposure removed',a=>a[3].plans[0].quizExposures={ '"q1"':true }],
+ ['invalid day',a=>{for(const i of [1,3])a[i].plans[0].trialQuizDays=['2026-02-30']}],
+ ['concurrent different round',a=>{a[2].plans[0].quizHistory=[{...quizRound,form:1}];a[3].plans[0].quizHistory=[quizRound,{...quizRound,form:1}]}],
+ ['unrelated card alongside quiz',a=>{a[1].cards.push({q:'x'});a[3].cards.push({q:'x'})}],
+])test('quiz proof refuses '+name,()=>{const a=quizFixture();change(a);assert.equal(proof(a),false)});
+
+// Inventory of blocked state families pending explicit positive domain proofs.
+// These are fail-closed tests, not evidence those functions are synchronized
+// while Drive is paused. No real state, account or file is used.
+for(const [name,change] of [
+ ['manual question log',s=>s.logs.push({id:'x',n:2,ok:1,time:2,eventId:'manual-event',origin:'manual',sessionId:'manual:manual-event',fresh:true})],
+ ['question creation',s=>s.myQuestions=[{id:'q1',topic:'x',q:'fictícia',answers:['a'],why:'teste'}]],
+ ['pair creation',s=>s.myPairs=[{topic:'x',mode:'conceitos',left:'a',right:'b',why:'teste'}]],
+ ['flashcard review',s=>s.cards.push({id:'x',q:'fictício',a:'teste',due:2,step:1})],
+ ['review days',s=>s.reviewDays=[{id:'x',day:'2026-12-30'}]],
+ ['Anki metadata/media',s=>s.ankiMedia={fixture:'data:image/png;base64,AA=='}],
+ ['external mock metadata and file reference',s=>s.plans[0].externalMocks={fixture:{id:'fixture',name:'teste',attachment:{id:'fake-drive-id'}}}],
+ ['reading note',s=>s.notes=[{id:'n1',topic:'x',file:'fixture.pdf',page:1,hash:'fake',quote:'teste',body:'teste'}]],
+ ['topic create',s=>s.topics.push({id:'y',subject:'teste',name:'teste'})],
+ ['goal/week change',s=>s.plans[0].studyGoalMinutes=120],
+ ['review status',s=>s.plans[0].studyReviewDays={x:{'2026-12-30':true}}],
+ ['resume point',s=>s.plans[0].resumePoints={'t:x':{text:'teste',at:1}}],
+ ['manual time',s=>s.plans[0].focusHistory=[{id:'x',manualId:'fake',ended:1,ms:100}]],
+ ['active plan cursor',s=>s.active=1]
+])test('inventory: still refuses '+name+' under pause, not full coverage',()=>{
+ const a=[state(),state(),state(),state()];change(a[1]);change(a[3]);assert.equal(proof(a),false)
+});

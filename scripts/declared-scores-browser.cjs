@@ -18,7 +18,8 @@ const topics=labels.map(([id,name,subject])=>({id,name,subject,group:subject,inc
 const ids=topics.map(t=>t.id),now=Date.now(),referenceDate=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date(now));
 const logs=[{id:'adu',time:now-7000,n:30,ok:26,fresh:true},{id:'cdc',time:now-6000,n:30,ok:26,fresh:true},{id:'seg',time:now-5000,n:30,ok:26,fresh:true},{id:'practice',time:now-4000,n:20,ok:15,fresh:true}];
 const sessions=[{id:'adu',sessionId:'a1c00c51-720f-4710-a280-5b9ba365643f',ms:94000,ended:now-7000,date:referenceDate}];
-const unrelated=process.env.QA_UNRELATED==='1';
+const unrelated=process.env.QA_UNRELATED==='1',practiceLoop=process.env.QA_PRACTICE_LOOP==='1',stateAudit=process.env.QA_STATE_AUDIT==='1';
+let oldShell=practiceLoop?require('node:child_process').execFileSync('git',['show','8d3f24c6c70d4a3b9ad30f55a47bc0d10cce18f3:index.html'],{cwd:root,maxBuffer:20*1024*1024}):null;
 const seed={topics,plans:[{name:'Objetivo fictício',own:true,ids,localIds:ids,weights:Object.fromEntries(topics.map(t=>[t.group,1])),ref:'Dados fictícios',practiceOnly:['practice'],capacity:{auto:false,minutes:Array(7).fill(60),block:30},stages:Object.fromEntries(ids.map(id=>[id,1])),focusHistory:sessions}],active:0,onboarded:true,logs,notes:[],cards:unrelated?[{id:'ir',q:'Cartão fictício',a:'Original',due:0,step:0}]:[],myQuestions:[]};
 const bundle={id:'2e67f884-24a1-4426-ac98-d46190448309',source:'Declaração fictícia de teste',referenceDate,planName:seed.plans[0].name,rows:[
  {id:'04f8476f-b0d0-4afc-90f3-67097d91ca6c',subject:'Legislação Tributária',topicId:'ir',topicName:'Imposto sobre a Renda',ok:41,n:45},
@@ -26,11 +27,18 @@ const bundle={id:'2e67f884-24a1-4426-ac98-d46190448309',source:'Declaração fic
  {id:'78d084c8-47b7-40c0-b3af-4e8a25210eaa',subject:'Contabilidade Geral',topicId:null,topicName:null,ok:28,n:35}
 ],suspend:[logs[1],logs[2]]};
 const undo={id:bundle.id+':undo',undo:bundle.id};
+if(practiceLoop){
+ // All synthetic. Preserve the actual reported aggregate counts, not user data.
+ const p=seed.plans[0];
+ for(let i=0;i<760;i++){const id='fixture-'+i;topics.push({id,name:'Assunto de teste '+i,subject:'Matéria fictícia',group:'Matéria fictícia',inc:null,source:'Teste'});ids.push(id);p.stages[id]=i<9?2:0}
+ p.weights['Matéria fictícia']=1;
+ seed.myQuestions=['q-a','q-b'].map(id=>({id,topic:'practice',q:'Pergunta '+id,why:'Teste',answers:['Correta','Errada'],quizOnly:true}));
+}
 const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css','.png':'image/png','.webmanifest':'application/manifest+json'};
 const server=http.createServer((req,res)=>{
  const name=new URL(req.url,'http://localhost').pathname.slice(1)||'index.html',file=path.resolve(root,name);
  if(!file.startsWith(root+'/')||!fs.existsSync(file)){res.writeHead(404);return res.end()}
- res.writeHead(200,{'Content-Type':types[path.extname(file)]||'application/octet-stream','Cache-Control':'no-store'});fs.createReadStream(file).pipe(res)
+ res.writeHead(200,{'Content-Type':types[path.extname(file)]||'application/octet-stream','Cache-Control':'no-store'});if(oldShell&&name==='index.html'){res.end(oldShell);return}fs.createReadStream(file).pipe(res)
 });
 let browser;
 (async()=>{
@@ -133,6 +141,82 @@ let browser;
   console.log(label,ok+'/'+n,'rows',result.rows.length,'pause',result.pause);return result;
  };
  await verify(A.page,'raw A',false,[78,90]);await verify(B.page,'raw B',false,[78,90]);
+ if(stateAudit){
+  // All writes go to the synthetic RPC; every scenario goes through the
+  // actual UI followed by a persisted read on a second browser context.
+  const form=A.page.locator('#form'),save=async()=>{await form.getByRole('button',{name:'Salvar',exact:true}).click();await A.page.waitForFunction(()=>!document.querySelector('dialog[open]'))};
+  const view=p=>p.evaluate(()=>({myQuestions:state.myQuestions||[],myPairs:state.myPairs||[],cards:state.cards,reviewDays:state.reviewDays||[],externalMocks:plan().externalMocks||{},logs:state.logs,topics:state.topics,ids:plan().ids,focus:plan().focusHistory,declared:state.declaredScores||[]}));
+  const cross=async label=>{
+   await A.page.evaluate(()=>studyQueue);await synced(A.page);
+   const expected=await view(A.page);
+   await returnToApp(B.page);
+   await B.page.waitForFunction(expected=>{
+    const current={myQuestions:state.myQuestions||[],myPairs:state.myPairs||[],cards:state.cards,reviewDays:state.reviewDays||[],externalMocks:plan().externalMocks||{},logs:state.logs,topics:state.topics,ids:plan().ids,focus:plan().focusHistory,declared:state.declaredScores||[]};
+    return equalStudy(current,expected);
+   },expected,{timeout:90000});await synced(B.page);assert.deepEqual(await view(B.page),expected);
+   const rev=revision;await returnToApp(A.page);await returnToApp(B.page);await A.page.waitForTimeout(300);
+   assert.equal(revision,rev,label+' repeated focus writes');console.log('UI + IDB + bank + segundo aparelho:',label);return expected;
+  };
+  await append(A.page,bundle);await synced(A.page);await returnToApp(B.page);await contains(B.page,bundle.id);await synced(B.page);
+  await A.nav('Praticar');await A.page.locator('[data-act="newQuestion"]').click();
+  await form.locator('[name=topic]').selectOption('practice');await form.locator('[name=prompt]').fill('Questão fictícia auditada');
+  await form.locator('[name=correct]').fill('Resposta');await form.locator('[name=wrong]').fill('Outra');await form.locator('[name=why]').fill('Explicação fictícia');await save();
+  let result=await cross('criar questão');assert.equal(result.myQuestions.length,1);
+  await A.page.locator('[data-act="newPair"]').click();await form.locator('[name=topic]').selectOption('practice');
+  for(const [name,val] of [['left','Conceito fictício'],['right','Par fictício'],['why','Explicação fictícia']])await form.locator('[name='+name+']').fill(val);
+  await save();result=await cross('cadastrar par');assert.equal(result.myPairs.length,1);
+  await A.nav('Praticar');await A.page.locator('.switcher [data-act="practiceTab"][data-id="mock"]').click();
+  for(let i=1;i<=5;i++){
+   await A.page.locator('[data-act="mockNew"]').first().click();
+   const d=A.page.getByRole('dialog',{name:'Adicionar simulado'});
+   await d.locator('[name=title]').fill('Simulado fictício '+i);await d.locator('[name=subject]').fill('Matéria fictícia');await d.locator('[name=correct]').fill(String(4+i));await d.locator('[name=total]').fill('10');
+   await d.getByRole('button',{name:'Salvar simulado'}).click();await A.page.waitForFunction(()=>!document.querySelector('dialog[open]'));
+   result=await cross('registrar simulado '+i);assert.equal(Object.keys(result.externalMocks).length,i);
+  }
+  assert.deepEqual(Object.values(result.externalMocks).map(r=>r.rows[0].correct).sort((a,b)=>a-b),[5,6,7,8,9]);
+  // Synthetic receipt only, from the same storage function used by an
+  // already verified Drive upload. Does NOT exercise OAuth or file bytes.
+  await A.page.evaluate(async()=>{const p=plan(),r=Object.values(p.externalMocks).find(x=>x.name==='Simulado fictício 5');await storeExternalMock(p,r.id,{...r,attachment:{id:'fake-drive-file',name:'prova-ficticia.pdf'}})});
+  result=await cross('referência de anexo sem binário');assert.equal(Object.keys(result.externalMocks).length,5);
+  assert.deepEqual(Object.values(result.externalMocks).find(x=>x.name==='Simulado fictício 5').attachment,{id:'fake-drive-file',name:'prova-ficticia.pdf'});
+  await A.nav('Flashcards');await A.page.locator('.deckManage summary').click();await A.page.locator('[data-act="card"]').click();
+  await form.locator('[name=topic]').selectOption('practice');await form.locator('[name=q]').fill('Cartão fictício');await form.locator('[name=a]').fill('Resposta fictícia');await save();
+  result=await cross('criar flashcard');assert.equal(result.cards.length,1);
+  await A.nav('Flashcards');await A.page.locator('[data-act="deckPersonal"]').click();await A.page.locator('.face.front [data-act="flip"]').click();await A.page.locator('[data-act="deckGood"]').click();
+  result=await cross('revisar flashcard');assert.ok(result.cards[0].lastReview>0);assert.ok(result.reviewDays.length);
+  await A.nav('Assuntos');await A.page.locator('#topicSearch').fill('Imposto sobre a Renda');await A.page.locator('[data-act="study"][data-id="ir"]').first().click();
+  await form.locator('[name=n]').fill('3');await form.locator('[name=ok]').fill('2');
+  await save();result=await cross('registrar questões manuais');assert.equal(result.logs.length,logs.length+1);assert.equal(result.logs.at(-1).n,3);assert.equal(result.logs.at(-1).ok,2);
+  assert.equal(result.declared.length,1);assert.deepEqual(result.focus,sessions);assert.deepEqual(errors,[]);
+  console.log(JSON.stringify({test:'audit-state-ui',functions:6,simulados:5,revision,rpcCount,errors}));
+  await A.context.close();await B.context.close();return
+ }
+ if(practiceLoop){
+  const counts=p=>p.evaluate(()=>({completed:plan().ids.filter(id=>!plan().practiceOnly.includes(id)&&plan().stages[id]===2).length,total:plan().ids.filter(id=>!plan().practiceOnly.includes(id)).length,quiz:plan().quizHistory||[],exposures:plan().quizExposures||{},days:plan().trialQuizDays||[],logs:state.logs}));
+  await append(A.page,bundle);await synced(A.page);await returnToApp(B.page);await contains(B.page,bundle.id);await synced(B.page);
+  await verify(A.page,'before quiz',true,[121,138]);
+  const before=await counts(A.page);assert.equal(before.completed,9);assert.equal(before.total,766);
+  await online(A.page,false);await A.page.evaluate(()=>drivePauseSync(true));await A.nav('Praticar');
+  await A.page.getByRole('button',{name:'Jogar rodada mista'}).click();
+  for(let i=0;i<2;i++){await A.page.locator('button[data-act="quizPick"]').filter({hasText:'Correta'}).click();await A.page.locator('button[data-act="quizNext"]').click()}
+  await A.page.evaluate(()=>studyQueue);
+  const after=await counts(A.page);assert.equal(after.quiz.length,1);assert.equal(after.quiz[0].total,2);assert.equal(after.quiz[0].ok,2);assert.deepEqual(after.logs,before.logs);
+  await online(A.page,true);
+  await A.page.waitForFunction(()=>document.querySelector('#mentorSyncBadge')?.textContent.includes('Correções OK')&&document.querySelector('#mentorSyncBadge')?.textContent.includes('histórico pendente'),{},{timeout:90000});
+  const blockedRevision=revision;console.log('8d3f24c reproduced declared-only;',blockedRevision);
+  oldShell=null;await A.page.reload();await A.page.waitForFunction(()=>storageMode==='IndexedDB'&&!storageBlocked);await synced(A.page);
+  await returnToApp(B.page);await B.page.waitForFunction(()=>plan().quizHistory?.length===1,{},{timeout:90000});await synced(B.page);
+  for(const p of P){assert.deepEqual(await counts(p),after);await verify(p,'quiz preserved',true,[121,138])}
+  assert.equal(revision,blockedRevision+1,'exactly one full-history commit');
+  assert.equal((await stored(A.page)).pause,true);
+  const done=revision;
+  for(let i=0;i<3;i++){await returnToApp(A.page);await returnToApp(B.page);await synced(A.page);await synced(B.page);await A.page.waitForTimeout(400)}
+  // Advance wall-clock in the browser; no payment, data, Drive or backend.
+  await A.page.clock.install();await A.page.clock.fastForward(310000);await returnToApp(A.page);await synced(A.page);
+  assert.equal(revision,done);assert.deepEqual(await counts(A.page),after);assert.equal(await A.page.locator('#mentorCloudDiagnostic').count(),0);assert.deepEqual(errors,[]);
+  console.log(JSON.stringify({test:'old declared-only -> new full sync',revision,blockedRevision,counts:[after.completed,after.total],quiz:after.quiz[0].total,virtualElapsedMs:310000}));
+  await A.context.close();await B.context.close();return
+ }
  if(unrelated){
   const card=p=>p.evaluate(()=>state.cards[0]?.a);
   const correctionBadge=p=>p.waitForFunction(()=>document.querySelector('#mentorSyncBadge')?.textContent.includes('Correções OK')&&document.querySelector('#mentorSyncBadge')?.textContent.includes('histórico pendente'),{},{timeout:30000});

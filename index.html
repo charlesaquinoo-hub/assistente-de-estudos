@@ -10466,6 +10466,34 @@ window.mentorCloud=(()=>{
    const keys=new Set([...Object.keys(items[0]),...Object.keys(x)]);
    return [...keys].every(k=>excluded.includes(k)||fieldEqual(items[0][k],x[k]))
   });
+  // Praticar has its own append-only receipts (no score/log mutation).
+  // Accept only a provable extension of the common base. No guessed order
+  // for two independent round suffixes; identical copies already agree.
+  const appendOne=(lists,valid)=>{
+   if(lists.some(v=>v!==undefined&&!Array.isArray(v)))return false;
+   const [b,l,r,n]=lists.map(v=>v||[]);
+   const prefix=(x,y)=>x.length<=y.length&&x.every((v,i)=>fieldEqual(v,y[i]));
+   if(!prefix(b,l)||!prefix(b,r)||![l,r,n].every(a=>a.slice(b.length).every(valid)))return false;
+   const expected=fieldEqual(l,r)?l:fieldEqual(l,b)?r:fieldEqual(r,b)?l:null;
+   return expected!==null&&fieldEqual(n,expected)
+  };
+  const exactSetUnion=(lists,valid)=>{
+   if(lists.some(v=>v!==undefined&&!Array.isArray(v)))return false;
+   const sets=lists.map(v=>new Set(v||[])),[b,l,r,n]=sets;
+   return lists.every((v,i)=>!v||v.length===sets[i].size&&v.every(valid))&&
+    [...b].every(k=>l.has(k)&&r.has(k))&&[...l,...r].every(k=>n.has(k))&&[...n].every(k=>l.has(k)||r.has(k))
+  };
+  const exposureUnion=values=>{
+   if(values.some(v=>v!==undefined&&(!v||typeof v!=='object'||Array.isArray(v)||Object.entries(v).some(([k,on])=>on!==true||!validQuizIdKey(k)))))return false;
+   return exactSetUnion(values.map(v=>Object.keys(v||{})),validQuizIdKey)
+  };
+  const validQuizId=id=>Number.isSafeInteger(id)&&id>=0||typeof id==='string'&&id.length>0;
+  const validQuizIdKey=k=>{try{const id=JSON.parse(k);return validQuizId(id)&&JSON.stringify(id)===k}catch{return false}};
+  const validDay=d=>typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d+'T12:00Z'))&&new Date(d+'T12:00Z').toISOString().slice(0,10)===d;
+  const validRound=r=>r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).length===5&&
+   Array.isArray(r.ids)&&r.ids.length>0&&new Set(r.ids).size===r.ids.length&&r.ids.every(validQuizId)&&
+   Array.isArray(r.missed)&&new Set(r.missed).size===r.missed.length&&r.missed.every(id=>r.ids.includes(id))&&
+   [0,1].includes(r.form)&&r.total===r.ids.length&&r.ok===r.total-r.missed.length;
   if(!other(states,['logs','plans','declaredScores'])||states.some(x=>x.plans.length!==base.plans.length))return false;
  if(!union(states.map(x=>x.declaredScores),a=>a.id,()=>true))return false;
   const sessionKey=f=>f.sessionId?'s:'+f.sessionId:f.manualId?'m:'+f.manualId:JSON.stringify([f.id,f.ended]);
@@ -10474,7 +10502,11 @@ window.mentorCloud=(()=>{
    const plans=states.map(x=>x.plans[i]);
    // A timer can differ from the common history only after both the local
    // and merged value agree with the separate authenticated focus receipt.
-   if(!other(plans,['focusHistory','stages','declaredReceipts','timer'])||!union(plans.map(q=>q.focusHistory),sessionKey,f=>typeof f.sessionId==='string'&&p.ids.includes(f.id)&&f.ms>0))return false;
+   if(!other(plans,['focusHistory','stages','declaredReceipts','timer','quizHistory','trialQuizDays','quizExposures'])||
+    !appendOne(plans.map(q=>q.quizHistory),validRound)||
+    !exactSetUnion(plans.map(q=>q.trialQuizDays),validDay)||
+    !exposureUnion(plans.map(q=>q.quizExposures))||
+    !union(plans.map(q=>q.focusHistory),sessionKey,f=>typeof f.sessionId==='string'&&p.ids.includes(f.id)&&f.ms>0))return false;
    if(!plans.every(q=>equalStudy(q.timer,p.timer))){
     const t=plans[3].timer,sid=t?.sessionId||plans.find(q=>q.timer)?.timer.sessionId,receipt=sid&&receipts[sid]&&JSON.parse(receipts[sid]);
     if(!receipt||receipt.plan!==p.name||!p.ids.includes(receipt.v.id)||!equalStudy(plans[1].timer,t)||
@@ -10931,15 +10963,20 @@ window.mentorCloud=(()=>{
   // conflicts must survive. Re-read the manifest before reporting confirmation.
   schedule(300);return true
  }
- const syncBuild='20261230-diagnostic1';
- let syncDiagnostic=null,historyOnly=false;
+ const syncBuild='20261230-history-proof2';
+ let syncDiagnostic=null,historyOnly=false,historyBlock=null;
  function stopHistorySync(reason,detail={}){
-  historyOnly=reason==='declared-only';loopStopped=!historyOnly;clearTimeout(clock);waiting=false;confirmed=partialProof=null;
+  historyOnly=reason==='declared-only';historyBlock=historyOnly?{generation:studyRev,revision:detail.remoteRevision,edit:typeof driveEdit==='number'?driveEdit:null,paused:detail.paused}:null;loopStopped=!historyOnly;clearTimeout(clock);waiting=false;confirmed=partialProof=null;
   syncDiagnostic={build:syncBuild,reason:['combine','worker','paused-proof','session-conflict','declared-only','legacy-pending'].includes(reason)?reason:'combine',localGeneration:Number.isSafeInteger(studyRev)?studyRev:null,remoteRevision:Number.isSafeInteger(detail.remoteRevision)?detail.remoteRevision:null,sessionConflict:detail.sessionConflict===true};
+  if(historyOnly)syncDiagnostic.blockedBy=['combine','paused-proof'].includes(detail.blockedBy)?detail.blockedBy:'unknown';
   document.getElementById('mentorCloudReconcile')?.remove();
   status(historyOnly?'Correções declaradas no banco · restante do histórico pendente de conferência. Conciliação completa pausada; correções seguem acompanhadas.':'Sincronização do histórico pausada para conferência. Estudos locais preservados; esta sessão não repetirá a tentativa.');
   let b=document.getElementById('mentorCloudDiagnostic');
   if(!b){b=document.createElement('button');b.id='mentorCloudDiagnostic';b.type='button';b.textContent='Ver diagnóstico da sincronização';b.style.cssText='position:fixed;left:12px;right:12px;bottom:76px;z-index:9999;padding:12px;border-radius:12px';b.onclick=()=>alert(JSON.stringify(syncDiagnostic,null,2));document.body.appendChild(b)}
+ }
+ function retryHistory(remoteRevision,paused){
+  return historyOnly&&historyBlock&&(historyBlock.generation!==studyRev||historyBlock.revision!==remoteRevision||
+   historyBlock.edit!==(typeof driveEdit==='number'?driveEdit:null)||historyBlock.paused!==undefined&&historyBlock.paused!==paused)
  }
  function pendingAgain(){stopHistorySync('legacy-pending');return Error('history-paused')}
 
@@ -11059,11 +11096,11 @@ function schedule(delay=300){if(loopStopped)return;clearTimeout(clock);clock=set
    const shared=decoded&&remote.revision===saved.revision;
    const base=decoded?validate(shared?structuredClone(decoded):decoded):null;
    let next,cloud,rawRemote;
-   const correctionOnly=async()=>{
+   const correctionOnly=async(blockedBy)=>{
     const ids=remote.revision===saved.revision?saved.ids:remote.ids;
     const done=await reconcileDeclaredOnly(local,rawRemote,remote,ids,parts,cpu,steady,exact,pausedBank);
     if(done){
-     stopHistorySync('declared-only',{remoteRevision:remote.revision,sessionConflict:session.conflict});
+     stopHistorySync('declared-only',{remoteRevision:remote.revision,sessionConflict:session.conflict,paused:pausedBank,blockedBy});
      if(stable()&&!session.conflict)partialProof=remember(remote.revision,session.revision,message)
     }
     return done
@@ -11071,12 +11108,15 @@ function schedule(delay=300){if(loopStopped)return;clearTimeout(clock);clock=set
    try{
     rawRemote=shared?decoded:remote.revision?await cpu.run('decode',parts):null;
     cloud=rawRemote?validate(structuredClone(rawRemote)):null;
-    if(historyOnly){if(!await correctionOnly())stopHistorySync('combine',{remoteRevision:remote.revision,sessionConflict:session.conflict});return}
+    if(historyOnly&&!retryHistory(remote.revision,pausedBank)){if(!await correctionOnly(syncDiagnostic?.blockedBy))stopHistorySync('combine',{remoteRevision:remote.revision,sessionConflict:session.conflict});return}
     next=await combine(base,remote.revision?structuredClone(local):local,pausedBank&&cloud?structuredClone(cloud):cloud,cpu)
-   }catch(e){if(cloud&&e?.message!=='sync-worker'&&await correctionOnly())return;stopHistorySync(e?.message==='sync-worker'?'worker':'combine',{remoteRevision:remote.revision,sessionConflict:session.conflict});return}
+   }catch(e){if(cloud&&e?.message!=='sync-worker'&&await correctionOnly('combine'))return;stopHistorySync(e?.message==='sync-worker'?'worker':'combine',{remoteRevision:remote.revision,sessionConflict:session.conflict});return}
    if(pausedBank){
     await waitSyncQuiet();if(!stable()){schedule();return}
-    if(!await cpu.run('paused-proof',base,local,cloud,next,session.events)){if(await correctionOnly())return;stopHistorySync('paused-proof',{remoteRevision:remote.revision,sessionConflict:session.conflict});return}
+    let unionProven=false;
+    try{unionProven=await cpu.run('paused-proof',base,local,cloud,next,session.events)}
+    catch(e){stopHistorySync(e?.message==='sync-worker'?'worker':'paused-proof',{remoteRevision:remote.revision,sessionConflict:session.conflict});return}
+    if(!unionProven){if(await correctionOnly('paused-proof'))return;stopHistorySync('paused-proof',{remoteRevision:remote.revision,sessionConflict:session.conflict});return}
    }
    if(driveRecoveryBlocked()!==pausedBank){schedule();return}
    const updated=next!==local&&!await cpu.run('equal',next,local);
@@ -11126,6 +11166,7 @@ function schedule(delay=300){if(loopStopped)return;clearTimeout(clock);clock=set
    await waitSyncQuiet();if(!stable()||!await exact()||!stable()){schedule();return}
    await finishCursor(rev,localHash,revision,session.revision);pendingBlocks.clear();
    if(!await exact()||session.revision!==liveRev){schedule();return}
+   historyOnly=false;historyBlock=null;syncDiagnostic=null;document.getElementById('mentorCloudDiagnostic')?.remove();
    retryCount=0;status('Conferido com o banco às '+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})+(driveRecoveryBlocked()?' · Drive segue pausado.':''))
    confirmed=remember(revision,session.revision,message)
   }catch(e){
