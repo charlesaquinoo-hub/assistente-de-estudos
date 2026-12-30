@@ -4,9 +4,10 @@ const fs=require('node:fs'),path=require('node:path'),http=require('node:http'),
 const {execFileSync}=require('node:child_process'),{chromium}=require('playwright');
 const root=path.join(__dirname,'..');
 const previous=process.env.QA_SHELL_PREVIOUS==='1';
-const legacy=previous?'cbc4fc2f481cba610822113aa71a1c5de16e08cf':'8d3f24c6c70d4a3b9ad30f55a47bc0d10cce18f3';
+const timerPrevious=process.env.QA_SHELL_PREVIOUS_TIMER==='1';
+const legacy=timerPrevious?'a18cde8f1eb8a238b56ee00b8b2379b2944fbf0a':previous?'cbc4fc2f481cba610822113aa71a1c5de16e08cf':'8d3f24c6c70d4a3b9ad30f55a47bc0d10cce18f3';
 const old=Object.fromEntries(['index.html','sw.js'].map(f=>[f,execFileSync('git',['show',legacy+':'+f],{cwd:root,maxBuffer:20*1024*1024})]));
-const oldVersion=previous?'assistente-estudos-shell-20261230-combine-proof1':'assistente-estudos-shell-20261230-diagnostic1',newVersion=fs.readFileSync(path.join(root,'sw.js'),'utf8').match(/const VERSION='([^']+)'/)[1];
+const oldVersion=timerPrevious?'assistente-estudos-shell-20261230-timer-proof1':previous?'assistente-estudos-shell-20261230-combine-proof1':'assistente-estudos-shell-20261230-diagnostic1',newVersion=fs.readFileSync(path.join(root,'sw.js'),'utf8').match(/const VERSION='([^']+)'/)[1];
 let offered='old',broken=false,browser;
 const reqs=[];
 const server=http.createServer((req,res)=>{
