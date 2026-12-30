@@ -202,9 +202,19 @@ let browser;
   await A.page.reload();await A.page.waitForFunction(()=>storageMode==='IndexedDB'&&!storageBlocked);assert.deepEqual(await snapshot(A.page),pausedLocal);
   if(process.env.QA_PAUSE==='BA'){await online(B.page,true);await synced(B.page)}
   if(process.env.QA_PAUSE==='both')await Promise.all(P.map(p=>online(p,true)));else await online(A.page,true);
-  await A.page.waitForFunction(()=>document.querySelector('#mentorSyncBadge')?.dataset.status==='ok'||document.querySelector('#mentorSyncBadge')?.title.includes('Drive'),{},{timeout:6000});
+  await A.page.waitForFunction(()=>document.querySelector('#mentorSyncBadge')?.dataset.status==='ok'||document.querySelector('#mentorSyncBadge')?.title.includes('Drive')||document.querySelector('#mentorCloudDiagnostic'),{},{timeout:6000});
   console.log('paused source after reconnect',await snapshot(A.page),'revision',before,revision,'focusRev',focusRev,await A.page.locator('#mentorSyncBadge').getAttribute('title'));
   if(['diagnose','block'].includes(process.env.QA_PAUSE)){
+   await A.page.waitForSelector('#mentorCloudDiagnostic');
+   const held=await snapshot(A.page),heldRevision=revision;
+   const dialogPromise=A.page.waitForEvent('dialog');
+   await A.page.locator('#mentorCloudDiagnostic').click();
+   const dialog=await dialogPromise;const diagnostic=JSON.parse(dialog.message());await dialog.dismiss();
+   assert(['combine','paused-proof'].includes(diagnostic.reason));
+   assert.deepEqual(Object.keys(diagnostic).sort(),['build','reason','localGeneration','remoteRevision','sessionConflict'].sort());
+   for(let i=0;i<3;i++)await A.page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+   await A.page.waitForTimeout(6500);
+   assert.deepEqual(await snapshot(A.page),held);assert.equal(revision,heldRevision);
    assert.equal(revision,before,'full history blocked while Drive paused');assert.equal(focusRev,1);assert.equal((await snapshot(B.page)).sum.n,65);await A.context.close();await B.context.close();return
   }
   await synced(A.page);
