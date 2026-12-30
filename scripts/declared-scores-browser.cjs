@@ -18,7 +18,7 @@ const topics=labels.map(([id,name,subject])=>({id,name,subject,group:subject,inc
 const ids=topics.map(t=>t.id),now=Date.now(),referenceDate=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date(now));
 const logs=[{id:'adu',time:now-7000,n:30,ok:26,fresh:true},{id:'cdc',time:now-6000,n:30,ok:26,fresh:true},{id:'seg',time:now-5000,n:30,ok:26,fresh:true},{id:'practice',time:now-4000,n:20,ok:15,fresh:true}];
 const sessions=[{id:'adu',sessionId:'a1c00c51-720f-4710-a280-5b9ba365643f',ms:94000,ended:now-7000,date:referenceDate}];
-const unrelated=process.env.QA_UNRELATED==='1',practiceLoop=process.env.QA_PRACTICE_LOOP==='1';
+const unrelated=process.env.QA_UNRELATED==='1',practiceLoop=process.env.QA_PRACTICE_LOOP==='1',stateAudit=process.env.QA_STATE_AUDIT==='1';
 let oldShell=practiceLoop?require('node:child_process').execFileSync('git',['show','8d3f24c6c70d4a3b9ad30f55a47bc0d10cce18f3:index.html'],{cwd:root,maxBuffer:20*1024*1024}):null;
 const seed={topics,plans:[{name:'Objetivo fictício',own:true,ids,localIds:ids,weights:Object.fromEntries(topics.map(t=>[t.group,1])),ref:'Dados fictícios',practiceOnly:['practice'],capacity:{auto:false,minutes:Array(7).fill(60),block:30},stages:Object.fromEntries(ids.map(id=>[id,1])),focusHistory:sessions}],active:0,onboarded:true,logs,notes:[],cards:unrelated?[{id:'ir',q:'Cartão fictício',a:'Original',due:0,step:0}]:[],myQuestions:[]};
 const bundle={id:'2e67f884-24a1-4426-ac98-d46190448309',source:'Declaração fictícia de teste',referenceDate,planName:seed.plans[0].name,rows:[
@@ -141,6 +141,56 @@ let browser;
   console.log(label,ok+'/'+n,'rows',result.rows.length,'pause',result.pause);return result;
  };
  await verify(A.page,'raw A',false,[78,90]);await verify(B.page,'raw B',false,[78,90]);
+ if(stateAudit){
+  // All writes go to the synthetic RPC; every scenario goes through the
+  // actual UI followed by a persisted read on a second browser context.
+  const form=A.page.locator('#form'),save=async()=>{await form.getByRole('button',{name:'Salvar',exact:true}).click();await A.page.waitForFunction(()=>!document.querySelector('dialog[open]'))};
+  const view=p=>p.evaluate(()=>({myQuestions:state.myQuestions||[],myPairs:state.myPairs||[],cards:state.cards,reviewDays:state.reviewDays||[],externalMocks:plan().externalMocks||{},logs:state.logs,topics:state.topics,ids:plan().ids,focus:plan().focusHistory,declared:state.declaredScores||[]}));
+  const cross=async label=>{
+   await A.page.evaluate(()=>studyQueue);await synced(A.page);
+   const expected=await view(A.page);
+   await returnToApp(B.page);
+   await B.page.waitForFunction(expected=>{
+    const current={myQuestions:state.myQuestions||[],myPairs:state.myPairs||[],cards:state.cards,reviewDays:state.reviewDays||[],externalMocks:plan().externalMocks||{},logs:state.logs,topics:state.topics,ids:plan().ids,focus:plan().focusHistory,declared:state.declaredScores||[]};
+    return equalStudy(current,expected);
+   },expected,{timeout:90000});await synced(B.page);assert.deepEqual(await view(B.page),expected);
+   const rev=revision;await returnToApp(A.page);await returnToApp(B.page);await A.page.waitForTimeout(300);
+   assert.equal(revision,rev,label+' repeated focus writes');console.log('UI + IDB + bank + segundo aparelho:',label);return expected;
+  };
+  await append(A.page,bundle);await synced(A.page);await returnToApp(B.page);await contains(B.page,bundle.id);await synced(B.page);
+  await A.nav('Praticar');await A.page.locator('[data-act="newQuestion"]').click();
+  await form.locator('[name=topic]').selectOption('practice');await form.locator('[name=prompt]').fill('Questão fictícia auditada');
+  await form.locator('[name=correct]').fill('Resposta');await form.locator('[name=wrong]').fill('Outra');await form.locator('[name=why]').fill('Explicação fictícia');await save();
+  let result=await cross('criar questão');assert.equal(result.myQuestions.length,1);
+  await A.page.locator('[data-act="newPair"]').click();await form.locator('[name=topic]').selectOption('practice');
+  for(const [name,val] of [['left','Conceito fictício'],['right','Par fictício'],['why','Explicação fictícia']])await form.locator('[name='+name+']').fill(val);
+  await save();result=await cross('cadastrar par');assert.equal(result.myPairs.length,1);
+  await A.nav('Praticar');await A.page.locator('.switcher [data-act="practiceTab"][data-id="mock"]').click();
+  for(let i=1;i<=5;i++){
+   await A.page.locator('[data-act="mockNew"]').first().click();
+   const d=A.page.getByRole('dialog',{name:'Adicionar simulado'});
+   await d.locator('[name=title]').fill('Simulado fictício '+i);await d.locator('[name=subject]').fill('Matéria fictícia');await d.locator('[name=correct]').fill(String(4+i));await d.locator('[name=total]').fill('10');
+   await d.getByRole('button',{name:'Salvar simulado'}).click();await A.page.waitForFunction(()=>!document.querySelector('dialog[open]'));
+   result=await cross('registrar simulado '+i);assert.equal(Object.keys(result.externalMocks).length,i);
+  }
+  assert.deepEqual(Object.values(result.externalMocks).map(r=>r.rows[0].correct).sort((a,b)=>a-b),[5,6,7,8,9]);
+  // Synthetic receipt only, from the same storage function used by an
+  // already verified Drive upload. Does NOT exercise OAuth or file bytes.
+  await A.page.evaluate(async()=>{const p=plan(),r=Object.values(p.externalMocks).find(x=>x.name==='Simulado fictício 5');await storeExternalMock(p,r.id,{...r,attachment:{id:'fake-drive-file',name:'prova-ficticia.pdf'}})});
+  result=await cross('referência de anexo sem binário');assert.equal(Object.keys(result.externalMocks).length,5);
+  assert.deepEqual(Object.values(result.externalMocks).find(x=>x.name==='Simulado fictício 5').attachment,{id:'fake-drive-file',name:'prova-ficticia.pdf'});
+  await A.nav('Flashcards');await A.page.locator('.deckManage summary').click();await A.page.locator('[data-act="card"]').click();
+  await form.locator('[name=topic]').selectOption('practice');await form.locator('[name=q]').fill('Cartão fictício');await form.locator('[name=a]').fill('Resposta fictícia');await save();
+  result=await cross('criar flashcard');assert.equal(result.cards.length,1);
+  await A.nav('Flashcards');await A.page.locator('[data-act="deckPersonal"]').click();await A.page.locator('.face.front [data-act="flip"]').click();await A.page.locator('[data-act="deckGood"]').click();
+  result=await cross('revisar flashcard');assert.ok(result.cards[0].lastReview>0);assert.ok(result.reviewDays.length);
+  await A.nav('Assuntos');await A.page.locator('#topicSearch').fill('Imposto sobre a Renda');await A.page.locator('[data-act="study"][data-id="ir"]').first().click();
+  await form.locator('[name=n]').fill('3');await form.locator('[name=ok]').fill('2');
+  await save();result=await cross('registrar questões manuais');assert.equal(result.logs.length,logs.length+1);assert.equal(result.logs.at(-1).n,3);assert.equal(result.logs.at(-1).ok,2);
+  assert.equal(result.declared.length,1);assert.deepEqual(result.focus,sessions);assert.deepEqual(errors,[]);
+  console.log(JSON.stringify({test:'audit-state-ui',functions:6,simulados:5,revision,rpcCount,errors}));
+  await A.context.close();await B.context.close();return
+ }
  if(practiceLoop){
   const counts=p=>p.evaluate(()=>({completed:plan().ids.filter(id=>!plan().practiceOnly.includes(id)&&plan().stages[id]===2).length,total:plan().ids.filter(id=>!plan().practiceOnly.includes(id)).length,quiz:plan().quizHistory||[],exposures:plan().quizExposures||{},days:plan().trialQuizDays||[],logs:state.logs}));
   await append(A.page,bundle);await synced(A.page);await returnToApp(B.page);await contains(B.page,bundle.id);await synced(B.page);

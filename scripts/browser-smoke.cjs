@@ -1103,6 +1103,7 @@ run().catch(error=>{console.error(error);process.exitCode=1}).finally(async()=>{
   ['declared-scores-browser.cjs',{QA_UNRELATED:'0'}],
   ['declared-scores-browser.cjs',{QA_UNRELATED:'1'}],
  ['declared-scores-browser.cjs',{QA_PRACTICE_LOOP:'1'}],
+ ['declared-scores-browser.cjs',{QA_STATE_AUDIT:'1'}],
   ['cache-compat-browser.cjs',{}],
   ['sync-scroll-benchmark.cjs',{QA_RECEIVE:'0',QA_RUNNING:'0'}],
   ['sync-scroll-benchmark.cjs',{QA_RECEIVE:'1',QA_RUNNING:'0'}],
