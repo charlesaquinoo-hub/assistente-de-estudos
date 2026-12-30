@@ -31,3 +31,20 @@ for(const [name,change] of [
 ]){
  test('paused bank refuses '+name,()=>{const a=fixture();change(a);assert.equal(proof(a),false)})
 }
+
+const quizRound={ids:['q1','q2'],missed:[],form:0,total:2,ok:2};
+const quizFixture=()=>{
+ const a=[state(),state(),state(),state()];
+ for(const i of [1,3])Object.assign(a[i].plans[0],{quizHistory:[quizRound],quizExposures:{'"q1"':true,'"q2"':true},trialQuizDays:['2026-12-30']});
+ return a
+};
+test('two questions in Praticar: exact one-sided round, exposure and day proof',()=>assert.equal(proof(quizFixture()),true));
+for(const [name,change] of [
+ ['existing round removed',a=>a[0].plans[0].quizHistory=[quizRound]],
+ ['new round dropped',a=>a[3].plans[0].quizHistory=[]],
+ ['malformed result',a=>{for(const i of [1,3])a[i].plans[0].quizHistory=[{...quizRound,ok:1}]}],
+ ['exposure removed',a=>a[3].plans[0].quizExposures={ '"q1"':true }],
+ ['invalid day',a=>{for(const i of [1,3])a[i].plans[0].trialQuizDays=['2026-02-30']}],
+ ['concurrent different round',a=>{a[2].plans[0].quizHistory=[{...quizRound,form:1}];a[3].plans[0].quizHistory=[quizRound,{...quizRound,form:1}]}],
+ ['unrelated card alongside quiz',a=>{a[1].cards.push({q:'x'});a[3].cards.push({q:'x'})}],
+])test('quiz proof refuses '+name,()=>{const a=quizFixture();change(a);assert.equal(proof(a),false)});

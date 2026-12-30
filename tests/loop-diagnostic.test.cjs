@@ -44,3 +44,12 @@ test('partial ledger continues once per id while full merge stays paused',async(
  rows.push({id:'undo-1'});await c.sync();await c.sync();
  assert.equal(merges,1);assert.equal(writes,2);assert.equal(bank.size,2);assert.equal(JSON.stringify(state),before);
 });
+test('history-only retry requires changed evidence, not time, focus or button',()=>{
+ const c={Number,JSON,Error,clearTimeout(){},setTimeout(){},alert(){},status(){},document:{getElementById(){},createElement(){return {style:{}}},body:{appendChild(){}}}};
+ vm.createContext(c);vm.runInContext('let loopStopped=false,clock,waiting=false,confirmed=null,partialProof=null,studyRev=172,driveEdit=7;'+helper,c);
+ vm.runInContext("stopHistorySync('declared-only',{remoteRevision:49,paused:true})",c);
+ for(let i=0;i<70;i++)assert.equal(vm.runInContext('retryHistory(49,true)',c),false);
+ assert.equal(vm.runInContext('retryHistory(50,true)',c),true);
+ assert.equal(vm.runInContext('retryHistory(49,false)',c),true);
+ assert.equal(vm.runInContext('studyRev++;retryHistory(49,true)',c),true)
+});
