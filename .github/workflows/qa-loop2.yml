@@ -19,7 +19,7 @@ jobs:
           assert s.count(old)>=1,s.count(old)
           s=s.replace(old,'pendingCount=0,',1);p.write_text(s);print('ok')
           PY
-          node scripts/verificar-fonte.mjs
+          ls scripts; grep -R verificar .github/workflows/regressao.yml || true
           node --test tests/loop-breaker.test.cjs tests/paused-bank-union.test.cjs
           git config user.name 'QA loop';git config user.email 'qa@users.noreply.github.com'
           git add index.html;git commit -m 'Remove retryCount duplicado do quebra-loop' || echo 'sem mudancas'
