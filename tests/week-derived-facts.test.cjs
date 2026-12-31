@@ -216,3 +216,56 @@ test('a proven stable partial ID is the fact even if planning resizes the associ
  assert.equal(next.plans[0].focusHistory.filter(s=>s.partId===partId).length,1);
  assert.equal(c.syncReviewPending(next).length,0);
 });
+
+
+function retiredReviewFixture(){
+ const s=state(),a=copy(s),b=copy(s),date=a.plans[0].week.start;
+ a.plans[0].week.days[0].slots=[slot('a',{review:true,done:true,min:25})];
+ b.plans[0].week.start='2026-12-31';b.plans[0].week.days.shift();
+ s.plans[0].week=copy(b.plans[0].week);s.plans[0].studyReviewDays={a:{[date]:true}};
+ delete s.plans[0].timer;
+ s.syncReviews=[{id:'retired',kind:'capture',payload:{group:'week',identity:copy(c.syncReviewIdentity(s)),base:copy(c.syncReviewSlice(state(),'week')),alternatives:[a,b].map(x=>copy(c.syncReviewSlice(x,'week')))},provisional:1}];
+ return s;
+}
+test('retired review already in durable ledger is not a pending choice; every byte remains',()=>{
+ const s=retiredReviewFixture(),before=JSON.stringify(s);assert.equal(c.syncReviewPending(s).length,0);assert.equal(JSON.stringify(s),before);
+});
+test('retired review needs exact objective, date and positive ledger proof',()=>{
+ for(const change of [s=>delete s.plans[0].studyReviewDays,s=>s.plans[0].studyReviewDays.a['2026-12-30']=false,s=>s.plans[0].studyReviewDays={a:{'2026-12-29':true}},s=>s.plans[0].name='Other']){
+  const s=retiredReviewFixture();change(s);assert.equal(c.syncReviewPending(s).length,1);
+ }
+});
+test('in-window untick and duration conflict cannot be hidden by review ledger',()=>{
+ const s=retiredReviewFixture(),cap=s.syncReviews[0],left=cap.payload.alternatives[0];
+ cap.payload.alternatives[1]=copy(left);cap.payload.alternatives[1].plans[0].week.days[0].slots[0].done=false;
+ assert.equal(c.syncReviewPending(s).length,1);
+ cap.payload.alternatives[1].plans[0].week.days[0].slots[0].done=true;cap.payload.alternatives[1].plans[0].week.days[0].slots[0].min=40;
+ assert.equal(c.syncReviewPending(s).length,1);
+});
+test('partial, theory, duplicate occurrence, current window and timer remain protected',()=>{
+ const edits=[s=>s.syncReviews[0].payload.alternatives[0].plans[0].week.days[0].slots[0].partId='partial',s=>s.syncReviews[0].payload.alternatives[0].plans[0].week.days[0].slots[0].review=false,s=>s.syncReviews[0].payload.alternatives[0].plans[0].week.days[0].slots.push(slot('a',{review:true})),s=>s.plans[0].week=copy(s.syncReviews[0].payload.alternatives[0].plans[0].week),s=>s.plans[0].timer={id:'a',date:'2026-12-30'}];
+ for(const edit of edits){const s=retiredReviewFixture();edit(s);assert.equal(c.syncReviewPending(s).length,1)}
+});
+test('explicit undo and conflicting decisions cannot be retired automatically',()=>{
+ const s=retiredReviewFixture();s.syncReviews.push({id:'undo',kind:'decision',captureId:'retired',parents:[],action:'undo'});assert.equal(c.syncReviewPending(s).length,1);
+});
+test('UI memo rechecks ledger when archive has not changed',()=>{
+ const s=retiredReviewFixture();c.state=s;vm.runInContext('var syncReviewUiMemo=new WeakMap()',c);
+ assert.equal(c.syncReviewPending(s).length,0);s.plans[0].studyReviewDays.a['2026-12-30']=false;assert.equal(c.syncReviewPending(s).length,1);
+ s.plans[0].studyReviewDays.a['2026-12-30']=true;assert.equal(c.syncReviewPending(s).length,0);delete c.state;
+});
+
+
+test('retired review isolated from an identical unrelated objective',()=>{
+ const s=retiredReviewFixture(),cap=s.syncReviews[0],identical=copy(s.plans[0]);
+ identical.name='Other objective';identical.week.days[0].slots=[slot('b',{done:true,min:25})];
+ s.plans.unshift(identical);cap.payload.identity=copy(c.syncReviewIdentity(s));
+ for(const v of [cap.payload.base,...cap.payload.alternatives])v.plans.unshift({week:copy(identical.week)});
+ assert.equal(c.syncReviewPending(s).length,0);
+ const before=JSON.stringify(s);assert.equal(c.syncReviewPending(s).length,0);assert.equal(JSON.stringify(s),before)
+});
+test('UI memo rechecks a restored objective identity without replacing the archive',()=>{
+ const s=retiredReviewFixture(),name=s.plans[0].name;s.plans[0].name='Temporary different objective';
+ c.state=s;vm.runInContext('var syncReviewUiMemo=new WeakMap()',c);
+ assert.equal(c.syncReviewPending(s).length,1);s.plans[0].name=name;assert.equal(c.syncReviewPending(s).length,0);delete c.state
+});
