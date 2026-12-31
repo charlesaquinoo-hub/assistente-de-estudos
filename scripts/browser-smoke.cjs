@@ -1092,6 +1092,7 @@ run().catch(error=>{console.error(error);process.exitCode=1}).finally(async()=>{
   ['session-completion-browser.cjs',{}],
   ['question-paste-browser.cjs',{}],
   ['week-goal-browser.cjs',{}],
+  ['week-retired-browser.cjs',{}],
   ['sync-lifecycle-browser.cjs',{}],
   ['sync-lifecycle-browser.cjs',{QA_INCREMENTAL:'1'}],
   ['sync-lifecycle-browser.cjs',{QA_LIVE:'1'}],
