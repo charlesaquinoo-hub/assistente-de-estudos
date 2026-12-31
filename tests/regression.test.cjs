@@ -145,7 +145,8 @@ function createHarness(options = {}) {
     state() { return json(context.state); },
   };
   declare('plan', 'normal', 'equalStudy', '$');
-  load('dayKey','dayPlus','localDay','weekSignature');
+  run(APP_SOURCE.slice(APP_SOURCE.indexOf('// Canonical calendar and planning input'),APP_SOURCE.indexOf('function dayKey(')));
+  load('dayKey','dayPlus','localDay');
   return api;
 }
 

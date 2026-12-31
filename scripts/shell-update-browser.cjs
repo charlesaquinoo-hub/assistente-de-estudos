@@ -7,9 +7,10 @@ const previous=process.env.QA_SHELL_PREVIOUS==='1';
 const timerPrevious=process.env.QA_SHELL_PREVIOUS_TIMER==='1';
 const chainPrevious=process.env.QA_SHELL_PREVIOUS_CHAIN==='1';
 const legacyPrevious=process.env.QA_SHELL_PREVIOUS_LEGACY==='1';
-const legacy=legacyPrevious?'3379d7a80c9c6a400804b7be633d083551270925':chainPrevious?'7567df9aa9b58800fdf309b9a0cebf6839409f2a':timerPrevious?'a18cde8f1eb8a238b56ee00b8b2379b2944fbf0a':previous?'cbc4fc2f481cba610822113aa71a1c5de16e08cf':'8d3f24c6c70d4a3b9ad30f55a47bc0d10cce18f3';
-const old=Object.fromEntries(['index.html','sw.js'].map(f=>[f,execFileSync('git',['show',legacy+':'+f],{cwd:root,maxBuffer:20*1024*1024})]));
-const oldVersion=legacyPrevious?'assistente-estudos-shell-20261230-week-legacy-proof1':chainPrevious?'assistente-estudos-shell-20261230-chain-proof1':timerPrevious?'assistente-estudos-shell-20261230-timer-proof1':previous?'assistente-estudos-shell-20261230-combine-proof1':'assistente-estudos-shell-20261230-diagnostic1',newVersion=fs.readFileSync(path.join(root,'sw.js'),'utf8').match(/const VERSION='([^']+)'/)[1];
+const isolatedPrevious=process.env.QA_SHELL_PREVIOUS_ISOLATED==='1';
+const legacy=isolatedPrevious?'0fa7b3210db514d0518a82e7232afcfeb8c9e1d8':legacyPrevious?'3379d7a80c9c6a400804b7be633d083551270925':chainPrevious?'7567df9aa9b58800fdf309b9a0cebf6839409f2a':timerPrevious?'a18cde8f1eb8a238b56ee00b8b2379b2944fbf0a':previous?'cbc4fc2f481cba610822113aa71a1c5de16e08cf':'8d3f24c6c70d4a3b9ad30f55a47bc0d10cce18f3';
+const old=Object.fromEntries(['index.html','sw.js','mentor.js','study-review.js'].map(f=>[f,execFileSync('git',['show',legacy+':'+f],{cwd:root,maxBuffer:20*1024*1024})]));
+const oldVersion=isolatedPrevious?'assistente-estudos-shell-20261230-isolated-review1':legacyPrevious?'assistente-estudos-shell-20261230-week-legacy-proof1':chainPrevious?'assistente-estudos-shell-20261230-chain-proof1':timerPrevious?'assistente-estudos-shell-20261230-timer-proof1':previous?'assistente-estudos-shell-20261230-combine-proof1':'assistente-estudos-shell-20261230-diagnostic1',newVersion=fs.readFileSync(path.join(root,'sw.js'),'utf8').match(/const VERSION='([^']+)'/)[1];
 let offered='old',broken=false,browser;
 const reqs=[];
 const server=http.createServer((req,res)=>{
@@ -20,12 +21,22 @@ const server=http.createServer((req,res)=>{
  const type={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css','.png':'image/png','.webmanifest':'application/manifest+json'}[path.extname(file)]||'application/octet-stream';
  res.writeHead(200,{'Content-Type':type,'Cache-Control':'no-store'});
  if(offered==='old'&&old[name])return res.end(old[name]);
+ if(['mentor.js','study-review.js'].includes(name)&&!u.search.includes('20261231-week-canonical1'))return res.end(old[name]);
  fs.createReadStream(file).pipe(res)
 });
 const topics=Array.from({length:766},(_,i)=>({id:'qa-'+i,name:'Tema fictício '+i,subject:'Matéria fictícia',group:'Matéria fictícia',inc:null,source:'Teste'}));
 const ids=topics.map(t=>t.id);
 const plan={name:'Objetivo fictício',own:true,ids,localIds:ids,weights:{'Matéria fictícia':1},ref:'Teste',capacity:{auto:false,minutes:Array(7).fill(60),block:30},stages:Object.fromEntries(ids.map((id,i)=>[id,i<9?2:0]))};
 const seed={topics,plans:[plan],active:0,onboarded:true,logs:[{id:ids[0],n:138,ok:121,time:Date.now()-20000,fresh:true},{id:ids[1],n:20,ok:15,time:Date.now()-10000,fresh:true}],notes:[],cards:[],myQuestions:['q-a','q-b'].map(id=>({id,topic:ids[0],q:'Pergunta '+id,why:'Teste',answers:['Correta','Errada'],quizOnly:true}))};
+if(isolatedPrevious){
+ const day=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
+ const w={start:day,sig:JSON.stringify(['week23-revisoes',false]),days:Array.from({length:7},(_,i)=>({date:new Date(Date.parse(day+'T12:00Z')+i*86400000).toISOString().slice(0,10),slots:[{id:ids[10],min:30,done:i===0}]})),offers:[],backlog:[]};
+ plan.week=w;
+ const other=structuredClone(w);other.days[0].slots[0].done=false;
+ const payload={group:'week',identity:[{name:plan.name,ids:plan.ids}],base:{root:{},plans:[{week:w}]},alternatives:[{root:{},plans:[{week:w}]},{root:{},plans:[{week:other}]}]};
+ seed.syncReviews=[{id:require('node:crypto').createHash('sha256').update(JSON.stringify(payload)).digest('hex'),kind:'capture',payload,provisional:0}];
+}
+
 (async()=>{
  await new Promise(ok=>server.listen(0,'127.0.0.1',ok));const origin='http://127.0.0.1:'+server.address().port;
  browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{}),args:['--no-sandbox']});
@@ -68,12 +79,12 @@ const seed={topics,plans:[plan],active:0,onboarded:true,logs:[{id:ids[0],n:138,o
  assert.ok((await cachesAre(p)).includes(oldVersion));
  assert.ok(reqs.some(r=>r.name==='icon-512.png'&&r.broken),'asset failure was exercised');
  await c.setOffline(true);await p.reload();await ready(p);
- assert.equal(await p.locator('#shellUpdater').count(),(previous||timerPrevious||chainPrevious||legacyPrevious)?1:0,'old shell offline fallback after failed install');
+ assert.equal(await p.locator('#shellUpdater').count(),(previous||timerPrevious||chainPrevious||legacyPrevious||isolatedPrevious)?1:0,'old shell offline fallback after failed install');
  assert.deepEqual((await read(p)).state,baseline.state);
  // The preceding released updater can activate on the online event when
  // this old page is the only fresh window. Hold an actual app busy veto
  // in this fixture so we deterministically exercise the waiting/second-window path.
- if(previous||timerPrevious||chainPrevious||legacyPrevious)await p.evaluate(()=>{studyReplacementBusy=true});
+ if(previous||timerPrevious||chainPrevious||legacyPrevious||isolatedPrevious)await p.evaluate(()=>{studyReplacementBusy=true});
  broken=false;await c.setOffline(false);
  // Old document can find the waiting worker but cannot command activation.
  await p.evaluate(async()=>{const r=await navigator.serviceWorker.getRegistration();await r.update()});
@@ -113,6 +124,13 @@ const seed={topics,plans:[plan],active:0,onboarded:true,logs:[{id:ids[0],n:138,o
  assert.deepEqual((await read(anchor)).state,baseline.state);
  assert.equal(await anchor.evaluate(()=>Number(sessionStorage.getItem('qa-loads'))),3);
  assert.deepEqual(errors,[]);
- console.log(JSON.stringify({test:(legacyPrevious?'3379d7a week-legacy-proof1':chainPrevious?'7567df9 chain-proof1':timerPrevious?'a18cde8 timer-proof1':previous?'cbc4fc2 combine-proof1':'legacy diagnostic1')+' > failed install > offline legacy > waiting with old tab > new active, exactly one automatic navigation > offline new',initialLoads,autoLoads:1,counts:[9,766,121,138,15,20,2],explicitChecksAfterBurst,errors},null,2));
+ if(isolatedPrevious){
+  await anchor.locator('.studyMobileNav [data-act="navMore"]').click();
+  await anchor.locator('#studyMoreDialog [data-act="nav"][data-id="Semana"]').click();
+  assert.ok(await anchor.locator('#weekReviewNotice').isVisible());
+  const actual=await anchor.evaluate(()=>({week:plan().week,archive:state.syncReviews}));
+  assert.deepEqual(actual.week,baseline.state.plans[0].week);assert.deepEqual(actual.archive,baseline.state.syncReviews);
+ }
+ console.log(JSON.stringify({test:(isolatedPrevious?'0fa7b32 isolated-review1':legacyPrevious?'3379d7a week-legacy-proof1':chainPrevious?'7567df9 chain-proof1':timerPrevious?'a18cde8 timer-proof1':previous?'cbc4fc2 combine-proof1':'legacy diagnostic1')+' > failed install > offline legacy > waiting with old tab > new active, exactly one automatic navigation > offline new',initialLoads,autoLoads:1,counts:[9,766,121,138,15,20,2],explicitChecksAfterBurst,errors},null,2));
  await c.close()
 })().catch(e=>{console.error(e);process.exitCode=1}).finally(async()=>{await browser?.close();server.close()});

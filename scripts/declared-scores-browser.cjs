@@ -22,7 +22,10 @@ const chainCase=['compatible','ambiguous','legacy','explicit'].includes(process.
 const timerLoop=process.env.QA_WEEK_TIMER==='1';
 const weekLoop=process.env.QA_WEEK_LOOP==='1'||timerLoop||!!chainCase;
 const unrelated=process.env.QA_UNRELATED==='1',combineLoop=process.env.QA_COMBINE_LOOP==='1',practiceLoop=process.env.QA_PRACTICE_LOOP==='1'||combineLoop||weekLoop,stateAudit=process.env.QA_STATE_AUDIT==='1';
-let oldShell=practiceLoop?require('node:child_process').execFileSync('git',['show',(chainCase==='explicit'?'3379d7a80c9c6a400804b7be633d083551270925':chainCase==='legacy'?'7567df9aa9b58800fdf309b9a0cebf6839409f2a':chainCase?'a18cde8f1eb8a238b56ee00b8b2379b2944fbf0a':timerLoop?'eccaf33827e125f978bd9335074a8b6dddc05d53':weekLoop?'cbc4fc2f481cba610822113aa71a1c5de16e08cf':combineLoop?'18180935f0310ec45399c26fb4d0ce29880250f4':'8d3f24c6c70d4a3b9ad30f55a47bc0d10cce18f3')+':index.html'],{cwd:root,maxBuffer:20*1024*1024}):null;
+const historyRef=(chainCase==='explicit'?'3379d7a80c9c6a400804b7be633d083551270925':chainCase==='legacy'?'7567df9aa9b58800fdf309b9a0cebf6839409f2a':chainCase?'a18cde8f1eb8a238b56ee00b8b2379b2944fbf0a':timerLoop?'eccaf33827e125f978bd9335074a8b6dddc05d53':weekLoop?'cbc4fc2f481cba610822113aa71a1c5de16e08cf':combineLoop?'18180935f0310ec45399c26fb4d0ce29880250f4':'8d3f24c6c70d4a3b9ad30f55a47bc0d10cce18f3');
+const historyFile=f=>require('node:child_process').execFileSync('git',['show',historyRef+':'+f],{cwd:root,maxBuffer:20*1024*1024});
+let oldShell=practiceLoop?historyFile('index.html'):null;
+const historicDeps=practiceLoop?Object.fromEntries(['mentor.js','study-review.js'].map(f=>[f,historyFile(f)])):{};
 const seed={topics,plans:[{name:'Objetivo fictício',own:true,ids,localIds:ids,weights:Object.fromEntries(topics.map(t=>[t.group,1])),ref:'Dados fictícios',practiceOnly:['practice'],capacity:{auto:false,minutes:Array(7).fill(60),block:30},stages:Object.fromEntries(ids.map(id=>[id,1])),focusHistory:sessions}],active:0,onboarded:true,logs,notes:[],cards:unrelated?[{id:'ir',q:'Cartão fictício',a:'Original',due:0,step:0}]:[],myQuestions:[]};
 const bundle={id:'2e67f884-24a1-4426-ac98-d46190448309',source:'Declaração fictícia de teste',referenceDate,planName:seed.plans[0].name,rows:[
  {id:'04f8476f-b0d0-4afc-90f3-67097d91ca6c',subject:'Legislação Tributária',topicId:'ir',topicName:'Imposto sobre a Renda',ok:41,n:45},
@@ -43,9 +46,9 @@ if(practiceLoop){
 }
 const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css','.png':'image/png','.webmanifest':'application/manifest+json'};
 const server=http.createServer((req,res)=>{
- const name=new URL(req.url,'http://localhost').pathname.slice(1)||'index.html',file=path.resolve(root,name);
+ const u=new URL(req.url,'http://localhost'),name=u.pathname.slice(1)||'index.html',file=path.resolve(root,name);
  if(!file.startsWith(root+'/')||!fs.existsSync(file)){res.writeHead(404);return res.end()}
- res.writeHead(200,{'Content-Type':types[path.extname(file)]||'application/octet-stream','Cache-Control':'no-store'});if(oldShell&&name==='index.html'){res.end(oldShell);return}fs.createReadStream(file).pipe(res)
+ res.writeHead(200,{'Content-Type':types[path.extname(file)]||'application/octet-stream','Cache-Control':'no-store'});if(oldShell&&name==='index.html'){res.end(oldShell);return}if(historicDeps[name]&&!u.search.includes('20261231-week-canonical1')){res.end(historicDeps[name]);return}fs.createReadStream(file).pipe(res)
 });
 let browser;
 (async()=>{
@@ -369,9 +372,16 @@ let browser;
    const savedWeeks=await Promise.all(P.map(p=>p.evaluate(async()=>{const row=await dbRead();return row.state.plans[row.state.active].week})));
    assert.deepEqual(savedWeeks[0],savedWeeks[1]);
    if(markedSlot){const key=s=>JSON.stringify(Object.entries(s).sort(([a],[b])=>a.localeCompare(b)));assert.ok(savedWeeks[0].days.find(d=>d.date===markedSlot.date)?.slots.some(s=>key(s)===key(markedSlot.slot)),'protected completion retained exactly')}
+   // The old peer has already received the exact shared history above.
+   // A byte-for-byte generator assertion requires the same motor version,
+   // not a cached historical implementation with a different signature.
+   await B.page.reload();await B.page.waitForFunction(()=>storageMode==='IndexedDB'&&!storageBlocked);
+   await synced(B.page);
+   assert.deepEqual(await counts(B.page),after);
+   assert.deepEqual(await B.page.evaluate(async()=>{const row=await dbRead();return row.state.plans[row.state.active].week}),savedWeeks[1]);
    await A.nav('Semana');await B.nav('Semana');
    const displayed=await Promise.all(P.map(p=>p.evaluate(()=>plan().week)));
-   assert.deepEqual(displayed[0],displayed[1],'same merged records generate same agenda');
+   assert.deepEqual(displayed[0],displayed[1],'same merged records and canonical engine generate same agenda');
    await A.nav('Painel');await B.nav('Painel');
    await synced(A.page);await synced(B.page);
    for(const p of P)assert.deepEqual(await counts(p),after);
