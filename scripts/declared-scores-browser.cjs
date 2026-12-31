@@ -15,10 +15,12 @@ const labels=[
  ['practice','Prática separada','Prática']
 ];
 const topics=labels.map(([id,name,subject])=>({id,name,subject,group:subject,inc:null,source:'Amostra fictícia'}));
+const midnightProbe=process.env.QA_WEEK_MIDNIGHT==='1';
 const ids=topics.map(t=>t.id),now=Date.now(),referenceDate=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date(now));
 const logs=[{id:'adu',time:now-7000,n:30,ok:26,fresh:true},{id:'cdc',time:now-6000,n:30,ok:26,fresh:true},{id:'seg',time:now-5000,n:30,ok:26,fresh:true},{id:'practice',time:now-4000,n:20,ok:15,fresh:true}];
 const sessions=[{id:'adu',sessionId:'a1c00c51-720f-4710-a280-5b9ba365643f',ms:94000,ended:now-7000,date:referenceDate}];
 const chainCase=['compatible','ambiguous','legacy','explicit'].includes(process.env.QA_CHAIN_CASE)?process.env.QA_CHAIN_CASE:null;
+const derivedWeek=process.env.QA_DERIVED_WEEK==='1',derivedStale=process.env.QA_DERIVED_STALE==='1',derivedOldShell=process.env.QA_DERIVED_OLD_SHELL==='1';
 const timerLoop=process.env.QA_WEEK_TIMER==='1';
 const weekLoop=process.env.QA_WEEK_LOOP==='1'||timerLoop||!!chainCase;
 const unrelated=process.env.QA_UNRELATED==='1',combineLoop=process.env.QA_COMBINE_LOOP==='1',practiceLoop=process.env.QA_PRACTICE_LOOP==='1'||combineLoop||weekLoop,stateAudit=process.env.QA_STATE_AUDIT==='1';
@@ -44,11 +46,12 @@ if(practiceLoop){
  p.weights['Matéria fictícia']=1;
  seed.myQuestions=['q-a','q-b'].map(id=>({id,topic:'practice',q:'Pergunta '+id,why:'Teste',answers:['Correta','Errada'],quizOnly:true}));
 }
+if(derivedWeek){const t=topics.find(t=>t.id==='fixture-20');t.name='Direitos fundamentais fictícios';t.subject=t.group='Direito Constitucional';seed.plans[0].weights[t.group]=1}
 const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css','.png':'image/png','.webmanifest':'application/manifest+json'};
 const server=http.createServer((req,res)=>{
  const u=new URL(req.url,'http://localhost'),name=u.pathname.slice(1)||'index.html',file=path.resolve(root,name);
  if(!file.startsWith(root+'/')||!fs.existsSync(file)){res.writeHead(404);return res.end()}
- res.writeHead(200,{'Content-Type':types[path.extname(file)]||'application/octet-stream','Cache-Control':'no-store'});if(oldShell&&name==='index.html'){res.end(oldShell);return}if(historicDeps[name]&&!u.search.includes('20261231-week-canonical1')){res.end(historicDeps[name]);return}fs.createReadStream(file).pipe(res)
+ res.writeHead(200,{'Content-Type':types[path.extname(file)]||'application/octet-stream','Cache-Control':'no-store'});if(oldShell&&name==='index.html'){res.end(oldShell);return}if(historicDeps[name]&&!u.search.includes('20261231-week-facts1')){res.end(historicDeps[name]);return}fs.createReadStream(file).pipe(res)
 });
 let browser;
 (async()=>{
@@ -111,9 +114,9 @@ let browser;
    }
    await route.fulfill({status:200,headers:{'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*'},contentType:'application/json',body:JSON.stringify(value)})
   });
-  await context.addInitScript(({seed,origin})=>{
+  await context.addInitScript(({seed,origin,midnightProbe})=>{
    if(location.origin!==origin)return;
-   const user={id:'qa-completion-owner',emailVerified:true},token='e30.'+btoa(JSON.stringify({sub:user.id,exp:Date.now()/1000+3600})).replace(/=+$/,'')+'.x';
+   const user={id:'qa-completion-owner',emailVerified:true},token='e30.'+btoa(JSON.stringify({sub:user.id,exp:Date.now()/1000+(midnightProbe?172800:3600)})).replace(/=+$/,'')+'.x';
    window.qaOnline=sessionStorage.getItem('qa-offline')!=='1';Object.defineProperty(navigator,'onLine',{configurable:true,get:()=>window.qaOnline});
    window.qaAuthRefreshes=0;window.qaTokenExpired=false;
    const expired='e30.'+btoa(JSON.stringify({sub:user.id,exp:Date.now()/1000-3600})).replace(/=+$/,'')+'.x';
@@ -122,8 +125,8 @@ let browser;
     localStorage.setItem('assistente-estudos-v1',JSON.stringify(seed));localStorage.setItem('qa-seeded','1');
     localStorage.setItem('estudos-comemoracoes','off');localStorage.setItem('mentor-connected-v1','yes');localStorage.setItem('mentor-connected-owner-v1',user.id)
    }
-  },{seed,origin});
-  const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
+  },{seed,origin,midnightProbe});
+  const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>{if(process.env.QA_TRACE_COMMIT)console.log('DIALOG',d.message());d.accept()});
   await page.goto(origin);await page.waitForFunction(()=>storageMode==='IndexedDB'&&!storageBlocked&&!document.querySelector('main').inert);
   const nav=async label=>{
    if(mobile&&!['Painel','Hoje','Flashcards','Praticar'].includes(label)){
@@ -418,6 +421,7 @@ let browser;
    await form.getByRole('button',{name:'Salvar',exact:true}).click();
    assert.equal(await A.page.evaluate(()=>state.syncReviews.filter(c=>c.kind==='decision').length),0);
    if(chainCase==='explicit'){
+    if(derivedStale)await online(B.page,false);
     const beforeApply=await A.page.evaluate(()=>({timer:structuredClone(plan().timer),focus:structuredClone(plan().focusHistory),snapshot:structuredClone(state.syncReviews)}));
     await A.page.locator('#weekReviewNotice [data-act="syncReviewOpen"]').click();
     assert.ok(await form.locator('select[name^="block:"]').count()>0);
@@ -428,6 +432,67 @@ let browser;
     await synced(A.page);
     assert.deepEqual(await A.page.evaluate(()=>plan().timer),beforeApply.timer);assert.deepEqual(await A.page.evaluate(()=>plan().focusHistory),beforeApply.focus);
     assert.deepEqual(await counts(A.page),after);
+    if(derivedWeek){
+     // Normal and worst-case stale-peer paths through the shipped UI.
+     // The stale peer is offline BEFORE the first device chooses, and
+     // two independent off-order study facts are recorded with skewed clocks.
+     if(!derivedStale){await returnToApp(B.page);await B.page.waitForFunction(()=>state.syncReviews?.some(e=>e.kind==='decision'&&e.action==='apply'));await synced(B.page)}
+     else assert.equal(await B.page.evaluate(()=>state.syncReviews.some(e=>e.kind==='decision'&&e.action==='apply')),false);
+     const archivesBefore=await A.page.evaluate(()=>JSON.stringify(state.syncReviews));
+     const factsBefore=await A.page.evaluate(()=>({history:structuredClone(plan().focusHistory),timer:structuredClone(plan().timer),marks:weekFactSignature(plan().week)}));
+     await online(A.page,false);
+     let oldRoute;
+     if(derivedOldShell){
+      // Real previous released browser runs after the chosen receipt is
+      // stored. Then upgrade the very same IndexedDB, no cleanup/reimport.
+      const prev='51267b552058ad2257b2c75aef4a2774a7d5555c',files=Object.fromEntries(['index.html','mentor.js','study-review.js'].map(name=>[name,require('node:child_process').execFileSync('git',['show',prev+':'+name],{cwd:root,maxBuffer:20*1024*1024})]));
+      oldRoute=async route=>{const u=new URL(route.request().url()),name=u.pathname.slice(1)||'index.html';if(u.origin===origin&&files[name])return route.fulfill({status:200,contentType:types[path.extname(name)],body:files[name]});return route.fallback()};
+      await B.page.route('**/*',oldRoute);await B.page.reload();await B.page.waitForFunction(()=>storageMode==='IndexedDB'&&!storageBlocked);await synced(B.page);
+     }
+     async function study(device,id,minutes){
+      await device.nav('Hoje');await device.page.locator('[data-act="manualStudy"]').first().click();
+      const studyForm=device.page.locator('dialog form');
+      await studyForm.locator('[name="topic"]').selectOption(id);
+      await studyForm.locator('[name="minutes"]').fill(String(minutes));
+      await studyForm.getByRole('button',{name:'Salvar',exact:true}).click();
+      await device.page.evaluate(()=>studyQueue);
+      return device.page.evaluate(id=>plan().focusHistory.find(f=>f.id===id&&f.manualId),id)
+     }
+     let second=null;
+     if(derivedStale){
+      const end=Date.parse(referenceDate+'T03:00:00Z')+86400000,offset=end-now>35*60000?1:-1;
+      await A.page.clock.install({time:new Date(now+offset*2*60000)});await B.page.clock.install({time:new Date(now+offset*32*60000)});
+      second=await study(A,'fixture-21',3);assert.equal(second.ms,180000)
+     }
+     const registered=await study(B,'fixture-20',5);assert.equal(registered.ms,300000);if(derivedOldShell&&process.env.QA_TRACE_COMMIT){console.log('old after-study',await B.page.evaluate(()=>plan().week.days[0]));console.log('new prior',await A.page.evaluate(()=>plan().week.days[0]))}
+     if(derivedStale){rejectNext503=true;await Promise.all([online(A.page,true),online(B.page,true)]);await Promise.all([returnToApp(A.page),returnToApp(B.page)])}
+     else{await synced(B.page);await A.nav('Semana');await online(A.page,true);await returnToApp(A.page);
+      if(derivedOldShell){await B.page.unroute('**/*',oldRoute);await B.page.reload();await B.page.waitForFunction(()=>storageMode==='IndexedDB'&&!storageBlocked&&typeof weekFactSignature==='function')}
+     }
+     const added=[registered,...(second?[second]:[])],ids=added.map(f=>f.manualId);
+     for(const device of [A,B]){
+      await device.page.waitForFunction(ids=>ids.every(id=>plan().focusHistory.some(f=>f.manualId===id)),ids,{timeout:90000});await synced(device.page);await device.nav('Semana');await synced(device.page)
+     }
+     await returnToApp(A.page);await synced(A.page);
+     for(const device of [A,B]){
+      const facts=await device.page.evaluate(()=>({history:plan().focusHistory,timer:plan().timer,pending:syncReviewPending(state),archive:JSON.stringify(state.syncReviews),marks:weekFactSignature(plan().week)}));
+      assert.equal(facts.pending.length,0);assert.equal(facts.archive,archivesBefore);assert.equal(facts.marks,factsBefore.marks,"chosen factual marks survive later study");
+      assert.deepEqual(facts.timer,factsBefore.timer);
+      for(const f of added)assert.equal(facts.history.filter(x=>x.manualId===f.manualId).length,1);
+      assert.deepEqual(facts.history.filter(f=>!ids.includes(f.manualId)),factsBefore.history);
+      assert.equal(facts.history.reduce((n,f)=>n+f.ms,0),factsBefore.history.reduce((n,f)=>n+f.ms,0)+added.reduce((n,f)=>n+f.ms,0));
+      assert.deepEqual(await counts(device.page),after);
+      assert.equal(await device.page.locator('#weekReviewNotice [data-act="syncReviewOpen"]').count(),0);
+     }
+     const settled=revision;
+     if(!derivedStale)await A.page.clock.install();await A.page.clock.fastForward(310000);
+     for(let i=0;i<3;i++){await A.nav('Painel');await A.nav('Semana');await returnToApp(A.page);await synced(A.page);await returnToApp(B.page);await synced(B.page)}
+     assert.equal(revision,settled,'no repeated planning writes or captures after settling');
+     assert.deepEqual(await counts(A.page),after);assert.equal(await A.page.evaluate(()=>syncReviewPending(state).length),0);
+     assert.deepEqual(errors,[]);
+     console.log(JSON.stringify({test:derivedOldShell?'chosen facts -> actual 51267b5 -> study -> upgrade and return':derivedStale?'stale choice + two offline studies + clock skew/503 -> return':'choose Week -> Constitutional study on other device -> return',counts:[after.completed,after.total],quiz:after.quiz[0].total,elapsedMs:310000,newSessionExactlyOnce:true,timerUnchanged:true,noReopenedChoice:true,noRepeatedCommits:true}));
+     await A.context.close();await B.context.close();return;
+    }
     await A.page.locator('#weekReviewNotice summary').click();
     await A.page.locator('#weekReviewNotice [data-act="syncReviewUndo"]').click();
     await A.page.waitForFunction(()=>state.syncReviews.some(e=>e.kind==='decision'&&e.action==='undo'));await synced(A.page);
@@ -440,7 +505,7 @@ let browser;
   const done=revision;
   for(let i=0;i<3;i++){await returnToApp(A.page);await returnToApp(B.page);await synced(A.page);await synced(B.page);await A.page.waitForTimeout(400)}
   // Advance wall-clock in the browser; no payment, data, Drive or backend.
-  await A.page.clock.install();await A.page.clock.fastForward(310000);await returnToApp(A.page);await synced(A.page);
+  await A.page.clock.install(midnightProbe?{time:new Date(Date.parse(referenceDate+'T03:00:00Z')+86400000-120000)}:{});await A.page.clock.fastForward(310000);await returnToApp(A.page);await synced(A.page);
   assert.equal(revision,done);if(timerLoop||chainCase)assert.deepEqual(await A.page.evaluate(()=>plan().timer),timerBefore);assert.deepEqual(await counts(A.page),after);assert.equal(await A.page.locator('#mentorCloudDiagnostic').count(),0);assert.deepEqual(errors,[]);
   console.log(JSON.stringify({test:chainCase==='explicit'?'3379d7a explicit-concurrent-marks -> isolated archive + review + undo':chainCase==='legacy'?'7567df9 absent+ambiguous legacy alias -> full sync':chainCase?'a18cde8 protected compatible -> full sync':weekLoop?'cbc4fc2 week conflict -> full sync':combineLoop?'old combine -> monotone days -> full sync':'old declared-only -> new full sync',revision,blockedRevision,counts:[after.completed,after.total],quiz:after.quiz[0].total,virtualElapsedMs:310000}));
   await A.context.close();await B.context.close();return

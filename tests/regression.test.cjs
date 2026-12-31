@@ -146,7 +146,7 @@ function createHarness(options = {}) {
   };
   declare('plan', 'normal', 'equalStudy', '$');
   run(APP_SOURCE.slice(APP_SOURCE.indexOf('// Canonical calendar and planning input'),APP_SOURCE.indexOf('function dayKey(')));
-  load('dayKey','dayPlus','localDay');
+  load('dayKey','dayPlus','localDay','weekFactRows','weekRequestRows','weekFactQueue','projectWeekRequests','derivedWeekRecheck','weekFactSignature','weekUnprovenMarkRemoval','normalizeWeekMarkAliases','weekReviewFacts','weekReviewDispute','weekReviewOutcome','weekReviewAlternativesKey','weekReviewKey','projectWeekDecision','syncReviewIndex','replayWeekDecisions');
   return api;
 }
 
@@ -275,7 +275,7 @@ test('ritmo: encerrar cronômetro mantém o proprietário ao trocar o objetivo a
 
 test('Drive: worker une dias simultâneos, deduplica e respeita exclusão por restauração', async () => {
   // Load only what the real worker serializes: no external review-day helpers.
-  const h = createHarness().load('driveMerge', 'driveWorkerMain');
+  const h = createHarness().load('driveMerge', 'weekFactRows','weekRequestRows','weekFactQueue','projectWeekRequests','derivedWeekRecheck','weekFactSignature','weekUnprovenMarkRemoval','normalizeWeekMarkAliases','mergeDerivedWeek','mergeSyncReviews','withSyncReviews','reviewGroups','syncReviewIdentity','syncReviewSlice','syncReviewProject','syncReviewTimerSafe','syncReviewRouteSafe','mergeReviewedDrive','driveWorkerMain');
   let reply;
   h.context.self = { postMessage(value) { reply = value; } };
   h.run('driveWorkerMain()');
@@ -594,7 +594,7 @@ const PLANNING_FUNCTIONS = [
   'priorityConfig','isPractice','studyItems','effectiveInc','priorityBands','isRevenueAnalyst',
   'historicalQuestions','resolveExamWeights','examParts','matchExamPart','subjectCategory',
   'cleanExamRules','examStudyRules','planningContext','topicPriority','incidenceSample','historicalReferenceSample','studyTopicOrder','adaptiveRank','stage',
-  'dayKey','dayPlus','localDay','scheduleConfig','makeWeek','weekly','syllabusTopics',
+  'dayKey','dayPlus','localDay','scheduleConfig','weekMarkAnchors','makeWeek','weekly','syllabusTopics',
   'journeyClosureKey','journeyGroups','journeySnapshot','journeyTransition','journeySaveStages',
 ];
 const DASHBOARD_FUNCTIONS = [
