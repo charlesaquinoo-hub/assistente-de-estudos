@@ -7,7 +7,7 @@ function extract(name){
  throw Error('Incomplete '+name)
 }
 const ctx=vm.createContext({equalStudy:(a,b)=>a===b||JSON.stringify(a)===JSON.stringify(b)});
-vm.runInContext(['weekFactRows','weekFactSignature','mergeDerivedWeek','mergeMentor28','driveMerge','canonicalFocusOrder','mergeCloudHistory','pausedBankUnion','combineFailure'].map(extract).join('\n'),ctx);
+vm.runInContext(['weekFactRows','weekRequestRows','weekFactQueue','projectWeekRequests','derivedWeekRecheck','weekFactSignature','weekUnprovenMarkRemoval','normalizeWeekMarkAliases','weekReviewFacts','weekReviewDispute','weekReviewOutcome','weekReviewAlternativesKey','weekReviewKey','projectWeekDecision','syncReviewIndex','replayWeekDecisions','mergeDerivedWeek','mergeMentor28','driveMerge','canonicalFocusOrder','mergeCloudHistory','pausedBankUnion','combineFailure'].map(extract).join('\n'),ctx);
 const state=(days,logs=[])=>({plans:[{name:'Objetivo fictício',ids:['x'],...(days===undefined?{}:{trialQuizDays:days})}],active:0,topics:[],cards:[],logs});
 const clone=x=>JSON.parse(JSON.stringify(x));
 const merged=(b,l,r,real=true)=>clone(ctx.mergeCloudHistory(clone(b),clone(l),clone(r),real));

@@ -1108,11 +1108,14 @@ run().catch(error=>{console.error(error);process.exitCode=1}).finally(async()=>{
  ['declared-scores-browser.cjs',{QA_COMBINE_LOOP:'1'}],
  ['declared-scores-browser.cjs',{QA_WEEK_LOOP:'1'}],
  ['declared-scores-browser.cjs',{QA_WEEK_TIMER:'1'}],
+  ['declared-scores-browser.cjs',{QA_WEEK_TIMER:'1',QA_WEEK_MIDNIGHT:'1'}],
  ['declared-scores-browser.cjs',{QA_CHAIN_CASE:'compatible'}],
  ['declared-scores-browser.cjs',{QA_CHAIN_CASE:'ambiguous'}],
  ['declared-scores-browser.cjs',{QA_CHAIN_CASE:'legacy'}],
  ['declared-scores-browser.cjs',{QA_CHAIN_CASE:'explicit'}],
  ['declared-scores-browser.cjs',{QA_CHAIN_CASE:'explicit',QA_DERIVED_WEEK:'1'}],
+ ['declared-scores-browser.cjs',{QA_CHAIN_CASE:'explicit',QA_DERIVED_WEEK:'1',QA_DERIVED_STALE:'1'}],
+ ['declared-scores-browser.cjs',{QA_CHAIN_CASE:'explicit',QA_DERIVED_WEEK:'1',QA_DERIVED_OLD_SHELL:'1'}],
  ['declared-scores-browser.cjs',{QA_STATE_AUDIT:'1'}],
   ['cache-compat-browser.cjs',{}],
   ['shell-update-browser.cjs',{}],
@@ -1121,10 +1124,13 @@ run().catch(error=>{console.error(error);process.exitCode=1}).finally(async()=>{
  ['shell-update-browser.cjs',{QA_SHELL_PREVIOUS_CHAIN:'1'}],
  ['shell-update-browser.cjs',{QA_SHELL_PREVIOUS_LEGACY:'1'}],
  ['shell-update-browser.cjs',{QA_SHELL_PREVIOUS_ISOLATED:'1'}],
+ ['shell-update-browser.cjs',{QA_SHELL_PREVIOUS_CANONICAL:'1'}],
  ['week-determinism-browser.cjs',{}],
   ['sync-scroll-benchmark.cjs',{QA_RECEIVE:'0',QA_RUNNING:'0'}],
   ['sync-scroll-benchmark.cjs',{QA_RECEIVE:'1',QA_RUNNING:'0'}],
-  ['sync-scroll-benchmark.cjs',{QA_RECEIVE:'0',QA_RUNNING:'1'}]
+  ['sync-scroll-benchmark.cjs',{QA_RECEIVE:'0',QA_RUNNING:'1'}],
+  ['week-sync-benchmark.cjs',{QA_EXPECT_PARALLEL_PUTS:'1',QA_EXPECT_REUSE_ROOT:'1'}],
+  ['week-sync-benchmark.cjs',{QA_PUT_FAIL:'1',QA_EXPECT_PARALLEL_PUTS:'1',QA_EXPECT_REUSE_ROOT:'1'}]
  ];
  for(const [script,overrides] of scenarios){
   const result=spawnSync(process.execPath,[path.join(__dirname,script)],{stdio:'inherit',env:{...process.env,...overrides}});

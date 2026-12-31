@@ -49,7 +49,7 @@ function harness(options = {}) {
     driveClock: 0, driveMessage: '', driveEdit: 0, driveBase: 'prior-base', driveCache: new Map(),
     storageBlocked: false, storageMode: 'IndexedDB', storageError: '', studyQueue: Promise.resolve(),
     followReady: '', followBusy: false, followCan: () => false,
-    drivePauseKey: 'estudos-drive-sync-paused-v1', driveSyncPaused: false, driveConflict: false,
+    driveBankWait:0,drivePauseKey: 'estudos-drive-sync-paused-v1', driveSyncPaused: false, driveConflict: false,
     driveName: 'estudos-revisao-v1',
     window: { CompressionStream: true, Worker: true }, navigator: { onLine: true },
     document: { querySelector() { return null; }, querySelectorAll() { return []; } },
@@ -149,7 +149,7 @@ function harness(options = {}) {
   };
   api.load('parents', 'heads', 'ancestors', 'commonDriveAncestor', 'assertDriveConnection', 'cacheDriveRevision', 'writeRevision', 'drivePauseSync',
     'driveRecoveryBlocked', 'driveConflictMessage', 'driveRecoverySummary', 'driveBaseUnavailable', 'driveRecoverLocal',
-    'lockStudyEditing', 'commitStudyReplacement', 'restoreStudyBackup', 'persist', 'queueDrive', 'driveSync');
+    'lockStudyEditing', 'commitStudyReplacement', 'restoreStudyBackup', 'persist', 'driveBankPriority','driveBankActive','deferBackgroundDrive','runBackgroundDrive','resumeBackgroundDrive','queueDrive', 'driveSync');
   return api;
 }
 

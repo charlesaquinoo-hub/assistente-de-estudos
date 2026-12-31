@@ -117,7 +117,7 @@ function device(drive,seed,quota={}){
  return new Function('fetch','RotacaoDrive','studyDB','seed',
   part('const driveAPI=','function openDriveWorker(')+
   part('const driveOfflineBaseKey=', 'function chooseDriveRecovery(')+
-  part('async function driveSync()', 'function queueDrive(')+
+  part('async function driveSync(background=false)', 'function queueDrive(')+
   part('function studyCheckpointRead(', 'async function listStudyCheckpoints(')+
   part('function validate(x){','function persist()')+
   html.match(/async function checkpointDigest[^\n]+/)[0]+
