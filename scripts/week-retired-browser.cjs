@@ -5,7 +5,8 @@ const topic={id:'qa-review',name:'Assunto fictício',subject:'Matéria fictícia
 const old={start:'2026-12-30',sig:'legacy',days:[{date:'2026-12-30',slots:[{id:topic.id,min:25,done:true,review:true}]},{date:'2026-12-31',slots:[]}],offers:[],backlog:[]};
 const next={...structuredClone(old),start:'2026-12-31',days:[{date:'2026-12-31',slots:[]}]};
 const plan={name:'Objetivo fictício',own:true,ids:[topic.id],localIds:[topic.id],weights:{[topic.group]:1},ref:'Cadastro manual',capacity:{auto:false,minutes:Array(7).fill(60),block:30},week:next,studyReviewDays:{[topic.id]:{'2026-12-30':true}},focusHistory:[]};
-const capture={id:'qa-retired-capture',kind:'capture',payload:{group:'week',identity:[{name:plan.name,ids:plan.ids}],base:{plans:[{week:structuredClone(next)}]},alternatives:[old,next].map(week=>({plans:[{week:structuredClone(week)}]}))},provisional:1};
+const payload={group:'week',identity:[{name:plan.name,ids:plan.ids}],base:{root:{},plans:[{week:structuredClone(next)}]},alternatives:[old,next].map(week=>({root:{},plans:[{week:structuredClone(week)}]}))};
+const capture={id:require('node:crypto').createHash('sha256').update(JSON.stringify(payload)).digest('hex'),kind:'capture',payload,provisional:1};
 const seed={topics:[topic],plans:[plan],active:0,onboarded:true,logs:[],cards:[],notes:[],syncReviews:[capture]};
 const server=http.createServer((req,res)=>{const f=path.resolve(root,new URL(req.url,'http://localhost').pathname.slice(1)||'index.html');if(!f.startsWith(root+'/')||!fs.existsSync(f)){res.writeHead(404);return res.end()}res.writeHead(200,{'Content-Type':f.endsWith('.html')?'text/html':f.endsWith('.js')?'text/javascript':'application/octet-stream'});fs.createReadStream(f).pipe(res)});
 let browser;

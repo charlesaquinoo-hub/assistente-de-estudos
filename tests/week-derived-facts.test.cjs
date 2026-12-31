@@ -254,3 +254,18 @@ test('UI memo rechecks ledger when archive has not changed',()=>{
  assert.equal(c.syncReviewPending(s).length,0);s.plans[0].studyReviewDays.a['2026-12-30']=false;assert.equal(c.syncReviewPending(s).length,1);
  s.plans[0].studyReviewDays.a['2026-12-30']=true;assert.equal(c.syncReviewPending(s).length,0);delete c.state;
 });
+
+
+test('retired review isolated from an identical unrelated objective',()=>{
+ const s=retiredReviewFixture(),cap=s.syncReviews[0],identical=copy(s.plans[0]);
+ identical.name='Other objective';identical.week.days[0].slots=[slot('b',{done:true,min:25})];
+ s.plans.unshift(identical);cap.payload.identity=copy(c.syncReviewIdentity(s));
+ for(const v of [cap.payload.base,...cap.payload.alternatives])v.plans.unshift({week:copy(identical.week)});
+ assert.equal(c.syncReviewPending(s).length,0);
+ const before=JSON.stringify(s);assert.equal(c.syncReviewPending(s).length,0);assert.equal(JSON.stringify(s),before)
+});
+test('UI memo rechecks a restored objective identity without replacing the archive',()=>{
+ const s=retiredReviewFixture(),name=s.plans[0].name;s.plans[0].name='Temporary different objective';
+ c.state=s;vm.runInContext('var syncReviewUiMemo=new WeakMap()',c);
+ assert.equal(c.syncReviewPending(s).length,1);s.plans[0].name=name;assert.equal(c.syncReviewPending(s).length,0);delete c.state
+});

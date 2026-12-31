@@ -7399,10 +7399,12 @@ function syncReviewIndex(snapshot){
  let retiredCandidates=false;
  const retiredReview=c=>{
   const payload=c.payload,plans=snapshot?.plans;
-  if(!Array.isArray(plans)||!equalStudy(payload.identity,plans.map(p=>({name:p.name,ids:p.ids}))))return false;
   const dispute=weekReviewDispute(payload);
   if(!dispute.some(d=>d.marks.length)||dispute.some(d=>d.requests.length))return false;
+  // Even a currently different objective may later have its original identity
+  // restored without replacing the archive. Do not cache away that check.
   retiredCandidates=true;
+  if(!Array.isArray(plans)||!equalStudy(payload.identity,plans.map(p=>({name:p.name,ids:p.ids}))))return false;
   return dispute.every((d,i)=>d.marks.every(k=>{
    const routes=payload.alternatives.map(a=>a.plans[i]?.week),rows=routes.map(w=>weekFactRows(w));
    const matches=rows.map(list=>list.find(r=>r.key===k&&r.marked));
