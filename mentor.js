@@ -498,7 +498,7 @@ function groupedEvidence(items,now){
  function untouchedRoute(p,previous,today,cycle){
   if(p.timer||state.freeTimer||p.dayChange?.date===today||['exam','rest'].includes(cycle.phase))return [];
   let source;
-  try{source=JSON.parse(smallGet(routeKey(p)))}catch{}
+  if(typeof weekPlanningFrame==='undefined'||!weekPlanningFrame)try{source=JSON.parse(smallGet(routeKey(p)))}catch{}
   const first=previous[0];
   if(first&&first.date<=today&&(!source||first.date>=source.date)&&first.slots.some(s=>!s.review&&!s.recovered&&!s.mixed&&!s.discursive)){
    source=pendingRoute(first);
@@ -559,7 +559,10 @@ function groupedEvidence(items,now){
   }
   const t=p.timer;
   if(t&&ids.has(t.id)){
-   if(typeof timerPending==='function'&&timerPending(t)){for(const [date,n] of dailyParts(t))if(date===key)add(used,activityKey(t),n/60000)}else{
+   if(typeof weekPlanningFrame!=='undefined'&&weekPlanningFrame){
+    const ms=t.duration===undefined?t.ms||0:Math.max(0,t.duration-(t.left||0));
+    for(const [date,n] of dailyParts({...t,ms}))if(date===key)add(used,activityKey(t),n/60000)
+   }else if(typeof timerPending==='function'&&timerPending(t)){for(const [date,n] of dailyParts(t))if(date===key)add(used,activityKey(t),n/60000)}else{
    const ms=t.duration===undefined?(t.ms||0)+(t.since?Math.max(0,+now-t.since):0):
     t.duration-(t.end?Math.max(0,t.end-+now):t.left);
    if(ms>0){const copy={...t};settleSegments(copy,+now,ms);const n=copy.dailyMs[key];if(n>0)add(used,activityKey(t),n/60000)}
@@ -617,7 +620,7 @@ function groupedEvidence(items,now){
 
   if(!(unit>0)||!deadline||deadline<=dayKey(today))return null;
   const used=projectionCommit(p,today,previous);
-  const specials=known??projectionSpecials(makeWeek(today,previous,null,{cfg,strategy:{deadline},pause:pause||false,selection:{}}),p,false);
+  const specials=known??projectionSpecials((typeof canonicalMakeWeek==='function'?canonicalMakeWeek:makeWeek)(today,previous,null,{cfg,strategy:{deadline},pause:pause||false,selection:{}}),p,false);
   const slots=projection(today,deadline,cfg.minutes,pause,1,reserve,used.minutes,specials.minutes,used.high,specials.high,p.dayChange)[0].net;
   const subjects=new Map(items.map(t=>[t.id,t.subject]));
   let groupSeats=0;
@@ -1726,12 +1729,13 @@ function automaticLesson(t,slot){
    const minutes=dayNames.map((_,i)=>Number(v['day'+i])),proposed={...cfg,minutes};
    const unit=parts?sum(parts):Number(v.unit),reserve=parts?0:Number(v.reserve),work=data.pending*unit;
    const start=off&&phase.resume>today?localDay(phase.resume):now;
-   const blocks=overdue(p,today),old=p.week?.days||[];
+   const planNow=typeof weekCalendarNow==='function'?weekCalendarNow(p,now):now,planDay=dayKey(planNow),old=p.week?.days||[];
+   const blocks=typeof withCanonicalWeek==='function'?withCanonicalWeek(p,planDay,q=>overdue(q,planDay)):overdue(p,planDay);
    const queue=structuredClone(blocks);
-   for(const day of old)if(day.date>=today)for(const s of day.slots)if((!phase.exam||live||day.date>=phase.resume)&&s.recovered&&retainsRecovery(phase,s,p)&&!s.done&&!p.practiceOnly?.includes(s.id)&&!p.focusHistory?.some(f=>(f.date||dayKey(new Date(f.ended)))===day.date&&f.id===s.id))queue.push({...s});
+   for(const day of old)if(day.date>=planDay)for(const s of day.slots)if((!phase.exam||live||day.date>=phase.resume)&&s.recovered&&retainsRecovery(phase,s,p)&&!s.done&&!p.practiceOnly?.includes(s.id)&&!p.focusHistory?.some(f=>(f.date||dayKey(new Date(f.ended)))===day.date&&f.id===s.id))queue.push({...s});
    const repeat=done.find(t=>t.id===v.again);
    if(repeat&&!queue.some(row=>row.id===repeat.id))queue.push({id:repeat.id,min:30,discursive:false,requested:true});
-   const baseline=makeWeek(now,old,null,{cfg:proposed,strategy:{deadline:v.deadline||phase.exam},pause:pause||false,queue:structuredClone(queue),rebuild:true,selection:{}});
+   const baseline=(typeof canonicalMakeWeek==='function'?canonicalMakeWeek:makeWeek)(planNow,old,null,{cfg:proposed,strategy:{deadline:v.deadline||phase.exam},pause:pause||false,queue:structuredClone(queue),rebuild:true,selection:{}});
    const known=projectionSpecials(baseline,p,!!parts);
    const committed=projectionCommit(p,now,old);
    const scenarios=projection(start,v.deadline,minutes,pause,work,reserve,committed.minutes,known.minutes,committed.high,known.high,p.dayChange);
@@ -1739,7 +1743,7 @@ function automaticLesson(t,slot){
    const selection=postContext?selectedFor(items,p,now,proposed,pause,postContext,{unit,reserve,deadline:v.deadline,previous:old,known}):null;
    const useCut=v.prioritize==='yes'&&selection?.fits&&v.deadline===deadline;
    const keepApproved=v.prioritize==='yes'&&!useCut&&pref.cut?.exam===phase.exam;
-   const days=makeWeek(now,old,null,{cfg:proposed,strategy:{deadline:v.deadline||phase.exam},pause:pause||false,queue,rebuild:true,selection:useCut?selection:keepApproved?{allow:new Set(pref.cut.ids)}:{}});
+   const days=(typeof canonicalMakeWeek==='function'?canonicalMakeWeek:makeWeek)(planNow,old,null,{cfg:proposed,strategy:{deadline:v.deadline||phase.exam},pause:pause||false,queue,rebuild:true,selection:useCut?selection:keepApproved?{allow:new Set(pref.cut.ids)}:{}});
    const names=new Map(items.map(t=>[t.id,t.subject+' · '+t.name]));
    const seen=new Set(days.flatMap(day=>day.slots.map(s=>s.id)));
    const missing=items.filter(t=>p.stages?.[t.id]!==2&&!seen.has(t.id));
@@ -1774,7 +1778,7 @@ function automaticLesson(t,slot){
    if(b)b.onclick=()=>save(d,target=>{
     if(minutes.some((n,i)=>n!==cfg.minutes[i]))target.capacity={...proposed,auto:cfg.auto!==false};
     target.mentor={unit:!parts&&v.unit&&unit!==data.unit?unit:0,reserve,pause,parts,...(useCut?{prioritize:true,cut:{exam:phase.exam,ids:selection.keep.map(t=>t.id)}}:keepApproved?{prioritize:true,cut:pref.cut}:{})};
-    target.week={start:today,sig:weekSignature(target,target.capacity?{auto:false,...target.capacity}:cfg,pause),days,backlog:queue};
+    const route={start:days[0]?.date||today,days,backlog:queue};route.sig=weekSignature(target,target.capacity?{auto:false,...target.capacity}:cfg,pause,route);target.week=route;
    });
   }
   const rest=d.querySelector('#restDays');

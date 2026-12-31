@@ -90,7 +90,7 @@
   const minimum=minutes<60?10:15, ceiling=minutes<120?minimum:minutes<180?20:minutes<240?25:30;
   const limit=validCount(maxBlocks)?maxBlocks:3;
   const eligible=queue.filter(t=>t.due<=date&&t.lastStudy<date&&t.lastReview!==date&&!reused.has(t.id)&&!booked.has(t.id))
-   .sort((a,b)=>a.due.localeCompare(b.due)||Number(b.weak)-Number(a.weak)||
+   .sort((a,b)=>(a.due<b.due?-1:a.due>b.due?1:0)||Number(b.weak)-Number(a.weak)||
     b.priority-a.priority||Number(current.has(b.subject))-Number(current.has(a.subject))||unique(a.id,b.id));
   const slots=[];let used=0;
   for(const t of eligible){

@@ -619,6 +619,8 @@ async function checkGlobalRoute(origin){
  await page.evaluate(()=>{plan().capacity={auto:true,minutes:[180,30,60,60,60,60,60],block:30};delete plan().week;persist()});
  await saved(page);await navigate(page,'Hoje',true);
  const sundayId=await page.evaluate(()=>weekly()[0].slots[0].id);
+ await saved(page);
+ assert.equal(await page.evaluate(async()=> (await dbRead()).state.plans[state.active].week.days[0].slots[0].id),sundayId);
  await page.clock.setFixedTime(new Date('2026-12-28T15:00:00Z'));
  await page.reload();await ready(page);await navigate(page,'Hoje',true);
  assert.match(await page.locator('#screen').innerText(),/Retomada automática/);
@@ -1117,6 +1119,8 @@ run().catch(error=>{console.error(error);process.exitCode=1}).finally(async()=>{
  ['shell-update-browser.cjs',{QA_SHELL_PREVIOUS_TIMER:'1'}],
  ['shell-update-browser.cjs',{QA_SHELL_PREVIOUS_CHAIN:'1'}],
  ['shell-update-browser.cjs',{QA_SHELL_PREVIOUS_LEGACY:'1'}],
+ ['shell-update-browser.cjs',{QA_SHELL_PREVIOUS_ISOLATED:'1'}],
+ ['week-determinism-browser.cjs',{}],
   ['sync-scroll-benchmark.cjs',{QA_RECEIVE:'0',QA_RUNNING:'0'}],
   ['sync-scroll-benchmark.cjs',{QA_RECEIVE:'1',QA_RUNNING:'0'}],
   ['sync-scroll-benchmark.cjs',{QA_RECEIVE:'0',QA_RUNNING:'1'}]

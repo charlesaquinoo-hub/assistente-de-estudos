@@ -25,18 +25,17 @@ for(const mode of ['normal','combine','paused-proof','worker'])test(mode+' after
  }
  assert.equal(JSON.stringify(state),before);
 });
-test('Drive source unchanged outside the explicit immutable review wrapper and validated review actions',()=>{
- // Fixed base 3379d7a digests, including original Drive merge/transport.
+test('Drive transport, archive worker and replacement source unchanged; only declared Week settings/actions differ',()=>{
  const hash=s=>require('node:crypto').createHash('sha256').update(s).digest('hex');
- const reviewWorker=html.slice(html.indexOf('function mergeReviewedDrive('),html.indexOf('function driveWorkerMain('));
- const workerLine='const merged=[base,left,right].some(x=>x?.syncReviews?.length)?mergeReviewedDrive(base,left,right):driveMerge(base,left,right);';
- const workerDeps="[mergeSyncReviews,withSyncReviews,reviewGroups,syncReviewIdentity,syncReviewSlice,syncReviewProject,syncReviewTimerSafe,syncReviewRouteSafe,mergeReviewedDrive].map(f=>f.toString()).join('\\n')+'\\n'+";
- assert.ok(html.includes(workerDeps),'Drive Worker carries every archive dependency');
  const take=(a,b)=>html.slice(html.indexOf(a),html.indexOf(b,html.indexOf(a)));
- assert.equal(hash(take("function driveMerge(","async function commitStudyReplacement(").replace('// The Drive legacy snapshots may still contain the pre-review alternative.\n// Reuse evidence already committed in the bank, only when the other copy\n// has the exact archived value, no review record, and the same objective.\n// Never manufacture a new Drive review or choose over a newer divergent edit.\n'+reviewWorker,'').replace(workerLine,'const merged=driveMerge(base,left,right);').replace(workerDeps,'').replace("\n if(path==='estudos'&&[base,left,right].some(x=>x?.syncReviews)){\n  const strip=x=>{if(!x)return x;const {syncReviews,...rest}=x;return rest};\n  return withSyncReviews(driveMerge(strip(base),strip(left),strip(right)),mergeSyncReviews(base?.syncReviews,left?.syncReviews,right?.syncReviews))\n }\n\n",'\n')),'4b416b4051bca83b438e736e8cdde26ebea33e810c1991da2847dd58a39d1305');
- assert.equal(hash(take("function writeStudyLegacyMarker(","function validate(x){")),'77413f5506c87b8ac8f67490494d018659494a15d12ced06eed13c1343700a6c');
- assert.equal(hash(take(" if(x?.declaredScores!==undefined)validateDeclaredScores(x);"," case 'weekEdit':weekEditor();return;").replace(" case 'syncReviewOpen':syncReviewOpen(id);return;\n case 'syncReviewUndo':void syncReviewUndo(id).catch(e=>alert(e.message));return;\n",'')),'b565222a55982e31f222460b177959ad8300ef012ff2bf5401952c04716712c7');
- assert.equal(hash(take(" case 'weekEdit':weekEditor();return;","window.mentorCloud=")),'881bbe50b760d1421ab9ad973bc8dcb08c690d8f4afeca538c96e8144cfda089');
+ assert.equal(hash(take("function driveMerge(","async function commitStudyReplacement(")),'01713bdd07c617ccd06fc96fe80b5e0c3689b25eb2629bd2391d3f662322d864');
+ assert.equal(hash(take("async function commitStudyReplacement(","function validate(x){")),'3e08552b8de65d3021b61d8ecf5f28e599a94e0fc0b618fc44ec7ead4350f93c');
+ assert.ok(html.includes(" if(p.weekCalendarZone!==undefined){if(typeof p.weekCalendarZone!=='string'||p.weekCalendarZone.length>100)throw Error('Fuso da Semana inv\u00e1lido.');try{new Intl.DateTimeFormat('en-US',{timeZone:p.weekCalendarZone})}catch{throw Error('Fuso da Semana inv\u00e1lido.')}}\n if(p.weekDistribution!==undefined&&!['anterior','alternada'].includes(p.weekDistribution))throw Error('Distribui\u00e7\u00e3o da Semana inv\u00e1lida.');\n"));
+ assert.ok(html.includes("  const mode=weekDistributionMode(plan())==='anterior'?'alternada':'anterior';\n  plan().weekDistribution=mode;smallSet('mentor-distribuicao',mode);persist();return\n"));
+ assert.ok(html.includes("&&p.week?.start===weekCalendarDay(p)){\n   persistCanonicalDisplayedWeek(p);\n"));
+ assert.equal(hash(take(" if(x?.declaredScores!==undefined)validateDeclaredScores(x);"," case 'weekEdit':weekEditor();return;").replace("&&p.week?.start===weekCalendarDay(p)){\n   persistCanonicalDisplayedWeek(p);\n","&&p.week?.start===displayedDay){\n").replace(" if(p.weekCalendarZone!==undefined){if(typeof p.weekCalendarZone!=='string'||p.weekCalendarZone.length>100)throw Error('Fuso da Semana inv\u00e1lido.');try{new Intl.DateTimeFormat('en-US',{timeZone:p.weekCalendarZone})}catch{throw Error('Fuso da Semana inv\u00e1lido.')}}\n if(p.weekDistribution!==undefined&&!['anterior','alternada'].includes(p.weekDistribution))throw Error('Distribui\u00e7\u00e3o da Semana inv\u00e1lida.');\n","").replace("  const mode=weekDistributionMode(plan())==='anterior'?'alternada':'anterior';\n  plan().weekDistribution=mode;smallSet('mentor-distribuicao',mode);persist();return\n","  const mode=smallGet('mentor-distribuicao')==='anterior'?'alternada':'anterior';\n  smallSet('mentor-distribuicao',mode);\n  if(smallGet('mentor-distribuicao')!==mode)alert('N\u00e3o foi poss\u00edvel salvar neste aparelho.');\n  render();return\n")),'628a2a7e71ebcbad5eabd5b22ac5065a1afc7f70bc73f680afcf046a9e13c68e');
+ assert.ok(html.includes(" if(day.date!==weekCalendarDay(plan()))return;\n"));
+ assert.equal(hash(take(" case 'weekEdit':weekEditor();return;","window.mentorCloud=").replace(" if(day.date!==weekCalendarDay(plan()))return;\n"," if(day.date!==dayKey(new Date()))return;\n")),'881bbe50b760d1421ab9ad973bc8dcb08c690d8f4afeca538c96e8144cfda089');
 });
 test('SW contains no HTML patch substitutions',()=>assert(!fs.readFileSync('sw.js','utf8').includes('patchLoop')));
 
