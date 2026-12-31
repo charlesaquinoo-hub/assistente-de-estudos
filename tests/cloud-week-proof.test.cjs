@@ -6,7 +6,7 @@ const extract=name=>{
  for(let i=source.indexOf('\n',m.index);i!==-1;i=source.indexOf('\n',i+1)){const code=source.slice(m.index,i);try{new vm.Script('('+code+'\n)');return code}catch(e){if(!(e instanceof SyntaxError))throw e}}throw Error(name)
 };
 const c=vm.createContext({structuredClone,equalStudy:(a,b)=>a===b||JSON.stringify(a)===JSON.stringify(b)});
-vm.runInContext(['mergeMentor28','driveMerge','canonicalFocusOrder','mergeCloudHistory','pausedBankUnion','combineFailure','auditCloudConflicts'].map(extract).join('\n'),c);
+vm.runInContext(['weekFactRows','weekFactSignature','mergeDerivedWeek','mergeMentor28','driveMerge','canonicalFocusOrder','mergeCloudHistory','pausedBankUnion','combineFailure','auditCloudConflicts'].map(extract).join('\n'),c);
 const copy=x=>JSON.parse(JSON.stringify(x)),ids=['a','b','c','d'];
 const slot=(id,extra={})=>({id,min:30,done:false,activity:'theory',...extra});
 const agenda=(id,sig,start='2026-12-30',extra={})=>({start,sig:JSON.stringify(['week23-revisoes',sig]),days:Array.from({length:7},(_,i)=>({date:new Date(Date.parse(start+'T12:00Z')+86400000*i).toISOString().slice(0,10),slots:[slot(id)]})),offers:[],backlog:[],...extra});
@@ -36,9 +36,7 @@ test('same stable route: independent completion and partial-block ID retained, n
  const n=merge(b,l,r);assert.equal(n.plans[0].week.days[0].slots[0].done,true);assert.equal(n.plans[0].week.days[1].slots[0].partId,'partial');assert.deepEqual(n,merge(b,r,l))
 });
 for(const [name,mutate,reason] of [
- ['different recovery queue',(l,r)=>l.plans[0].week.backlog=[{id:'a',min:15,requested:true}],'backlog'],
  ['invalid timer reference',(l,r)=>l.plans[0].timer={id:'b',ms:30,since:0,block:{sig:'missing',index:0,key:'invalid'}},'timer'],
- ['offer collision',(l,r)=>{l.plans[0].week.offers=[{date:'2026-12-29',slots:[{id:'a',min:30}]}];r.plans[0].week.offers=[{date:'2026-12-29',slots:[{id:'b',min:30}]}]},'offers'],
  ['unknown state',(l,r)=>l.plans[0].week.extra='x','schema']
 ])test('refuses '+name,()=>{
  const b=state(agenda('a','base')),l=state(agenda('b','local')),r=state(agenda('c','remote'));mutate(l,r);
@@ -142,15 +140,15 @@ test('competing marks on indistinguishable occurrences remain blocked even on ex
  r.plans[0].week.days[1].slots[0].min=31;
  assert.throws(()=>merge(b,l,r),e=>c.combineFailure(e).weekDetail==='explicit-concurrent-marks');
 });
-test('true disappearance of earlier marked row without evidence of undo stays blocked',()=>{
+test('derived replacement cannot erase an earlier explicit mark',()=>{
  const b=state(agenda('a','base'));b.plans[0].week.days[0].slots[0].done=true;
  const l=copy(b),r=copy(b);l.plans[0].week.days[0].slots=[slot('b')];r.plans[0].week.days[1].slots[0].min=31;
- assert.throws(()=>merge(b,l,r),e=>c.combineFailure(e).weekDetail==='explicit-mark-absence');
+ const n=merge(b,l,r);assert.ok(n.plans[0].week.days[0].slots.some(s=>s.id==='a'&&s.done));assert.deepEqual(n,merge(b,r,l));
 });
-test('independent explicit marks that no existing route can hold must remain blocked',()=>{
+test('independent explicit facts survive different generated routes without a user choice',()=>{
  const b=state(agenda('a','base')),l=state(agenda('b','left')),r=state(agenda('c','right'));
  l.plans[0].week.days[0].slots[0].done=true;r.plans[0].week.days[0].slots[0].requested=true;
- assert.throws(()=>merge(b,l,r),e=>c.combineFailure(e).weekDetail==='explicit-route-incompatible');
+ const n=merge(b,l,r),slots=n.plans[0].week.days[0].slots;assert.equal(slots.filter(s=>s.id==='b'&&s.done).length,1);assert.equal(slots.filter(s=>s.id==='c'&&s.requested).length,1);assert.deepEqual(n,merge(b,r,l));assert.deepEqual(n,merge(n,n,n));
 });
 test('a dated session preserves its offered route without creating a block identity',()=>{
  const b=state(agenda('a','base')),l=state(agenda('b','left')),r=state(agenda('c','right'));
@@ -160,7 +158,7 @@ test('a dated session preserves its offered route without creating a block ident
 test('legacy missing date cannot be assigned to a current suggestion',()=>{
  const b=state(agenda('a','base')),l=state(agenda('b','left')),r=state(agenda('c','right'));
  l.plans[0].focusHistory=[{id:'b',ms:1000,ended:1}];
- assert.throws(()=>merge(b,l,r),e=>c.combineFailure(e).weekDetail==='legacy-focus-undated');
+ const n=merge(b,l,r);assert.deepEqual(n.plans[0].focusHistory,l.plans[0].focusHistory);assert.equal(n.plans[0].focusHistory[0].date,undefined);assert.ok(n.plans[0].week.days.every(d=>d.slots.every(s=>!s.partId&&!s.done)));
 });
 test('pre-block timer pending-list proof cannot silently switch completion target',()=>{
  const b=state(agenda('a','base')),l=state(agenda('b','left')),r=state(agenda('c','right'));
@@ -240,4 +238,11 @@ test('new audit reports which copy has a missing or ambiguous shape, never priva
  r.plans[0].week.days[0].slots=[slot('a',{done:true,distribution:'PRIVATE-STRING'}),slot('a'),slot('a')];r.plans[0].week.days[1].slots[0].min=31;
  for(const x of [b,l,r])x.plans[0].focusHistory=[{id:'a',date:'2026-12-30',ms:5000,ended:1}];
  const a=copy(c.auditCloudConflicts(b,l,r));assert.ok(a.weekFacts.includes('local-shape-absent'));assert.ok(a.weekFacts.includes('base-shape-ambiguous'));assert.ok(a.weekFacts.includes('explicit-mark-shape-difference'));assert.ok(a.weekFacts.includes('inferred-focus-alias'));assert.ok(!JSON.stringify(a).includes('PRIVATE-STRING'));
+});
+
+test('planning offer collision is derived, one-sided explicit request remains a fact',()=>{
+ const b=state(agenda('a','base')),l=state(agenda('b','left')),r=state(agenda('c','right'));
+ l.plans[0].week.offers=[{date:'2026-12-29',slots:[{id:'a',min:30}]}];r.plans[0].week.offers=[{date:'2026-12-29',slots:[{id:'b',min:30}]}];
+ l.plans[0].week.backlog=[{id:'a',min:15,requested:true}];
+ const n=merge(b,l,r);assert.deepEqual(n.plans[0].week.backlog,l.plans[0].week.backlog);assert.deepEqual(n,merge(b,r,l));assert.deepEqual(n,merge(b,l,n));
 });

@@ -214,3 +214,37 @@ index.html: calendário civil e projeção somente durante geração/preview da 
 Publicação exclusivamente validação: bateria completa local, 4/4 pré-merge, 2/2 pós-merge, 3/3 Pages, bytes de raiz/index/SW e ambos módulos versionados. Teste único com bateria completa/carregador: mesmo perfil/aparelho, build 20261231-week-canonical1, contagens/tempo intactos, sincronizado >5min saindo/voltando; ajuste pendente permanece exatamente disponível e Charles NÃO precisa resolvê-lo para validar a prevenção, nenhuma limpeza ou repetição.
 
 - Retomada de roteiro sem registro: a agenda canônica efetivamente exibida é gravada uma vez na mesma fila local/nuvem, para preservar a oferta de ontem sem depender da memória local de um navegador. Nenhuma gravação nova por mera exibição de agenda sincronizada/legada, e nenhuma enquanto há captura semanal pendente. Reabertura no dia seguinte comprovada no navegador.
+
+## Semana derivada e fatos — candidata week-facts1 (base 51267b5)
+
+O relato novo é: escolher a Semana, estudar Constitucional em outro aparelho e reencontrar ajuste/opções já decididas. Causa demonstrada no código: `weekMerge` compara formas de sugestões, ofertas e recuperações; `isolateCloudHistory` identifica cada captura pelo payload inteiro (inclusive planejamento futuro); a decisão encerra somente o ID daquela captura. `canonicalWeekInputs` também incluía a rota derivada como entrada. Uma nova agenda podia assim produzir outra captura e invalidar o planejamento novamente, apesar dos mesmos fatos.
+
+Decisão de Charles: planejamento futuro é saída da V5. A candidata mantém o motor V5 e passa a usar marcas explícitas/identidades parciais como entrada da rota. Divergências de sugestões têm conciliação determinística, sem somar tempo. Uma marca antiga não é apagada pelo desaparecimento do bloco em uma agenda derivada. Duração de sessão, questões, estágios e timer continuam sujeitos aos contratos existentes. Partes novas exigem sessão de respaldo; vínculo de timer e ambiguidades reais continuam protegidos.
+
+Capturas antigas e decisões permanecem integralmente no estado. Captura que difere só em planejamento não aparece como pendência. A decisão já registrada também cobre outra captura com os mesmos fatos, mesmo que as sugestões difiram. Decisões anteriores mantêm desfazer; não oferecem novamente escolher a mesma versão. Undo explícito de conflito factual continua visível.
+
+Lentidão: além do ciclo de invalidação/gravação provocado pela rota derivada, `syncReviewPending` percorria o arquivo inteiro até três vezes por captura para descobrir decisões. A candidata indexa as decisões uma vez por chamada. Não muda polling, autorização, hashes, CAS, confirmação de recebimento nem a prova de integridade. O teste de navegador exige zero novos commits ao repetir renderização/foco após estabilizar, por mais de cinco minutos virtuais.
+
+### Mapa de impacto
+
+| Área | Alteração / preservação |
+| --- | --- |
+| Semana / V5 | Entrada factual da rota; conciliação de sugestões sem escolha; fatos explícitos retidos |
+| Revisão de conflitos | Arquivo e decisões imutáveis preservados; pendência só factual; desfazer existente mantido |
+| Banco | Mesmo formato, validação, CAS e recibos; sem migração, limpeza ou exclusão |
+| Timer / sessões / questões / notas / anexos | Nenhuma soma nova, reexecução ou alteração de armazenamento |
+| Drive / driveMerge / comercial / Saúde / Joyce | Nenhuma edição |
+| Shell | Nova versão de cache week-facts1; protocolo de ativação seguro existente |
+| Workflows | Nenhuma edição; não executar ou reativar Run failed |
+
+### Fallback e validação
+
+Base `51267b552058ad2257b2c75aef4a2774a7d5555c`. Se a candidata regredir, reverter somente o merge de código, sem restaurar histórico, limpar armazenamento, reimportar ou excluir arquivos. A branch deve permanecer. As capturas/decisões existentes continuam legíveis pela base; não existe migração de dados.
+
+Publicação autorizada somente para validação. Issue #32 permanece aberta. Antes do único teste no aparelho: bateria completa e carregador. Registrar 9/766 PLN, 121/138, 15/20, as duas questões, tempo/sessões e o estudo de Constitucional. Abrir build novo, aguardar sincronizado, observar mais de cinco minutos saindo e voltando; nenhuma pendência só de Semana, nenhuma escolha anterior reaberta, contagens/tempo/sessões preservados uma única vez. Não limpar, desinstalar nem repetir questões.
+
+### Contratos
+
+Os contratos antigos que exigiam bloqueio por colisão de ofertas, falta de sugestão associada a sessão sem data ou impossibilidade de carregar duas marcas independentes numa rota intacta foram substituídos por provas positivas de preservação: não atribuir data/identidade à sessão, conservar marcas e pedido explícito, comutatividade e idempotência. Permanecem negativos os testes de timer inválido, duração concorrente, identidade parcial sem sessão, ocorrência ambígua e esquema desconhecido. Isso implementa a decisão de produto sobre planejamento derivado, sem remover proteções factuais.
+
+Resultados de execução e links do CI serão registrados no PR; somente checks concluídos contam como aprovação. Não homologado antes do aparelho.

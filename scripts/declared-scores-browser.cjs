@@ -19,6 +19,7 @@ const ids=topics.map(t=>t.id),now=Date.now(),referenceDate=new Intl.DateTimeForm
 const logs=[{id:'adu',time:now-7000,n:30,ok:26,fresh:true},{id:'cdc',time:now-6000,n:30,ok:26,fresh:true},{id:'seg',time:now-5000,n:30,ok:26,fresh:true},{id:'practice',time:now-4000,n:20,ok:15,fresh:true}];
 const sessions=[{id:'adu',sessionId:'a1c00c51-720f-4710-a280-5b9ba365643f',ms:94000,ended:now-7000,date:referenceDate}];
 const chainCase=['compatible','ambiguous','legacy','explicit'].includes(process.env.QA_CHAIN_CASE)?process.env.QA_CHAIN_CASE:null;
+const derivedWeek=process.env.QA_DERIVED_WEEK==='1';
 const timerLoop=process.env.QA_WEEK_TIMER==='1';
 const weekLoop=process.env.QA_WEEK_LOOP==='1'||timerLoop||!!chainCase;
 const unrelated=process.env.QA_UNRELATED==='1',combineLoop=process.env.QA_COMBINE_LOOP==='1',practiceLoop=process.env.QA_PRACTICE_LOOP==='1'||combineLoop||weekLoop,stateAudit=process.env.QA_STATE_AUDIT==='1';
@@ -44,11 +45,12 @@ if(practiceLoop){
  p.weights['Matéria fictícia']=1;
  seed.myQuestions=['q-a','q-b'].map(id=>({id,topic:'practice',q:'Pergunta '+id,why:'Teste',answers:['Correta','Errada'],quizOnly:true}));
 }
+if(derivedWeek){const t=topics.find(t=>t.id==='fixture-20');t.name='Direitos fundamentais fictícios';t.subject=t.group='Direito Constitucional';seed.plans[0].weights[t.group]=1}
 const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css','.png':'image/png','.webmanifest':'application/manifest+json'};
 const server=http.createServer((req,res)=>{
  const u=new URL(req.url,'http://localhost'),name=u.pathname.slice(1)||'index.html',file=path.resolve(root,name);
  if(!file.startsWith(root+'/')||!fs.existsSync(file)){res.writeHead(404);return res.end()}
- res.writeHead(200,{'Content-Type':types[path.extname(file)]||'application/octet-stream','Cache-Control':'no-store'});if(oldShell&&name==='index.html'){res.end(oldShell);return}if(historicDeps[name]&&!u.search.includes('20261231-week-canonical1')){res.end(historicDeps[name]);return}fs.createReadStream(file).pipe(res)
+ res.writeHead(200,{'Content-Type':types[path.extname(file)]||'application/octet-stream','Cache-Control':'no-store'});if(oldShell&&name==='index.html'){res.end(oldShell);return}if(historicDeps[name]&&!u.search.includes('20261231-week-facts1')){res.end(historicDeps[name]);return}fs.createReadStream(file).pipe(res)
 });
 let browser;
 (async()=>{
@@ -428,6 +430,43 @@ let browser;
     await synced(A.page);
     assert.deepEqual(await A.page.evaluate(()=>plan().timer),beforeApply.timer);assert.deepEqual(await A.page.evaluate(()=>plan().focusHistory),beforeApply.focus);
     assert.deepEqual(await counts(A.page),after);
+    if(derivedWeek){
+     // Real prior choice above, then a different device records a study outside
+     // the generated order using the shipped form. Existing live timer stays.
+     await returnToApp(B.page);await B.page.waitForFunction(()=>state.syncReviews?.some(e=>e.kind==='decision'&&e.action==='apply'));await synced(B.page);
+     const archivesBefore=await A.page.evaluate(()=>JSON.stringify(state.syncReviews));
+     const factsBefore=await B.page.evaluate(()=>({history:structuredClone(plan().focusHistory),timer:structuredClone(plan().timer)}));
+     await online(A.page,false);
+     await B.nav('Hoje');await B.page.locator('[data-act="manualStudy"]').first().click();
+     const studyForm=B.page.locator('dialog form');
+     await studyForm.locator('[name="topic"]').selectOption('fixture-20');
+     await studyForm.locator('[name="minutes"]').fill('5');
+     await studyForm.getByRole('button',{name:'Salvar',exact:true}).click();
+     await B.page.evaluate(()=>studyQueue);await synced(B.page);
+     const registered=await B.page.evaluate(()=>plan().focusHistory.find(f=>f.id==='fixture-20'&&f.manualId));
+     assert.equal(registered.ms,300000);
+     await A.nav('Semana');await online(A.page,true);await returnToApp(A.page);
+     await A.page.waitForFunction(()=>plan().focusHistory.some(f=>f.id==='fixture-20'&&f.manualId),{},{timeout:90000});await synced(A.page);
+     await B.nav('Semana');await synced(B.page);await returnToApp(A.page);await synced(A.page);
+     for(const device of [A,B]){
+      const facts=await device.page.evaluate(()=>({history:plan().focusHistory,timer:plan().timer,pending:syncReviewPending(state),archive:JSON.stringify(state.syncReviews)}));
+      assert.equal(facts.pending.length,0);assert.equal(facts.archive,archivesBefore);
+      assert.deepEqual(facts.timer,factsBefore.timer);
+      assert.equal(facts.history.filter(f=>f.manualId===registered.manualId).length,1);
+      assert.deepEqual(facts.history.filter(f=>f.manualId!==registered.manualId),factsBefore.history);
+      assert.equal(facts.history.reduce((n,f)=>n+f.ms,0),factsBefore.history.reduce((n,f)=>n+f.ms,0)+300000);
+      assert.deepEqual(await counts(device.page),after);
+      assert.equal(await device.page.locator('#weekReviewNotice [data-act="syncReviewOpen"]').count(),0);
+     }
+     const settled=revision;
+     await A.page.clock.install();await A.page.clock.fastForward(310000);
+     for(let i=0;i<3;i++){await A.nav('Painel');await A.nav('Semana');await returnToApp(A.page);await synced(A.page);await returnToApp(B.page);await synced(B.page)}
+     assert.equal(revision,settled,'no repeated planning writes or captures after settling');
+     assert.deepEqual(await counts(A.page),after);assert.equal(await A.page.evaluate(()=>syncReviewPending(state).length),0);
+     assert.deepEqual(errors,[]);
+     console.log(JSON.stringify({test:'choose Week -> Constitutional study on other device -> return',counts:[after.completed,after.total],quiz:after.quiz[0].total,elapsedMs:310000,newSessionExactlyOnce:true,timerUnchanged:true,noReopenedChoice:true,noRepeatedCommits:true}));
+     await A.context.close();await B.context.close();return;
+    }
     await A.page.locator('#weekReviewNotice summary').click();
     await A.page.locator('#weekReviewNotice [data-act="syncReviewUndo"]').click();
     await A.page.waitForFunction(()=>state.syncReviews.some(e=>e.kind==='decision'&&e.action==='undo'));await synced(A.page);

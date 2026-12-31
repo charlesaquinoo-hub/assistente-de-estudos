@@ -1,12 +1,12 @@
 // Cache only the local app shell. Never cache Drive, Gemini, authentication or personal records.
-const VERSION='assistente-estudos-shell-20261231-week-canonical1';
+const VERSION='assistente-estudos-shell-20261231-week-facts1';
 const scope=new URL(self.registration.scope),shell=new URL('index.html',scope).href;
-const assets=['mentor.js?v=20261231-week-canonical1','study-review.js?v=20261231-week-canonical1','exam-programmatic-parser.js?v=estabilizacao-20261201','missions.js?v=20261202','simulados.js?v=20261228-lote1','simulados-anexos.js?v=20261205','rotacao-drive.js?v=20261220-r3','missions.css?v=20261202','manifest.webmanifest?v=farol1','icon-192.png?v=farol1','icon-512.png?v=farol1'].map(url=>new URL(url,scope).href);
+const assets=['mentor.js?v=20261231-week-facts1','study-review.js?v=20261231-week-facts1','exam-programmatic-parser.js?v=estabilizacao-20261201','missions.js?v=20261202','simulados.js?v=20261228-lote1','simulados-anexos.js?v=20261205','rotacao-drive.js?v=20261220-r3','missions.css?v=20261202','manifest.webmanifest?v=farol1','icon-192.png?v=farol1','icon-512.png?v=farol1'].map(url=>new URL(url,scope).href);
 const htmlResponse=text=>new Response(text,{headers:{'content-type':'text/html; charset=utf-8','cache-control':'no-store'}});
 self.addEventListener('install',event=>event.waitUntil((async()=>{
-  const response=await fetch(shell+'?shell=20261231-week-canonical1',{cache:'no-store',credentials:'same-origin'});
+  const response=await fetch(shell+'?shell=20261231-week-facts1',{cache:'no-store',credentials:'same-origin'});
   if(!response.ok||response.redirected||!(response.headers.get('content-type')||'').includes('text/html'))throw new Error('Shell inválido');
-  const text=await response.text();if(!text.includes('mentor.js?v=20261231-week-canonical1')||!text.includes('/rpc/mentor_sync94')||!text.includes('mentor-session-incremental-v6')||!text.includes('personalRelease')||!text.includes('assistente-estudos-v1')||!text.includes('function priorityConfig')||!text.includes("syncBuild='20261231-week-canonical1'"))throw new Error('Shell incompleto');
+  const text=await response.text();if(!text.includes('mentor.js?v=20261231-week-facts1')||!text.includes('/rpc/mentor_sync94')||!text.includes('mentor-session-incremental-v6')||!text.includes('personalRelease')||!text.includes('assistente-estudos-v1')||!text.includes('function priorityConfig')||!text.includes("syncBuild='20261231-week-facts1'"))throw new Error('Shell incompleto');
   const cache=await caches.open(VERSION);
   // addAll is atomic. The old active cache stays untouched even if one asset fails.
   await cache.addAll(assets.map(url=>new Request(url,{cache:'reload',credentials:'same-origin'})));
