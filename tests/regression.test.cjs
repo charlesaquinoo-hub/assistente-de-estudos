@@ -600,7 +600,7 @@ const PLANNING_FUNCTIONS = [
 const DASHBOARD_FUNCTIONS = [
   'questionActivity','syllabusProgress','sums','focusTimeSummary','focusTimeBySubject','subjectsOnly',
   'studyRhythm','studyRecordedToday','studyRhythmMessage','studyRhythmLabel','journeyFlames',
-  'clock','coveragePercent','getGlobalCoverageSummary','followMetrics','dashboardOverview',
+  'clock','coveragePercent','studiedContactIds','getGlobalCoverageSummary','followMetrics','dashboardOverview',
 ];
 function studyPolishHarness() {
   const h=createHarness({now:'2026-12-01T12:00:00Z',globals:{

@@ -28,6 +28,7 @@ const historyRef=(chainCase==='explicit'?'3379d7a80c9c6a400804b7be633d0835512709
 const historyFile=f=>require('node:child_process').execFileSync('git',['show',historyRef+':'+f],{cwd:root,maxBuffer:20*1024*1024});
 let oldShell=practiceLoop?historyFile('index.html'):null;
 const historicDeps=practiceLoop?Object.fromEntries(['mentor.js','study-review.js'].map(f=>[f,historyFile(f)])):{};
+const candidateBuild=fs.readFileSync(path.join(root,'index.html'),'utf8').match(/syncBuild='([^']+)'/)?.[1];assert.ok(candidateBuild,'candidate shell version');
 const seed={topics,plans:[{name:'Objetivo fictício',own:true,ids,localIds:ids,weights:Object.fromEntries(topics.map(t=>[t.group,1])),ref:'Dados fictícios',practiceOnly:['practice'],capacity:{auto:false,minutes:Array(7).fill(60),block:30},stages:Object.fromEntries(ids.map(id=>[id,1])),focusHistory:sessions}],active:0,onboarded:true,logs,notes:[],cards:unrelated?[{id:'ir',q:'Cartão fictício',a:'Original',due:0,step:0}]:[],myQuestions:[]};
 const bundle={id:'2e67f884-24a1-4426-ac98-d46190448309',source:'Declaração fictícia de teste',referenceDate,planName:seed.plans[0].name,rows:[
  {id:'04f8476f-b0d0-4afc-90f3-67097d91ca6c',subject:'Legislação Tributária',topicId:'ir',topicName:'Imposto sobre a Renda',ok:41,n:45},
@@ -51,7 +52,7 @@ const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=
 const server=http.createServer((req,res)=>{
  const u=new URL(req.url,'http://localhost'),name=u.pathname.slice(1)||'index.html',file=path.resolve(root,name);
  if(!file.startsWith(root+'/')||!fs.existsSync(file)){res.writeHead(404);return res.end()}
- res.writeHead(200,{'Content-Type':types[path.extname(file)]||'application/octet-stream','Cache-Control':'no-store'});if(oldShell&&name==='index.html'){res.end(oldShell);return}if(historicDeps[name]&&!u.search.includes('20261231-week-facts1')){res.end(historicDeps[name]);return}fs.createReadStream(file).pipe(res)
+ res.writeHead(200,{'Content-Type':types[path.extname(file)]||'application/octet-stream','Cache-Control':'no-store'});if(oldShell&&name==='index.html'){res.end(oldShell);return}if(historicDeps[name]&&u.searchParams.get('v')!==candidateBuild){res.end(historicDeps[name]);return}fs.createReadStream(file).pipe(res)
 });
 let browser;
 (async()=>{

@@ -384,7 +384,7 @@ function groupedEvidence(items,now){
   if(['practice','practiceHard'].includes(slot?.activity))return '<p>Resolva questões disponíveis, de preferência inéditas, e corrija os erros. Se não houver questões, tente explicar o conteúdo sem consulta.</p>';
   if(['maintenance','consolidation'].includes(slot?.activity))return '<p>Recupere o conteúdo sem consulta, confira as lacunas e consolide os pontos principais. Não é uma nova teoria.</p>';
   if(slot?.review)return '<p>Tente lembrar sem consultar. Responda algumas questões curtas e abra a teoria só para corrigir o que faltou.</p>';
-  if(slot?.discursive)return '<p>Faça uma resposta sem consulta. Revise estrutura, precisão e o que deixou de justificar.</p>';
+  if(slot?.discursive)return '<p>Produza uma resposta sem consulta; reserve parte do bloco para corrigir estrutura, argumentação, precisão técnica e gestão do tempo. Depois de salvar o cronômetro, registre a produção, a correção e a nota real, se houver. O treino não conclui assunto nem soma questões objetivas.</p>';
   if(slot?.mixed)return '<p>Use o cronômetro por '+slot.min+' min. Misture assuntos de '+esc(t.group)+', sem consultar a teoria. Corrija os erros depois e lance o resultado apenas em Simulados.</p>';
   const a=context?.entries.get(t.id)?.performance;
   if(!a)return '';
@@ -432,14 +432,14 @@ function groupedEvidence(items,now){
   const spent=new Map();
   for(const f of p.focusHistory||[]){
    if(f.mixed||f.review)continue;
-   const key=JSON.stringify([f.date||dayKey(new Date(f.ended)),f.id]);
+   const key=JSON.stringify([f.date||dayKey(new Date(f.ended)),f.id,!!f.discursive]);
    spent.set(key,(spent.get(key)||0)+f.ms);
   }
   for(const d of p.week?.days||[]){
    if(d.date>=today)continue;
    for(const s of [...d.slots].sort((a,b)=>Number(b.done)-Number(a.done))){
     if(!keep(s)||s.mixed)continue;
-    const k=JSON.stringify([d.date,s.id]),ms=spent.get(k)||0;
+    const k=JSON.stringify([d.date,s.id,!!s.discursive]),ms=spent.get(k)||0;
     spent.set(k,Math.max(0,ms-60000*s.min));
     const min=Math.ceil(s.min-ms/60000);
     if(!s.done&&min>0&&(ms>=60000||s.requested||s.recovered)&&retainsRecovery(c,s,p))pending.push({id:s.id,min,discursive:!!s.discursive,...(s.requested===true?{requested:true}:{})})
@@ -535,6 +535,20 @@ function groupedEvidence(items,now){
   return {minutes:m,subjects,theories,blocks,target,theoryMinutes,
    minimum:{theory:m<=60?25:40,practice:20,practiceHard:30,maintenance:20,diagnostic:15,consolidation:20,continuation:minContinuation},
    pause:m>=90?10:5};
+ }
+ function writingBudget(p,cycle,fit,available,heavy=0,heavyMinutes=0,now=Date.now()){
+  const room=Math.min(available,fit.theoryMinutes-heavyMinutes);
+  if(heavy>=fit.theories)return 0;
+  if(!isRfb26(p))return available>=60&&room>=Math.min(30,Math.floor(available/4))?Math.min(30,Math.floor(available/4)):0;
+  if(room<30)return 0;
+  // 60 min allows production plus correction. Keep one viable ordinary
+  // theory block for the objective; a tight week retains the original 30.
+  const can=target=>fit.theories-heavy>=2&&room>=target+fit.minimum.theory;
+  const recent=typeof discursiveSummary==='function'?discursiveSummary(p,new Date(now)):null,grade=recent?.latest;
+  const near=cycle.phase==='post'&&cycle.exam&&calendarGap(cycle.exam,cycle.today)<=28;
+  const lastDay=recent?.graded[0]?.f?.date||(recent?.graded[0]&&dayKey(new Date(recent.graded[0].f.ended)));
+  if(near&&grade&&grade.source==='external'&&lastDay&&calendarGap(cycle.today,lastDay)<=27&&grade.max===p.examRules?.discursive?.points&&100*grade.score/grade.max<(p.examRules?.discursive?.minimum??50)&&can(90))return 90;
+  return can(60)?60:30
  }
  function theoryLimit(minutes,phase,thirdLight=false,fourthLight=false){return dayFit(minutes,phase,thirdLight,fourthLight).subjects}
  function isTheorySlot(s){return !s.review&&!s.mixed&&!s.discursive&&(!s.activity||s.activity==='theory'||s.activity==='continuation')}
@@ -1696,6 +1710,7 @@ function automaticLesson(t,slot){
    ${phase.announced?'<p><small>Base provisória: '+items.length+' entradas de planejamento. O Anexo I oficial tem 766 entradas numeradas; assuntos de prática complementar ficam fora dessa contagem.</small></p>':''}
    <div class="mg"><div>Tempo registrado na semana<b>${time(c.minutes)}</b>Disponibilidade semanal atual de ${time(c.weeklyGoal)}</div><div>Questões do programa nesta semana<b>${q(c)}</b>${c.days.filter(v=>v.min>0).length} dias com tempo registrado</div><div>${subjectsOnly(p,items)?'Matérias encerradas':'Assuntos concluídos'}<b>${c.complete} de ${c.total}</b>${data.due} cartões na fila do objetivo</div></div>
    <p>Acertos no objetivo · todo o histórico: <b>${q(data.objectiveScore)}</b></p><p>Semana anterior até o mesmo horário · ${time(last.minutes)} · ${q(last)}</p>
+   ${typeof discursiveHistoryPanel==='function'?discursiveHistoryPanel(p,now,false):''}
    ${data.weaknesses.length?'<details><summary>Assuntos com erros · amostra de 20 ou mais inéditas</summary>'+data.weaknesses.map(r=>'<p>'+esc(r.name)+' · '+r.ok+'/'+r.n+' acertos</p>').join('')+'</details>':'<small>Sem assunto com erros e pelo menos 20 inéditas nesta semana. O corte de 20 é uma regra de triagem.</small>'}
    ${isRfb26(p)?'<p><small>Área antiga do Estratégia: '+items.filter(t=>legacyLessonRows(t,p).length).length+' de '+items.length+' entradas têm ao menos uma aula relacionada. Um item amplo pode ter cobertura parcial no curso pré-edital.</small></p>':''}
    ${isRfb26(p)||isProvisionalRfb26(p)||isNit(p)?'<section>'+(p.hideCourseSuggestions?'':isNit(p)?nitPanel():legacyCoursePanel())+'<button type="button" id="toggleCourses">'+(p.hideCourseSuggestions?'Mostrar sugestões de cursos':'Ocultar sugestões do Estratégia neste objetivo')+'</button></section>':''}${priorPanel(items,now)}${matrixPanel(items,ctx,advice)}${report(items,now)}
@@ -1817,7 +1832,7 @@ function automaticLesson(t,slot){
    catch{answer.textContent='Use Copiar no texto selecionado.'}
   }
  }
- return {practicePlan,moduleSignals,evidenceLabel,reviewUsed,minContinuation,rememberRoute,untouchedRoute,projectionCommit,projectionSpecials,dayFit,isTheorySlot,isHighSlot,activityLabel,slotActivity,manualPlan,plannedSubjects,priorities,rotation,groupRank,compareGroups,reviewBudget,planLogs,officialNovelty,earlyTopic,nextBlockAdvice,nextBlockPanel,decisionMatrix,priorEvidenceTotals,rowMaterial,setMaterial,nitLesson,studySelection,selectedFor,savedSelection,completionCarry,reuseCompletion,revenueConfig:()=>structuredClone(base26),isRfb26,mockReadiness,nitConfig:()=>structuredClone(nitPreset),isNit,nitPanel,correlate,coursePanel,courseUrl,courseAnchor,linkSummary,groupedEvidence,priorPanel,extract26,verify26,guideToday,sessionData,sessionFields,reviewList,cycle,phaseLabel,phaseText,records,update26,group26,evidence26,related26,entry,open,edit,link,valid,safe,projection,dayCapacity,theoryLimit,committedMinutes,facts,overdue,retainsRecovery}
+ return {writingBudget,practicePlan,moduleSignals,evidenceLabel,reviewUsed,minContinuation,rememberRoute,untouchedRoute,projectionCommit,projectionSpecials,dayFit,isTheorySlot,isHighSlot,activityLabel,slotActivity,manualPlan,plannedSubjects,priorities,rotation,groupRank,compareGroups,reviewBudget,planLogs,officialNovelty,earlyTopic,nextBlockAdvice,nextBlockPanel,decisionMatrix,priorEvidenceTotals,rowMaterial,setMaterial,nitLesson,studySelection,selectedFor,savedSelection,completionCarry,reuseCompletion,revenueConfig:()=>structuredClone(base26),isRfb26,mockReadiness,nitConfig:()=>structuredClone(nitPreset),isNit,nitPanel,correlate,coursePanel,courseUrl,courseAnchor,linkSummary,groupedEvidence,priorPanel,extract26,verify26,guideToday,sessionData,sessionFields,reviewList,cycle,phaseLabel,phaseText,records,update26,group26,evidence26,related26,entry,open,edit,link,valid,safe,projection,dayCapacity,theoryLimit,committedMinutes,facts,overdue,retainsRecovery}
 })();
 if(typeof module!=='undefined')module.exports=Mentor;
 
