@@ -47,9 +47,13 @@ test('conflito entre dois materiais',()=>assert.throws(()=>app()("driveMerge({ur
 test('cartões e histórico preservados na cópia completa',()=>{
  const r=app();assert.ok(r("var id=studyItems()[0].id;state.cards=Array.from({length:10000},(_,i)=>({id,ankiKey:'a'+i,q:'Q'+i,a:'A',due:i,step:i%5,ankiHeld:i%2===0}));var before=JSON.stringify(state.cards);plan().materials={['t:'+id]:{label:'ABC',ref:'A',url:'https://example.org'}};Mentor.open();var restored=validate(JSON.parse(JSON.stringify(state)));JSON.stringify(restored.cards)===before&&restored.plans[0].materials['t:'+id].label==='ABC'&&Mentor.facts(plan(),syllabusTopics(),new Date()).due===5000"))
 })
-test('domingo e segunda não misturam as semanas',()=>{
- const r=app();assert.equal(r("var id=studyItems()[0].id;state.logs=[{id,time:+localDay('2026-12-20'),n:25,ok:15,fresh:true}];Mentor.facts(plan(),syllabusTopics(),localDay('2026-12-21')).current.questions"),0);
+test('domingo e segunda não misturam as semanas do programa elegível',()=>{
+ const r=app();assert.equal(r("var id=syllabusTopics()[0].id;state.logs=[{id,time:+localDay('2026-12-20'),n:25,ok:15,fresh:true}];Mentor.facts(plan(),syllabusTopics(),localDay('2026-12-21')).current.questions"),0);
  assert.equal(r("Mentor.facts(plan(),syllabusTopics(),localDay('2026-12-20')).current.questions"),25)
+ // The former fixture used an ineligible legacy catalog entry. Preserve
+ // its exclusion explicitly, not by weakening the week boundary assertion.
+ assert.equal(r("var legacy=studyItems().find(t=>!syllabusTopics().some(s=>s.id===t.id));!!legacy"),true);
+ assert.equal(r("state.logs.push({id:legacy.id,time:+localDay('2026-12-20'),n:40,ok:40,fresh:true});Mentor.facts(plan(),syllabusTopics(),localDay('2026-12-20')).current.questions"),25)
 })
 test('aplicar, reabrir e aplicar de novo mantém a distribuição',async()=>{
  const r=app();r("scheduleSave=async()=>{};queueDrive=()=>{};createStudyCheckpoint=async()=>{};render=()=>{};var id=studyItems()[0].id;plan().week={days:[{date:'2020-01-01',slots:[{id,min:30,done:false,requested:true}]}]};Mentor.open()");

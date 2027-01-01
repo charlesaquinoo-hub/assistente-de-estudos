@@ -5,7 +5,7 @@ function app(){
  const html=fs.readFileSync(path.resolve(__dirname,'../index.html'),'utf8'),source=html.split('<script>').pop().split('</script>')[0];
  const el=new Proxy(function(){return el},{get:(obj,k)=>k===Symbol.iterator?function*(){}:obj[k]??el});
  el.querySelector=()=>el;
- const ctx=vm.createContext({console,TextEncoder,TextDecoder,URL,structuredClone,crypto:globalThis.crypto,document:el,location:{protocol:'file:'},Simulados:require('../simulados.js'),navigator:{},clearTimeout(){},clearInterval(){},requestAnimationFrame(){},setTimeout(){},setInterval(){},addEventListener(){},matchMedia:el,localStorage:{getItem(){return null}}});
+ const ctx=vm.createContext({console,TextEncoder,TextDecoder,URL,Blob,structuredClone,crypto:globalThis.crypto,document:el,location:{protocol:'file:'},Simulados:require('../simulados.js'),navigator:{},clearTimeout(){},clearInterval(){},requestAnimationFrame(){},setTimeout(){},setInterval(){},addEventListener(){},matchMedia:el,localStorage:{getItem(){return null}}});
  const r=s=>vm.runInContext(s,ctx);
  r('var window=globalThis,self=globalThis;');
  r(fs.readFileSync(path.resolve(__dirname,'../mentor.js'),'utf8'));
@@ -154,4 +154,49 @@ test('confirmed overlap is counted once by topic and Mentor, with undo and later
  assert.equal(r('stats(a.id).n'),60);
  r('state.declaredScores.push(undo)');
  assert.equal(r('stats(a.id).n'),90);assert.equal(r('state.logs.length'),3);
+});
+
+
+test('denominadores: 10/766 e 121/138 no Painel e Acompanhamento, sem somar prática complementar ou duplicar correções', async()=>{
+ const r=app();
+ r(`
+  var refDate='2026-12-29',date=+localDay(refDate),now=localDay('2027-01-01');
+  var program=Array.from({length:766},(_,i)=>({id:'denom-'+i,name:'Assunto fictício '+i,subject:'Matéria '+(i<4?i:4),group:'Matéria '+(i<4?i:4),source:'Fictício',inc:null}));
+  var extra={id:'complemento',name:'Prática complementar',subject:'Complemento',group:'Complemento',source:'Fictício',inc:null};
+  var other={id:'other',name:'Outro objetivo',subject:'Outra matéria',group:'Outra matéria',source:'Fictício',inc:null};
+  p={name:'Objetivo de teste',ids:program.map(t=>t.id).concat(extra.id),localIds:program.map(t=>t.id),own:true,weights:{},ref:'Programa fictício',practiceOnly:[extra.id],
+   stages:Object.fromEntries(program.slice(0,10).map(t=>[t.id,2])),capacity:{auto:false,minutes:Array(7).fill(60),block:30},focusHistory:[{id:program[0].id,ms:120000,ended:date,date:refDate}],
+   week:{days:[{date:refDate,slots:[{id:program[0].id,min:30,done:true}]}]}};
+  var held=[{id:program[1].id,n:30,ok:26,time:date-2,fresh:true},{id:program[2].id,n:30,ok:26,time:date-1,fresh:true}];
+  var kept={id:program[3].id,n:30,ok:26,time:date,fresh:true};
+  var declaration={id:'denom-bundle',source:'Teste',referenceDate:refDate,planName:p.name,rows:[
+   {id:'denom-row-0',subject:program[0].subject,topicId:program[0].id,topicName:program[0].name,ok:41,n:45},
+   {id:'denom-row-1',subject:program[1].subject,topicId:program[1].id,topicName:program[1].name,ok:26,n:28},
+   {id:'denom-row-2',subject:program[2].subject,topicId:null,topicName:null,ok:28,n:35}
+  ],suspend:held};
+  state={topics:[...program,extra,other],plans:[p,{name:'Outro',own:true,ids:[other.id],localIds:[other.id],weights:{},ref:'Fictício'}],active:0,onboarded:true,
+   logs:[...held,kept,{id:extra.id,n:20,ok:15,time:date,fresh:true},{id:other.id,n:99,ok:99,time:date,fresh:true},{id:program[3].id,n:9,ok:9,time:date,fresh:false}],cards:[],declaredScores:[declaration]};
+  validateDeclaredScores(state);
+  var original=JSON.stringify(state),m=followMetrics(now),f=Mentor.facts(p,syllabusTopics(),now),g=getGlobalCoverageSummary();
+ `);
+ assert.deepEqual(decode(r('JSON.stringify([g.progress.done,g.progress.n,g.all.ok,g.all.n])')),[10,766,121,138]);
+ assert.deepEqual(decode(r('JSON.stringify([m.complete,m.total,m.correct,m.questions,m.weekCorrect,m.weekQuestions,m.includesDeclared,m.questionScope])')),[10,766,121,138,121,138,true,'objective-all']);
+ assert.match(r('dashboardOverview()'),/121 acertos em 138 questões/);
+ assert.match(r('dashboardOverview()'),/10 de 766 concluídos/);
+ assert.deepEqual(decode(r('JSON.stringify([f.current.correct,f.current.questions,f.last.questions,f.objectiveScore.correct,f.objectiveScore.questions])')),[121,138,0,121,138]);
+ const pdf=(await r('followPdf(m,now)').text()).replace(/\\([0-7]{3})/g,(_,v)=>String.fromCharCode(parseInt(v,8)));
+ assert.match(pdf,/121\/138 \| 88%/);
+ assert.match(pdf,/Todo o histórico · inclui correções/);
+ assert.match(pdf,/Conteúdo concluído: 10 de 766 assuntos/);
+ assert.ok(r('JSON.stringify(state)===original'));
+ // Same denominator on a later week, but the weekly Mentor comparison remains empty.
+ r("var later=followMetrics(localDay('2027-01-08')),lf=Mentor.facts(p,syllabusTopics(),localDay('2027-01-08'))");
+ assert.deepEqual(decode(r('JSON.stringify([later.correct,later.questions,later.weekCorrect,later.weekQuestions,lf.current.questions,lf.last.questions])')),[121,138,0,0,0,138]);
+ assert.ok(r('JSON.stringify(state)===original'));
+ // Undo stays authoritative; the previous raw entries reappear once, not both forms.
+ r("state.declaredScores.push({id:declaration.id+':undo',undo:declaration.id});var undone=followMetrics(now)");
+ assert.deepEqual(decode(r('JSON.stringify([undone.correct,undone.questions,undone.complete,undone.total,undone.includesDeclared])')),[78,90,10,766,false]);
+ // Another active objective has its own score and coverage.
+ r('state.active=1;var alternate=followMetrics(now)');
+ assert.deepEqual(decode(r('JSON.stringify([alternate.correct,alternate.questions,alternate.total])')),[99,99,1]);
 });
