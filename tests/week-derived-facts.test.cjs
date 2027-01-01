@@ -269,3 +269,47 @@ test('UI memo rechecks a restored objective identity without replacing the archi
  c.state=s;vm.runInContext('var syncReviewUiMemo=new WeakMap()',c);
  assert.equal(c.syncReviewPending(s).length,1);s.plans[0].name=name;assert.equal(c.syncReviewPending(s).length,0);delete c.state
 });
+
+// Regression of the class of 12 legacy captures described in the prior
+// audit. Synthetic, not a reconstruction of unavailable personal/RC1 data.
+// Explicit independent marks cannot be treated as naturally expired offers.
+test('12 historical captures with 50 independent marks stay accessible and are never cleared by elapsed time alone',()=>{
+ const s=state(),p=s.plans[0],topicIds=Array.from({length:50},(_,i)=>'synthetic-mark-'+i);
+ p.ids=topicIds;p.stages={};p.focusHistory=[];delete p.timer;
+ const date=i=>new Date(Date.UTC(2026,10,1+i,12)).toISOString().slice(0,10);
+ const route=(start,marks=[],offer=[])=>({start:date(start),sig:JSON.stringify(['week23-revisoes','synthetic']),days:Array.from({length:7},(_,i)=>({date:date(start+i),slots:i===0?marks:[]})),offers:offer,backlog:[]});
+ p.week=route(70);
+ const slice=w=>({plans:[{week:w}]});
+ s.syncReviews=[];let seen=0;
+ for(let i=0;i<12;i++){
+  const n=i===11?3:2,offset=i*4,left=[],right=[];
+  for(const [start,marks] of [[offset,left],[offset+1,right]])for(let j=0;j<n;j++){
+   const id=topicIds[seen++],min=25+j;
+   marks.push(slot(id,{done:true,min}));
+   p.focusHistory.push({id,date:date(start),ms:min*60000,ended:+new Date(date(start)+'T12:00Z'),sessionId:'session-'+id});
+  }
+  s.syncReviews.push({id:'capture-'+i,kind:'capture',payload:{group:'week',identity:copy(c.syncReviewIdentity(s)),base:slice(route(offset-1)),alternatives:[slice(route(offset,left)),slice(route(offset+1,right))]},provisional:0});
+ }
+ assert.equal(seen,50);
+ const before=JSON.stringify(s),duration=p.focusHistory.reduce((n,r)=>n+r.ms,0);
+ const marks=s.syncReviews.flatMap(cap=>cap.payload.alternatives.flatMap(a=>c.weekFactRows(a.plans[0].week).filter(f=>f.marked).map(f=>f.key)));
+ assert.equal(new Set(marks).size,50);
+ assert.equal(c.syncReviewPending(s).length,12,'time alone does not prove the done mark was retired');
+ assert.equal(c.syncReviewPending(s).length,12,'second read idempotent');
+ assert.equal(JSON.stringify(s),before);
+ assert.equal(p.focusHistory.reduce((n,r)=>n+r.ms,0),duration);
+ const reopened=copy(s);
+ assert.equal(c.syncReviewPending(reopened).length,12);
+ assert.equal(JSON.stringify(reopened),before);
+});
+test('12 legacy captures differing exclusively in offered planning are not factual conflicts',()=>{
+ const s=state(),p=s.plans[0],beforeWeeks=[];
+ delete p.timer;s.syncReviews=[];
+ for(let i=0;i<12;i++){
+  const a=copy(p.week),b=copy(p.week),base=copy(p.week);
+  const date=new Date(Date.parse('2026-12-29T12:00Z')-i*86400000).toISOString().slice(0,10);
+  a.offers=[{date,slots:[slot('a')]}];b.offers=[{date,slots:[slot('b',{min:45})]}];
+  s.syncReviews.push({id:'offers-'+i,kind:'capture',payload:{group:'week',identity:copy(c.syncReviewIdentity(s)),base:{plans:[{week:base}]},alternatives:[{plans:[{week:a}]},{plans:[{week:b}]}]},provisional:0});
+ }
+ const before=JSON.stringify(s);assert.equal(c.syncReviewPending(s).length,0);assert.equal(c.syncReviewPending(copy(s)).length,0);assert.equal(JSON.stringify(s),before);
+});

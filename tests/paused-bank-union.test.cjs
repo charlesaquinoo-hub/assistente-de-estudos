@@ -70,3 +70,27 @@ for(const [name,change] of [
 ])test('inventory: still refuses '+name+' under pause, not full coverage',()=>{
  const a=[state(),state(),state(),state()];change(a[1]);change(a[3]);assert.equal(proof(a),false)
 });
+
+const discSession={id:'x',sessionId:'a1000000-0000-4000-8000-000000000001',discursive:true,ms:1800000,ended:10,date:'2026-12-30'};
+const discA='b1000000-0000-4000-8000-000000000001',discB='b1000000-0000-4000-8000-000000000002';
+const mark=(score=10,parents=[])=>({session:discSession.sessionId,at:20,parents,produced:true,corrected:true,comparable:true,issues:['technical'],score,max:30,source:'external'});
+const discFixture=()=>{
+ const a=[state(),state(),state(),state()];for(const s of a)s.plans[0].focusHistory=[structuredClone(discSession)];
+ a[1].plans[0].discursiveAssessments={[discA]:mark()};
+ a[2].plans[0].discursiveAssessments={[discB]:mark(12)};
+ a[3].plans[0].discursiveAssessments={[discA]:mark(),[discB]:mark(12)};return a
+};
+test('paused bank: only exact additive assessments of unique consolidated writing sessions',()=>assert.equal(proof(discFixture()),true));
+for(const [name,change] of [
+ ['ordinary session',a=>a.forEach(x=>x.plans[0].focusHistory[0].discursive=false)],
+ ['missing actual session',a=>a.forEach(x=>x.plans[0].focusHistory=[])],
+ ['ambiguous session identity',a=>a.forEach(x=>x.plans[0].focusHistory.push(structuredClone(discSession)))],
+ ['invalid source',a=>[1,3].forEach(i=>a[i].plans[0].discursiveAssessments[discA].source='fabricated')],
+ ['score exceeds scale',a=>[1,3].forEach(i=>a[i].plans[0].discursiveAssessments[discA].score=31)],
+ ['missing parent',a=>[1,3].forEach(i=>a[i].plans[0].discursiveAssessments[discA].parents=['b1000000-0000-4000-8000-000000000003'])],
+ ['lost remote record',a=>delete a[3].plans[0].discursiveAssessments[discB]],
+ ['altered base annotation',a=>a[0].plans[0].discursiveAssessments={[discA]:mark(99)}],
+ ['same UUID divergent',a=>a[2].plans[0].discursiveAssessments[discA]=mark(13)],
+ ['unrelated card',a=>[1,3].forEach(i=>a[i].cards.push({q:'not part of writing annotation'}))],
+ ['unrelated agenda',a=>[1,3].forEach(i=>a[i].plans[0].week={days:[]})],
+])test('paused writing proof refuses '+name,()=>{const a=discFixture();change(a);assert.equal(proof(a),false)});

@@ -1090,7 +1090,10 @@ run().catch(error=>{console.error(error);process.exitCode=1}).finally(async()=>{
  const {spawnSync}=require('node:child_process');
  const scenarios=[
   ['session-completion-browser.cjs',{}],
+  ['discursive-browser.cjs',{}],
+  ['discursive-browser.cjs',{QA_WRITING_PAUSE:'1'}],
   ['question-paste-browser.cjs',{}],
+  ['studied-contacts-browser.cjs',{}],
   ['week-goal-browser.cjs',{}],
   ['week-retired-browser.cjs',{}],
   ['sync-lifecycle-browser.cjs',{}],
