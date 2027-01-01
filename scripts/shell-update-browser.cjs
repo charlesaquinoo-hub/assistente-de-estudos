@@ -21,7 +21,7 @@ const server=http.createServer((req,res)=>{
  const type={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css','.png':'image/png','.webmanifest':'application/manifest+json'}[path.extname(file)]||'application/octet-stream';
  res.writeHead(200,{'Content-Type':type,'Cache-Control':'no-store'});
  if(offered==='old'&&old[name])return res.end(old[name]);
- if(['mentor.js','study-review.js'].includes(name)&&!u.search.includes('20270101-mentor-v51'))return res.end(old[name]);
+ if(['mentor.js','study-review.js'].includes(name)&&!u.search.includes('20270101-mentor-v511'))return res.end(old[name]);
  fs.createReadStream(file).pipe(res)
 });
 const topics=Array.from({length:766},(_,i)=>({id:'qa-'+i,name:'Tema fictício '+i,subject:'Matéria fictícia',group:'Matéria fictícia',inc:null,source:'Teste'}));
