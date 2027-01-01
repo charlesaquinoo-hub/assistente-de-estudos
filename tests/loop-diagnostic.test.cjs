@@ -39,6 +39,7 @@ test('Drive transport and replacement unchanged; only derived Week worker routin
  // Assessments add one optional validator and dispatch. Studied-contact display
  // adds four exact fragments; every other byte remains bound to the original hash.
  const contactView=source=>source
+  .replace("topics=()=>{\n const p=plan(),included=new Set(p.ids),local=p.own?new Set(p.localIds||[]):null;\n return state.topics.filter(t=>included.has(t.id)).map(t=>p.edital?.bindings?.[t.id]?{...t,...p.edital.bindings[t.id]}:local&&!local.has(t.id)?{...t,inc:null,source:'Sem referência de incidência para este objetivo'}:t)\n}","topics=()=>state.topics.filter(t=>plan().ids.includes(t.id)).map(t=>plan().edital?.bindings?.[t.id]?{...t,...plan().edital.bindings[t.id]}:plan().own&&!(plan().localIds||[]).includes(t.id)?{...t,inc:null,source:'Sem referência de incidência para este objetivo'}:t)")
   .replace(",contacted=studiedContactIds(p);",";")
   .replace("const visible=t=>!studied||studiedTopic(t.id,practiced,contacted)","const visible=t=>!studied||practiced.has(t.id)||stage(t.id,practiced)>0")
   .replace("+studyContactNote(t.id,practiced,contacted)+stagePicker","+stagePicker")
@@ -50,6 +51,12 @@ test('Drive transport and replacement unchanged; only derived Week worker routin
  // transport and replacement function, must remain byte-identical to the
  // published base after the previous Week-specific normalizations.
  const withoutIndicators=source=>{
+  // Keep the published digest, allowing only the precise 30-minute planner
+  // expressions. The real limiter is also exercised by the scheduling tests.
+  const writing='||open.find(s=>s.discursive&&s.min<=room)';
+  const duration='s?.review||s?.discursive?s.min:cfg.block||50';
+  assert.ok(source.includes(writing)&&source.includes(duration));
+  source=source.replace(writing,'').replace(duration,'s?.review?s.min:cfg.block||50');
   for(const [a,b] of [['function followMetrics(','function followHM('],['function followPdf(','function followStatus('],['function followScreen(','async function followRequest(']]){
    const start=source.indexOf(a),end=source.indexOf(b,start);
    assert.ok(start>=0&&end>start);
@@ -84,4 +91,41 @@ test('history-only retry requires changed evidence, not time, focus or button',(
  assert.equal(vm.runInContext('retryHistory(50,true)',c),true);
  assert.equal(vm.runInContext('retryHistory(49,false)',c),true);
  assert.equal(vm.runInContext('studyRev++;retryHistory(49,true)',c),true)
+});
+
+test('V5.1.1 • a cópia para validação isola planos, tópicos e dias sem alterar cartões, decisões ou ordem das chaves',()=>{
+ const c=vm.createContext({structuredClone});
+ vm.runInContext(helper,c);
+ for(const archive of [false,true]){
+  const raw={cards:[{id:'a',step:3}],plans:[{ids:['a'],timer:{ms:1000}}],topics:[{id:'a'}],reviewDays:[{id:'a',day:'2027-01-01'}]};
+  if(archive)raw.syncReviews=[{id:'d',kind:'decision',action:'apply'}];
+  const before=JSON.stringify(raw),copy=c.validationCopy(raw);
+  assert.equal(JSON.stringify(copy),before);
+  assert.equal(copy.cards,raw.cards);
+  assert.equal(copy.syncReviews,raw.syncReviews);
+  copy.plans[0].timer.ms=0;copy.plans[0].ids.push('b');copy.topics.push({id:'b'});copy.reviewDays.push({});
+  assert.equal(JSON.stringify(raw),before);
+ }
+});
+test('V5.1.1 • comparar com o instantâneo original detecta alteração de conteúdo mesmo com totais iguais',async()=>{
+ const c=vm.createContext({});
+ vm.runInContext(html.slice(html.indexOf(' async function cpuOperation('),html.indexOf(' const yieldSyncUi=')),c);
+ const x={cards:[{id:'a',step:1}],logs:[{id:'a',n:3,ok:2}],plans:[{ids:['a'],focusHistory:[{id:'a',ms:9000}]}]};
+ const before=JSON.stringify(x);
+ assert.equal(await c.cpuOperation('matchesSnapshot',[structuredClone(x),before]),true);
+ for(const change of [y=>y.cards[0].step++,y=>y.logs[0].id='b',y=>y.plans[0].focusHistory[0].ms++]){
+  const y=structuredClone(x);change(y);
+  assert.equal(await c.cpuOperation('matchesSnapshot',[y,before]),false);
+ }
+});
+
+test('V5.1.1 • só reordenar metadados da raiz não exige regravar, toda diferença nas coleções exige',async()=>{
+ const c=vm.createContext({});
+ vm.runInContext(html.slice(html.indexOf(' async function cpuOperation('),html.indexOf(' const yieldSyncUi=')),c);
+ const x={plans:[{ids:['a','b']}],active:0,logs:[{n:2,ok:1},{n:1,ok:0}],cards:[],onboarded:true};
+ const same=y=>c.cpuOperation('matchesSnapshot',[y,JSON.stringify(x)]);
+ assert.equal(await same({active:x.active,onboarded:true,plans:x.plans,logs:x.logs,cards:x.cards}),true);
+ for(const y of [{...x,active:1},{...x,logs:x.logs.slice().reverse()},{...x,logs:[{ok:1,n:2},x.logs[1]]},
+  {...x,extra:null},{plans:x.plans,logs:x.logs,cards:x.cards,active:0},{...x,plans:[{ids:['b','a']}]},
+  {active:x.active,plans:x.plans,cards:x.cards,logs:x.logs,onboarded:true}])assert.equal(await same(y),false);
 });

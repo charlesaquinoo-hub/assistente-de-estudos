@@ -15,10 +15,10 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
   await pg.evaluate(()=>document.querySelector('#form').requestSubmit());await pg.waitForFunction(()=>pendingWrites===0&&plan().focusHistory?.length===1);
   const data=await pg.evaluate(()=>({id:plan().focusHistory[0].id,name:topics().find(t=>t.id===plan().focusHistory[0].id).name,state:JSON.stringify(state),stage:plan().stages?.[plan().focusHistory[0].id]??0}));
   assert.equal(data.stage,0);await pg.evaluate(()=>navigateStudy('Painel'));
-  assert.match(await pg.locator('#screen').innerText(),/1 assunto com tempo registrado e situação ainda pendente/);
+  assert.match(await pg.locator('#screen').innerText(),/1 assunto com tempo de estudo objetivo e situação ainda pendente/);
   await pg.locator('[data-act=studiedTopics]').click();assert.equal(await pg.locator('[data-act=topicScope][data-id=studied]').getAttribute('aria-pressed'),'true');
   const rows=pg.locator('.topicProgress');assert.equal(await rows.count(),1);assert.ok((await rows.first().innerText()).includes(data.name));
-  assert.match(await rows.first().innerText(),/Tempo de estudo registrado · situação ainda pendente · sem questões registradas/);
+  assert.match(await rows.first().innerText(),/Estudo objetivo · Tempo de estudo registrado · situação ainda pendente · sem questões registradas/);
   assert.equal(await rows.first().locator('[data-stage]').inputValue(),'0');
   await pg.locator('[data-act=topicScope][data-id=all]').click();assert.equal(await pg.locator('.topicProgress').count(),2);
   assert.equal(await pg.evaluate(()=>JSON.stringify(state)),data.state);assert.deepEqual(errors,[]);

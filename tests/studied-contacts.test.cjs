@@ -33,3 +33,16 @@ test('nenhum indicador de cobertura ou nota muda quando o tempo é descoberto',(
  const r=harness();
  assert.ok(r(`var all=syllabusTopics(),ap=questionActivity(all),raw=JSON.stringify(state),g1=getGlobalCoverageSummary(),c=studiedContactIds(p);all.filter(t=>studiedTopic(t.id,ap,c));var g2=getGlobalCoverageSummary();JSON.stringify(g1.progress)===JSON.stringify(g2.progress)&&JSON.stringify(g1.all)===JSON.stringify(g2.all)&&JSON.stringify(state)===raw`));
 });
+
+test('V5.1.1 • estudo objetivo, revisão, discursiva e conclusão têm rótulos independentes',()=>{
+ const r=harness();
+ r(`p.focusHistory.push(...[{id:'t1',discursive:true},{id:'t4',review:true},{id:'t5',discursive:true},{id:'t0',cardsOnly:true},{id:'t0',discursive:true}].map(s=>({...s,ms:60000,ended:auditNow-1})));
+ var raw=JSON.stringify(state),seen=studiedContactIds(p),pr=questionActivity(syllabusTopics()),note=id=>studyContactNote(id,pr,seen)`);
+ assert.match(r('note("t0")'),/Estudo objetivo · Revisão · Discursiva.*pendente/);
+ assert.match(r('note("t1")'),/Discursiva · Assunto concluído/);
+ assert.match(r('note("t3")'),/Questões objetivas/);
+ assert.match(r('note("t4")'),/Revisão · Situação ainda pendente/);
+ assert.match(r('note("t5")'),/Discursiva · Situação ainda pendente/);
+ assert.doesNotMatch(r('note("t4")+note("t5")'),/Estudo objetivo|Assunto concluído/);
+ assert.ok(r('JSON.stringify(state)===raw'));
+});
