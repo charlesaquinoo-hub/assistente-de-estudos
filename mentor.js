@@ -858,7 +858,11 @@ function mockReadiness(test){
  return {basic,specific,zeros,passes:basic>=30&&specific>=40&&!zeros.length};
 }
  function facts(p,items,now,advice=null){
-  const current=followMetrics(now),last=followMetrics(new Date(new Date(now).setDate(now.getDate()-7))),today=dayKey(now);
+  // Acompanhamento reports the cumulative objective; these two Mentor
+  // comparisons remain weekly and must not compare the same global total twice.
+  const currentAll=followMetrics(now),lastAll=followMetrics(new Date(new Date(now).setDate(now.getDate()-7))),today=dayKey(now);
+  const week=m=>({...m,questionScope:'objective-week',questions:m.weekQuestions,correct:m.weekCorrect,includesDeclared:m.weekIncludesDeclared});
+  const current=week(currentAll),last=week(lastAll);
   const ids=new Set(p.ids),selected=new Map(items.map(t=>[t.id,t]));
   const byId=new Map(),spent=new Map();let due=0;
   for(const c of state.cards)if(ids.has(c.id)&&!c.removed&&!c.ankiHeld&&c.due<=+now)due++;
@@ -885,7 +889,7 @@ function mockReadiness(test){
   }
   if(due)acts.push('Há '+due+' cartões vencendo ou vencidos. Use até 15 min da reserva na fila de Flashcards e confira o saldo depois.');
   if(!acts.length)acts.push('Se houver tempo disponível, registre 20 min de prática e compare os acertos em inéditas na próxima semana.');
-  return {current,last,unit,overrun,samples,weaknesses,sample:samples.length,mocks,acts,due,pending:items.filter(t=>p.stages?.[t.id]!==2).length,spent}
+  return {current,last,objectiveScore:{questions:currentAll.questions,correct:currentAll.correct,includesDeclared:currentAll.includesDeclared},unit,overrun,samples,weaknesses,sample:samples.length,mocks,acts,due,pending:items.filter(t=>p.stages?.[t.id]!==2).length,spent}
  }
  const keys=t=>['t:'+t.id,'g:'+JSON.stringify([t.group,t.subject])];
 const nitCourses={
@@ -1669,7 +1673,7 @@ function automaticLesson(t,slot){
   const advice=nextBlockAdvice(ctx,planLogs(p),p.focusHistory||[],now),data=facts(p,items,now,advice);
   const phase=cycle(p,now),live=phase.phase==='post',off=['exam','rest'].includes(phase.phase);
   const {current:c,last,mocks}=data,deadline=live?phase.exam:'',today=dayKey(now);
-  const q=m=>m.questions?m.correct+'/'+m.questions+' · '+Math.round(100*m.correct/m.questions)+'%':'Sem amostra';
+  const q=m=>m.questions?m.correct+'/'+m.questions+' · '+Math.round(100*m.correct/m.questions)+'%'+(m.includesDeclared?' · inclui correções declaradas':''):'Sem amostra';
   const field=(name,label,type,value,extra='')=>'<label>'+label+'<input type="'+type+'" name="'+name+'" value="'+esc(value)+'" '+extra+'></label>';
   const fmt=externalMockText;
   const rule=m=>JSON.stringify([m.penalty,m.rows.map(r=>[r.subject,r.total,m.weighted?r.weight:1]).sort((a,b)=>a[0].localeCompare(b[0]))]);
@@ -1690,8 +1694,8 @@ function automaticLesson(t,slot){
    ${isRfb26(p)?(live?postInfo(p,now):''):today<'2027-03-21'&&isRevenueAnalyst(p)?'<section><p class="tag">EDITAL RFB 1/2026 · ANALISTA</p><h3>Prova prevista para 21/03/2027</h3><button type="button" id="post26" class="primary">Revisar e ativar pós-edital</button><p>Confira os vínculos antes de atualizar os pesos e a agenda neste objetivo. Os números abaixo ainda usam o objetivo anterior.</p></section>':''}
    <p>${esc(p.name)} · ${br(c.start)} até ${br(today)}</p>
    ${phase.announced?'<p><small>Base provisória: '+items.length+' entradas de planejamento. O Anexo I oficial tem 766 entradas numeradas; assuntos de prática complementar ficam fora dessa contagem.</small></p>':''}
-   <div class="mg"><div>Tempo registrado na semana<b>${time(c.minutes)}</b>Disponibilidade semanal atual de ${time(c.weeklyGoal)}</div><div>Questões inéditas<b>${q(c)}</b>${c.days.filter(v=>v.min>0).length} dias com tempo registrado</div><div>${subjectsOnly(p,items)?'Matérias encerradas':'Assuntos concluídos'}<b>${c.complete} de ${c.total}</b>${data.due} cartões na fila do objetivo</div></div>
-   <p>Semana anterior até o mesmo horário · ${time(last.minutes)} · ${q(last)}</p>
+   <div class="mg"><div>Tempo registrado na semana<b>${time(c.minutes)}</b>Disponibilidade semanal atual de ${time(c.weeklyGoal)}</div><div>Questões do programa nesta semana<b>${q(c)}</b>${c.days.filter(v=>v.min>0).length} dias com tempo registrado</div><div>${subjectsOnly(p,items)?'Matérias encerradas':'Assuntos concluídos'}<b>${c.complete} de ${c.total}</b>${data.due} cartões na fila do objetivo</div></div>
+   <p>Acertos no objetivo · todo o histórico: <b>${q(data.objectiveScore)}</b></p><p>Semana anterior até o mesmo horário · ${time(last.minutes)} · ${q(last)}</p>
    ${data.weaknesses.length?'<details><summary>Assuntos com erros · amostra de 20 ou mais inéditas</summary>'+data.weaknesses.map(r=>'<p>'+esc(r.name)+' · '+r.ok+'/'+r.n+' acertos</p>').join('')+'</details>':'<small>Sem assunto com erros e pelo menos 20 inéditas nesta semana. O corte de 20 é uma regra de triagem.</small>'}
    ${isRfb26(p)?'<p><small>Área antiga do Estratégia: '+items.filter(t=>legacyLessonRows(t,p).length).length+' de '+items.length+' entradas têm ao menos uma aula relacionada. Um item amplo pode ter cobertura parcial no curso pré-edital.</small></p>':''}
    ${isRfb26(p)||isProvisionalRfb26(p)||isNit(p)?'<section>'+(p.hideCourseSuggestions?'':isNit(p)?nitPanel():legacyCoursePanel())+'<button type="button" id="toggleCourses">'+(p.hideCourseSuggestions?'Mostrar sugestões de cursos':'Ocultar sugestões do Estratégia neste objetivo')+'</button></section>':''}${priorPanel(items,now)}${matrixPanel(items,ctx,advice)}${report(items,now)}

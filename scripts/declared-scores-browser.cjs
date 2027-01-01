@@ -152,13 +152,14 @@ let browser;
  const contains=(p,id)=>p.waitForFunction(id=>state.declaredScores?.some(e=>e.id===id),id,{timeout:30000});
  const verify=async(p,label,expectedActive,total)=>{
   const data=await stored(p);assert.deepEqual(data.logs,logs,label+' raw logs must not be changed');assert.deepEqual(data.focus,sessions,label+' time must not be changed');
-  const result=await p.evaluate(()=>{
+  const result=await p.evaluate(async()=>{
    const p=plan(),rows=declaredScoreRows(p),held=scoreCheck(p).held;
    const plain=html=>{const node=document.createElement('div');node.innerHTML=html;return node.textContent};
    const before=period;period='all';const node=document.createElement('div');node.innerHTML=dashboard();const details=node.textContent;
    const charts=[...node.querySelectorAll('.chartRow')].map(r=>({subject:r.querySelector('strong')?.textContent,score:r.querySelector('div>span')?.textContent?.match(/(\d+)\/(\d+)/)?.slice(1).map(Number)})).filter(r=>r.score);
    period='week';const week=plain(dashboard());period=before;
-   return {rows,held:[...held.keys()],overview:plain(dashboardOverview()),details,charts,week,real:Mentor.planLogs(p),pause:driveRecoveryBlocked()};
+   const follow=followMetrics(),pdf=typeof getGlobalCoverageSummary==='function'?await followPdf(follow).text():null;
+   return {rows,held:[...held.keys()],overview:plain(dashboardOverview()),details,charts,week,follow,pdf,real:Mentor.planLogs(p),pause:driveRecoveryBlocked()};
   });
   assert.equal(result.rows.length,expectedActive?3:0,label+' projected rows');
   if(expectedActive){
@@ -170,6 +171,11 @@ let browser;
   assert.equal(result.real.filter(r=>r.id==='practice'&&r.n===20&&r.ok===15).length,1,'old practice separate retained');
   const [ok,n]=total;
   assert.match(result.overview,new RegExp(ok+' acertos em '+n+' quest'),'painel overview: '+result.overview);
+  if(!practiceLoop&&!derivedOldShell){
+   assert.equal(result.follow.questionScope,'objective-all',label+' scope');
+   assert.deepEqual([result.follow.correct,result.follow.questions],[ok,n],label+' acompanhamento same aggregate');
+   assert.match(result.pdf,new RegExp(ok+'/'+n+' \| '+Math.round(100*ok/n)+'%'),label+' acompanhamento PDF');
+  }
   const chartTotal=result.charts.reduce((a,r)=>[a[0]+r.score[0],a[1]+r.score[1]],[0,0]);assert.deepEqual(chartTotal,[ok,n],label+' painel detalhado: '+JSON.stringify(result.charts));
   assert.match(result.week,new RegExp(ok+' de '+n+' (?:inéditas )?corretas'),label+' painel semana: '+result.week);
   if(expectedActive){

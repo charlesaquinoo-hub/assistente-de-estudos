@@ -38,7 +38,19 @@ test('Drive transport and replacement unchanged; only derived Week worker routin
  assert.ok(html.includes("&&p.week?.start===weekCalendarDay(p)){\n   persistCanonicalDisplayedWeek(p);\n"));
  assert.equal(hash(take(" if(x?.declaredScores!==undefined)validateDeclaredScores(x);"," case 'weekEdit':weekEditor();return;").replace("&&p.week?.start===weekCalendarDay(p)){\n   persistCanonicalDisplayedWeek(p);\n","&&p.week?.start===displayedDay){\n").replace(" if(p.weekCalendarZone!==undefined){if(typeof p.weekCalendarZone!=='string'||p.weekCalendarZone.length>100)throw Error('Fuso da Semana inv\u00e1lido.');try{new Intl.DateTimeFormat('en-US',{timeZone:p.weekCalendarZone})}catch{throw Error('Fuso da Semana inv\u00e1lido.')}}\n if(p.weekDistribution!==undefined&&!['anterior','alternada'].includes(p.weekDistribution))throw Error('Distribui\u00e7\u00e3o da Semana inv\u00e1lida.');\n","").replace("  const mode=weekDistributionMode(plan())==='anterior'?'alternada':'anterior';\n  plan().weekDistribution=mode;smallSet('mentor-distribuicao',mode);persist();return\n","  const mode=smallGet('mentor-distribuicao')==='anterior'?'alternada':'anterior';\n  smallSet('mentor-distribuicao',mode);\n  if(smallGet('mentor-distribuicao')!==mode)alert('N\u00e3o foi poss\u00edvel salvar neste aparelho.');\n  render();return\n")),'628a2a7e71ebcbad5eabd5b22ac5065a1afc7f70bc73f680afcf046a9e13c68e');
  assert.ok(html.includes(" if(day.date!==weekCalendarDay(plan()))return;\n"));
- assert.equal(hash(take(" case 'weekEdit':weekEditor();return;","window.mentorCloud=").replace(" if(day.date!==weekCalendarDay(plan()))return;\n"," if(day.date!==dayKey(new Date()))return;\n").replace(" const anchors=weekMarkAnchors(slots),fixed=slots.filter(s=>s.done||s.partId||anchors.has(s)||s===active);"," const fixed=slots.filter(s=>s.done||s===active);")),'881bbe50b760d1421ab9ad973bc8dcb08c690d8f4afeca538c96e8144cfda089');
+ // The indicator-only functions below have their own semantic tests.
+ // The rest of this historical range, including every follow authorization,
+ // transport and replacement function, must remain byte-identical to the
+ // published base after the previous Week-specific normalizations.
+ const withoutIndicators=source=>{
+  for(const [a,b] of [['function followMetrics(','function followHM('],['function followPdf(','function followStatus('],['function followScreen(','async function followRequest(']]){
+   const start=source.indexOf(a),end=source.indexOf(b,start);
+   assert.ok(start>=0&&end>start);
+   source=source.slice(0,start)+a+'[indicator-only]\n'+source.slice(end);
+  }
+  return source;
+ };
+ assert.equal(hash(withoutIndicators(take(" case 'weekEdit':weekEditor();return;","window.mentorCloud=").replace(" if(day.date!==weekCalendarDay(plan()))return;\n"," if(day.date!==dayKey(new Date()))return;\n").replace(" const anchors=weekMarkAnchors(slots),fixed=slots.filter(s=>s.done||s.partId||anchors.has(s)||s===active);"," const fixed=slots.filter(s=>s.done||s===active);"))),'192fc00d11edae2bd38b3ba96e7824039ddf2a4d96a1b4facf8b7b9c3ad52c6b');
 });
 test('SW contains no HTML patch substitutions',()=>assert(!fs.readFileSync('sw.js','utf8').includes('patchLoop')));
 
