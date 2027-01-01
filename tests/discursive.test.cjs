@@ -80,3 +80,12 @@ test('discursiva: agenda respeita capacidade e prova, são sugestões; estudo co
  r('p.focusHistory=[{...f,date,ended:+d-60000}];w=makeWeek(d,[],null,{cfg});');
  assert.ok(r('!w.some(x=>x.slots.some(s=>s.discursive))'));
 });
+
+
+test('discursiva: shell novo com Mentor legado usa reserva anterior segura sem interromper agenda',()=>{
+ const r=app();
+ r(`var cfg={minutes:Array(7).fill(180),block:30,auto:true};Mentor.writingBudget=undefined;
+  var before=JSON.stringify(state),w=makeWeek(d,[],null,{cfg}),slots=w.flatMap(x=>x.slots.filter(s=>s.discursive))`);
+ assert.ok(r('slots.length===1&&slots[0].min===30&&JSON.stringify(state)===before'));
+ assert.ok(r('w.every(day=>day.slots.reduce((n,s)=>n+s.min,0)<=180)'));
+});

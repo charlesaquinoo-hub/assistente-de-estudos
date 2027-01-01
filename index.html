@@ -3105,7 +3105,7 @@ function adaptiveRank(items,load,count,block=30,ctx=planningContext(items),resum
    const row=ctx.balance.rows.get(group),days=ctx.cycle.phase==='post'?Math.round((+localDay(ctx.cycle.exam)-+localDay(ctx.rotation.today))/86400000):Infinity;
    const proximity=Math.max(0,Math.min(1,(90-days)/60));
    const cap=Math.min(.70,.40+.20*row.coverage+.05*proximity+.15*Number(row.risk));
-   const interval=proximity>=.5?6:5,tail=contacts.slice(1+contacts.findLastIndex(x=>x.kind==='maintenance'));
+   const interval=proximity>=.5?6:5,tail=contacts.slice(1+contacts.map(x=>x.kind).lastIndexOf('maintenance'));
    const a=effort('advance'),r=effort('recovery'),m=effort('maintenance');
    // The cap is a rolling distribution target, not a hard claim about
    // learning. Completed/reviewed facts are never recalculated or rewritten.
@@ -5092,7 +5092,15 @@ function makeWeek(today=new Date(),previous=[],carry=null,options={}){
  const activeWriting=p.timer&&(p.timer.block?.discursive||p.timer.ahead?.discursive);
  const discDone=!!activeWriting||previous.some(d=>d.date>=recentKey&&d.slots.some(s=>s.discursive&&s.done))||
   written.reduce((sum,f)=>sum+f.ms,0)>=30*60000;
- const writingCandidate=d=>Mentor.writingBudget(p,cycle,Mentor.dayFit(capacity(d),cycle.phase),capacity(d),0,0,now);
+ // A historical shell or an interrupted asset update can temporarily load
+ // an older Mentor dependency. Keep the prior safe 30-minute rule instead
+ // of crashing the planner; matching new assets enable the new budget.
+ const writingFit=(fit,available,heavy=0,heavyMinutes=0)=>{
+  if(typeof Mentor.writingBudget==='function')return Mentor.writingBudget(p,cycle,fit,available,heavy,heavyMinutes,now);
+  const official=Mentor.isRfb26(p),min=official?30:Math.min(30,Math.floor(available/4));
+  return heavy<fit.theories&&available>=(official?30:60)&&min>0&&fit.theoryMinutes-heavyMinutes>=min?min:0;
+ };
+ const writingCandidate=d=>writingFit(Mentor.dayFit(capacity(d),cycle.phase),capacity(d));
  const discDate=discTopic&&!discDone&&(Mentor.isRfb26(p)?dates.slice().reverse().map(d=>({d,min:writingCandidate(d)})).filter(r=>r.min>0).sort((a,b)=>b.min-a.min)[0]?.d:dates.slice().reverse().find(d=>capacity(d)>=60));
  const mixedDone=previous.some(d=>d.date>=recentKey&&d.slots.some(s=>s.mixed&&(s.done||p.timer?.date===d.date&&p.timer.id===s.id||ctx.times.get(d.date)?.has(s.id))))||(p.focusHistory||[]).some(f=>f.mixed&&f.date>=recentKey&&f.ms>0);
  const mixedWindow=cycle.phase==='post'&&cycle.exam<=dayKey(dayPlus(today,28))&&!mixedDone;
@@ -5151,7 +5159,7 @@ function makeWeek(today=new Date(),previous=[],carry=null,options={}){
    const t=ctx.entries.get(active.id);
    if(t){load.set(t.t.group,(load.get(t.t.group)||0)+active.min);if(t.unit!==t.t.group)load.set(t.unit,(load.get(t.unit)||0)+active.min)}
   }
-  const writing=Mentor.writingBudget(p,cycle,fit,available,heavy,heavyMinutes,now);
+  const writing=writingFit(fit,available,heavy,heavyMinutes);
   const reserve=discDate===date&&writing>0?writing:0;
   available-=reserve;
   if(reserve){heavy++;heavyMinutes+=reserve}
@@ -5274,7 +5282,11 @@ function makeWeek(today=new Date(),previous=[],carry=null,options={}){
     !slots.some(s=>s.activity==='diagnostic')&&['practice','diagnostic','maintenance'].includes(light)&&
     !ctx.balance.rows.get(ranked.group)?.risk&&size>=15&&
     !Mentor.groupRank(ctx,ranked.group,1,0,size).turn;
-   const check=canCheck&&adaptiveRank(permitted.filter(x=>checkPriority(x)&&!checkedModules.has(x.group)&&
+   const previousLight=slots.filter(s=>!s.review&&!s.recovered&&!s.mixed&&!s.discursive).at(-1);
+   const previousLightGroup=previousLight&&!Mentor.isHighSlot(previousLight)?ctx.entries.get(previousLight.id)?.t.group:null;
+   // A diagnostic is optional: do not bypass the light-block alternation
+   // just to measure the same subject group in consecutive slots.
+   const check=canCheck&&adaptiveRank(permitted.filter(x=>x.group!==previousLightGroup&&checkPriority(x)&&!checkedModules.has(x.group)&&
     !slots.some(s=>s.id===x.id)&&!ctx.entries.get(x.id)?.blockAdviceNeedsPrerequisite&&
     !p.incidence?.[x.id]?.prerequisites?.length),load,count,size,ctx)
     .sort((a,b)=>checkPriority(b)-checkPriority(a))[0];

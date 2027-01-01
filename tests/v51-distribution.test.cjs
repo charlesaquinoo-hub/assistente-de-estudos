@@ -27,3 +27,12 @@ test('Distribuição V5: 60 dias, recuperação equilibrada, incidência parcial
  const unequal=result.filter(r=>r.partial==='unequal');
  assert.ok(unequal.every(r=>r.pending===10&&r.advance>0&&r.depth2===10),'manter prioridade alta sem dispersar nos tópicos de incidência inferior');
 });
+
+
+test('diagnóstico opcional não repete matéria no bloco leve imediatamente seguinte (RFB 360 min, parcial, risco expirado)',()=>{
+ const result=JSON.parse(cp.execFileSync(process.execPath,['tests/piloto/simular.cjs','index.html','rfb','360'],{cwd:path.resolve(__dirname,'..'),env:{...process.env,PILOT_TYPE:'ruim',PILOT_HABIT:'parcial'},timeout:90000,maxBuffer:4*1024*1024}));
+ assert.equal(result.length,1);
+ const r=result[0];assert.equal(r.type,'ruim');assert.equal(r.habit,'parcial');
+ assert.equal(r.repeat,0);assert.deepEqual(r.errors,{});
+ assert.equal(r.days.length,28);assert.ok(r.days.every(d=>d.a.reduce((n,m)=>n+m,0)===360));
+});

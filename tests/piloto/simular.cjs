@@ -9,9 +9,11 @@ function pilot(){
  globalThis.Date=class extends Clock{constructor(...a){super(...(a.length?a:[now]))}static now(){return now}}
  const results=[]
  for(const type of (fixture==='rfb'?['ruim','bom']:['manual','pre','pos','incompleto','risco','controle','estagnada','dupla'])){
+ if(onlyType&&type!==onlyType)continue
  for(const minutes of [30,60,180,360,480]){
  if(onlyMinutes&&minutes!==onlyMinutes)continue
  for(const habit of ['integral','faltas','parcial']){
+ if(onlyHabit&&habit!==onlyHabit)continue
  now=start
  state=initial()
  let p=plan()
@@ -177,5 +179,5 @@ return 'OK'
  console.log('Painel e reversão OK')
  process.exit(0)
 }
-env.onlyMinutes=Number(process.argv[4]);env.fixture=process.argv[3];const results=vm.runInContext('('+pilot.toString()+')()',env)
+env.onlyMinutes=Number(process.argv[4]);env.fixture=process.argv[3];env.onlyType=process.env.PILOT_TYPE;env.onlyHabit=process.env.PILOT_HABIT;const results=vm.runInContext('('+pilot.toString()+')()',env)
 console.log(JSON.stringify(results))
