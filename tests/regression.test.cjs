@@ -888,3 +888,21 @@ test('descartar exige confirmação e não muda sessões salvas nem blocos',()=>
  assert.deepEqual(h.state().plans[1],expected);
  assert.equal(h.calls.persist,1);
 });
+
+test('Painel restaura sequência e recorde sem alterar fatos nem limiares do foguinho',()=>{
+  const h=studyPolishHarness(),p=h.context.state.plans[0];
+  for(const n of [0,14,15,99,100]){
+    h.context.state.reviewDays=Array.from({length:n},(_,i)=>({id:'tax',day:new Date(Date.UTC(2026,11,1-i)).toISOString().slice(0,10)}));
+    const before=h.state(),html=h.run('dashboardOverview()');
+    const strip=html.match(/<div class="metric-rhythm">([^]*?)<\/div>/)?.[1];
+    assert.ok(strip,'sequência precisa aparecer no Painel');
+    assert.ok(strip.includes(n+(n===1?' dia seguido':' dias seguidos')));
+    assert.ok(strip.includes('Seu recorde: '+n+(n===1?' dia seguido':' dias seguidos')));
+    assert.equal((strip.match(/🔥/gu)||[]).length,n>=100?2:n>=15?1:0);
+    assert.deepEqual(h.state(),before,'visualização não altera fatos');
+  }
+  h.context.state.reviewDays=Array.from({length:15},(_,i)=>({id:'tax',day:new Date(Date.UTC(2026,11,-2-i)).toISOString().slice(0,10)}));
+  const html=h.run('dashboardOverview()');
+  assert.match(html,/<strong>0 dias seguidos<\/strong>/);
+  assert.match(html,/Seu recorde: 15 dias seguidos/);
+});

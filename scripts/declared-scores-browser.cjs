@@ -536,7 +536,7 @@ let browser;
   await measure('independent correction B receive',async()=>{await returnToApp(B.page);await contains(B.page,bundle.id);await synced(B.page)});
   await assertCard();for(const p of P)await verify(p,'conflict remains, correction converged',true,[121,138]);
   assert.equal(bank().cards[0].a,'Resposta B');assert.equal(bank().declaredScores.length,1);assert.deepEqual(bank().logs,logs);assert.deepEqual(bank().plans[0].focusHistory,sessions);
-  await online(B.page,false);await B.nav('Painel');await B.page.getByRole('button',{name:'Desfazer correção declarada'}).click();await contains(B.page,undo.id);await B.page.evaluate(()=>studyQueue);
+  await online(B.page,false);await B.nav('Painel');const corrections=B.page.locator('details[data-declared-scores]');assert.equal(await corrections.evaluate(el=>el.open),false,'correções recolhidas por padrão');await corrections.locator('summary').click();assert.equal(await corrections.evaluate(el=>el.open),true,'correções acessíveis sob demanda');await B.page.getByRole('button',{name:'Desfazer correção declarada'}).click();await contains(B.page,undo.id);await B.page.evaluate(()=>studyQueue);
   await measure('independent undo B upload',async()=>{await online(B.page,true);await synced(B.page)});
   await measure('independent undo A receive',async()=>{await returnToApp(A.page);await contains(A.page,undo.id);await correctionBadge(A.page)});
   await assertCard();for(const p of P)await verify(p,'conflict preserved, undo converged',false,[78,90]);
@@ -555,7 +555,7 @@ let browser;
  await measure('concurrent reconnect',async()=>{await Promise.all(P.map(p=>online(p,true)));await Promise.all(P.map(synced))});
  for(const p of P){await verify(p,'concurrent',true,[121,138]);assert.equal((await stored(p)).corrections.length,1)}
  // Undo flows independently B → paused A. A must receive tombstone automatically.
- await online(B.page,false);await B.nav('Painel');await B.page.getByRole('button',{name:'Desfazer correção declarada'}).click();await contains(B.page,undo.id);await B.page.evaluate(()=>studyQueue);await B.page.reload();await B.page.waitForFunction(()=>storageMode==='IndexedDB'&&!storageBlocked);await verify(B.page,'offline undo B',false,[78,90]);
+ await online(B.page,false);await B.nav('Painel');const corrections=B.page.locator('details[data-declared-scores]');assert.equal(await corrections.evaluate(el=>el.open),false,'correções recolhidas por padrão');await corrections.locator('summary').click();assert.equal(await corrections.evaluate(el=>el.open),true,'correções acessíveis sob demanda');await B.page.getByRole('button',{name:'Desfazer correção declarada'}).click();await contains(B.page,undo.id);await B.page.evaluate(()=>studyQueue);await B.page.reload();await B.page.waitForFunction(()=>storageMode==='IndexedDB'&&!storageBlocked);await verify(B.page,'offline undo B',false,[78,90]);
  await measure('undo B upload',async()=>{await online(B.page,true);await synced(B.page)});
  await measure('undo A receive',async()=>{await returnToApp(A.page);await contains(A.page,undo.id);await synced(A.page)});
  for(const p of P){const d=await stored(p);assert.equal(d.corrections.length,2);await verify(p,'undo propagated',false,[78,90])}
