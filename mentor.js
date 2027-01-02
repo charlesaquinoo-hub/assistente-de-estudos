@@ -45,10 +45,94 @@ function plannedSubjects(items,p){
  const detailed=new Set(items.filter(t=>normal(t.name)!==normal(t.subject)).map(t=>t.group));
  return items.filter(t=>!detailed.has(t.group)||normal(t.name)!==normal(t.subject));
 }
- function priorities(ctx,p,now){
+ // Estimate work from completed entries with real recorded effort only.
+ // Calendar days are proxies for the last recorded study, not a fabricated
+ // timestamp for the stage transition. A day with many completions receives
+ // the same vote as another day (median of daily medians).
+ function studyPace(items,p,now){
+  const scope=plannedSubjects(items,p).filter(t=>!p.practiceOnly?.includes(t.id));
+  const ids=new Set(scope.map(t=>t.id)),byId=new Map(),today=dayKey(new Date(now));
+  for(const f of p.focusHistory||[]){
+   if(!ids.has(f.id)||f.pending||f.review||f.cardsOnly||f.discursive||f.mixed||f.activity==='maintenance'||
+      !Number.isFinite(f.ms)||f.ms<=0||!Number.isFinite(f.ended)||f.ended>now)continue;
+   const key=dailyParts(f).map(([d])=>d).filter(d=>date(d)&&d<=today).sort().at(-1);
+   if(!key)continue;
+   const prior=byId.get(f.id)||{ms:0,last:''};
+   prior.ms+=f.ms;if(key>prior.last)prior.last=key;byId.set(f.id,prior);
+  }
+  const rows=scope.filter(t=>p.stages?.[t.id]===2&&byId.get(t.id)?.ms>=60000)
+   .map(t=>({id:t.id,group:t.group,minutes:byId.get(t.id).ms/60000,day:byId.get(t.id).last}));
+  const median=values=>{
+   const sorted=values.slice().sort((a,b)=>a-b),n=sorted.length;
+   return n?Math.round((sorted[(n-1)>>1]+sorted[n>>1])/2):0;
+  };
+  const summarize=xs=>{
+   const recentDates=[...new Set(xs.filter(x=>calendarGap(today,x.day)<28).map(x=>x.day))].sort().slice(-3);
+   const recent=xs.filter(x=>recentDates.includes(x.day));
+   const calibrated=recent.length>=3&&recentDates.length>=2;
+   const used=calibrated?recent:xs,perDay=new Map();
+   for(const x of used){if(!perDay.has(x.day))perDay.set(x.day,[]);perDay.get(x.day).push(x.minutes)}
+   // Historical median is a provisional baseline when recent evidence is scant.
+   const raw=calibrated?median([...perDay.values()].map(median)):median(used.map(x=>x.minutes));
+   const values=used.map(x=>x.minutes).sort((a,b)=>a-b);
+   return {unit:used.length>=3?Math.max(1,raw):0,calibrated,sample:used.length,days:perDay.size,
+    samples:values,history:xs.length,low:values.length>=3?Math.max(1,Math.round(values[Math.floor((values.length-1)*.25)])):0,
+    high:values.length>=3?Math.max(1,Math.round(values[Math.ceil((values.length-1)*.75)])):0};
+  };
+  const groups=new Map();
+  for(const t of scope)if(!groups.has(t.group))groups.set(t.group,[]);
+  for(const x of rows)groups.get(x.group).push(x);
+  const overall=summarize(rows),byGroup=new Map([...groups].map(([g,x])=>[g,summarize(x)]));
+  const pending=scope.filter(t=>p.stages?.[t.id]!==2);
+  const long=pending.filter(t=>{const unit=byGroup.get(t.group)?.unit||overall.unit;return unit&&byId.get(t.id)?.ms>unit*60000}).map(t=>t.id);
+  // An unusually long unfinished topic is not a completed sample or a reason
+  // to discard evidence for every other topic. Its remaining effort is unknown.
+  return {...overall,groups:byGroup,pending:pending.length,long,byId};
+ }
+ function paceHorizon(p,pace,cycle,cfg,pause,now){
+  const cfgMinutes=cfg?.minutes||[];
+  if(cycle.phase!=='post'||!date(cycle.exam)||!cfgMinutes.length)return null;
+  const today=cycle.today,start=Date.parse(today+'T12:00Z');
+  if(calendarGap(cycle.exam,today)>3653)return null;
+  const used=committedMinutes(p,today,[],new Date(now));
+  const ordinary=f=>!f.review&&!f.cardsOnly&&!f.discursive&&!f.mixed&&f.activity!=='maintenance';
+  const usedTheory=committedMinutes({...p,focusHistory:(p.focusHistory||[]).filter(ordinary),timer:p.timer&&ordinary(p.timer)?p.timer:null},today,[],new Date(now));
+  let gross=0,theory=0,seats=0;
+  // Capacity is a theoretical ceiling, not a promise of completed topics.
+  // Never count future Week offers as completed/committed work.
+  for(let i=0;i<3653;i++){
+   // Enumerate civil dates directly (not elapsed local midnights), avoiding
+   // thousands of timezone conversions in the agenda's hot path.
+   const day=new Date(start+i*86400000),key=day.toISOString().slice(0,10);
+   if(key>=cycle.exam)break;
+   const regular=cfgMinutes[day.getUTCDay()]||0;
+   const total=pause&&key>=pause.start&&key<=pause.end?0:p.dayChange?.date===key?Math.min(regular,p.dayChange.minutes):regular;
+   const left=Math.max(0,total-(key===today?used:0)),fit=dayFit(total,'post',cfg.thirdLight,cfg.fourthLight);
+   gross+=left;
+   theory+=Math.max(0,Math.min(left,fit.theoryMinutes-(key===today?usedTheory:0),left*(100-(p.mentor?.reserve||0))/100));
+   seats+=left>=minContinuation?Math.min(fit.theories,dayFit(left,'post').theories):0;
+  }
+  const unit=pace.unit||p.mentor?.unit||(p.mentor?.parts?sum(p.mentor.parts):0);
+  const demand=unit?pace.pending*unit:null;
+  const net=Math.floor(theory);
+  // Compare like with like: the pace includes topic-specific practice.
+  // Do not charge theory-only capacity as all available effort, nor reduce
+  // available time again by the user's reserve. Use total time as the
+  // optimistic condition for urgency and the faster observed quartile.
+  const shortage=demand>0?Math.max(0,1-gross/demand):0;
+  const optimisticDemand=pace.pending*(pace.calibrated?Math.min(unit,pace.low):unit);
+  const pressureShortage=optimisticDemand>0?Math.max(0,1-gross/optimisticDemand):0;
+  return {gross,net,seats,unit,manual:!pace.unit&&!!unit,demand,shortage,pressureShortage,
+    possible:unit?Math.min(pace.pending,Math.floor(net/unit)):null,
+    possibleGross:unit?Math.min(pace.pending,Math.floor(gross/unit)):null};
+ }
+ function priorities(ctx,p,now,cfg,pause){
   const manual=manualPlan(p),today=ctx.cycle.today;
   const fair=[...ctx.weights.values()].every(w=>w.kind==='Divisão estimada');
-  const general=new Set(),last=new Map(),spent=new Map(),rows=new Map(),topicLast=new Map();
+  const general=new Set(),last=new Map(),rows=new Map(),topicLast=new Map();
+  const pace=studyPace([...ctx.entries.values()].map(e=>e.t),p,now);
+  const horizon=paceHorizon(p,pace,ctx.cycle,cfg,pause,now);
+  const maxWeight=Math.max(0,...[...ctx.weights.values()].map(w=>w.value));
   function touch(id,at){
    const g=ctx.entries.get(id)?.t.group;
    if(!g||!Number.isFinite(at)||at>now)return;
@@ -57,7 +141,6 @@ function plannedSubjects(items,p){
   }
   for(const f of p.focusHistory||[]){
    if(f.ended>now||!Number.isFinite(f.ended)||!(f.ms>0)||f.mixed||f.discursive||f.review)continue;
-   spent.set(f.id,(spent.get(f.id)||0)+f.ms/60000);
    if(f.ms>=60000)touch(f.id,f.ended);
   }
   for(const l of planLogs(p))if(l.n>0)touch(l.id,l.time);
@@ -87,12 +170,11 @@ function plannedSubjects(items,p){
    const weighted=!!sample&&basis.every(e=>e.sample===sample&&!e.proxy&&e.inc!==null&&!e.estimatedShare&&e.t.subject===basis[0].t.subject)&&
      Math.abs(sum(basis.map(e=>e.inc))-100)<.01;
    const coverage=weighted?sum(basis.filter(done).map(e=>e.inc))/100:basis.filter(done).length/basis.length;
-   const durations=basis.filter(e=>done(e)&&spent.get(e.t.id)>=1).map(e=>spent.get(e.t.id)).sort((a,b)=>a-b);
-   const unit=durations.length>=3?durations[Math.floor(durations.length/2)]:null;
+   const unit=pace.groups.get(g)?.unit||null;
    const remaining=basis.filter(e=>!done(e)).length;
    // A completed-topic median is not a credible forecast if a pending item
    // already took longer. Suppress both the estimate and the finishing bonus.
-   const overrun=!!unit&&basis.some(e=>!done(e)&&spent.get(e.t.id)>unit);
+   const overrun=!!unit&&basis.some(e=>!done(e)&&pace.byId.get(e.t.id)?.ms>unit*60000);
    const cost=unit&&remaining&&!overrun?unit*remaining:null;
    const risk=es.some(e=>e.measuredMinimumRisk);
    const active=basis.some(e=>!done(e)||e.decision?.band==='Baixo');
@@ -111,12 +193,17 @@ function plannedSubjects(items,p){
     overrun?Math.min(.8,Math.sqrt(240/(unit*remaining))):.8;
    const holdFinish=!risk&&basis.some(e=>!done(e)&&stalled.has(e.t.id));
    const finish=comparable&&weighted&&cost&&remaining&&!holdFinish?end*.15*coverage*efficiency:0;
-   const factor=1+Math.min(.30,need*efficiency*.4+finish);
-   rows.set(g,{coverage,weighted,cost,overrun,efficiency,holdFinish,finish,active,risk,last:last.get(g)||0,factor,weight:w.value*factor});
+   // Use only reliable weights and measured/explicit effort. Deadline pressure
+   // strengthens the existing weighted route within its pre-existing 30% bound.
+   // It never removes an eligible topic or outranks the risk/rotation gates.
+   const pressure=priorityConfig(p).mode!=='original'&&!fair&&active&&reliable&&maxWeight>0&&horizon&&(pace.calibrated||horizon.manual)?
+     horizon.pressureShortage*(w.value/maxWeight)*.30:0;
+   const factor=1+Math.min(.30,need*efficiency*.4+finish+pressure);
+   rows.set(g,{coverage,weighted,cost,overrun,efficiency,holdFinish,finish,pressure,active,risk,last:last.get(g)||0,factor,weight:w.value*factor});
   }
   const latest=Math.max(0,...last.values());
   const resume=latest>0&&calendarGap(today,dayKey(new Date(latest)))>=3&&!p.mentor?.pause;
-  return {manual,fair,rows,topicLast,today,general,resume};
+  return {manual,fair,rows,topicLast,today,general,resume,pace,horizon};
  }
  function rotation(ctx,minutes,phase,thirdLight=false,fourthLight=false){
   const seats=minutes.reduce((n,m)=>n+(m>0?theoryLimit(m,phase,thirdLight,fourthLight):0),0);
@@ -886,10 +973,7 @@ function mockReadiness(test){
    const r=byId.get(l.id)||{name:selected.get(l.id).name,n:0,ok:0,id:l.id};
    r.ok+=l.ok;r.n+=l.n;byId.set(l.id,r);
   }
-  const samples=items.filter(t=>p.stages?.[t.id]===2&&spent.get(t.id)>=1).map(t=>spent.get(t.id)).sort((a,b)=>a-b);
-  const median=samples.length>=3?Math.max(1,Math.round((samples[Math.floor(samples.length/2)]+samples[Math.floor((samples.length-1)/2)])/2)):0;
-  const overrun=!!median&&items.some(t=>p.stages?.[t.id]!==2&&spent.get(t.id)>median);
-  const unit=overrun?0:median;
+  const pace=studyPace(items,p,+now),samples=pace.samples,unit=pace.unit,overrun=pace.long.length>0;
   const mocks=Object.values(p.externalMocks||{}).filter(m=>m.date<=today).sort((a,b)=>b.date.localeCompare(a.date)).map(m=>({...m,result:Simulados.score(m)}));
   const weaknesses=[...byId.values()].filter(r=>r.n>=20&&r.ok<r.n).sort((a,b)=>a.ok/a.n-b.ok/b.n);
   const acts=[];
@@ -903,7 +987,7 @@ function mockReadiness(test){
   }
   if(due)acts.push('Há '+due+' cartões vencendo ou vencidos. Use até 15 min da reserva na fila de Flashcards e confira o saldo depois.');
   if(!acts.length)acts.push('Se houver tempo disponível, registre 20 min de prática e compare os acertos em inéditas na próxima semana.');
-  return {current,last,objectiveScore:{questions:currentAll.questions,correct:currentAll.correct,includesDeclared:currentAll.includesDeclared},unit,overrun,samples,weaknesses,sample:samples.length,mocks,acts,due,pending:items.filter(t=>p.stages?.[t.id]!==2).length,spent}
+  return {current,last,objectiveScore:{questions:currentAll.questions,correct:currentAll.correct,includesDeclared:currentAll.includesDeclared},unit,overrun,pace,samples,weaknesses,sample:samples.length,mocks,acts,due,pending:pace.pending,spent}
  }
  const keys=t=>['t:'+t.id,'g:'+JSON.stringify([t.group,t.subject])];
 const nitCourses={
@@ -1863,7 +1947,8 @@ function automaticLesson(t,slot){
    </details>
    <details><summary>Organizar a semana</summary><p>Desconte trabalho, deslocamentos, refeições, sono e compromissos antes de informar os minutos disponíveis. Reserve tempo para corrigir erros. O objetivo ativo concentra a agenda.</p><p>Nas quatro semanas finais, se houver pelo menos 60 minutos livres, o plano pode reservar um bloco misto de até 90 minutos. Use questões de assuntos diferentes da mesma disciplina. O tempo faz parte da agenda.</p></details>
    <section><h3>Simulados externos</h3><p>${trend}</p>${history||'Sem simulados até hoje.'}<small>Até cinco provas recentes. Pontuação de cada prova separada das questões inéditas.</small></section>
-   <details ${live?'':'open'}><summary>Simular agenda e ajustar horários</summary><section><h3>${live?'O que cabe até a prova?':'Planejar a continuidade'}</h3><p>${data.pending} assuntos sem conclusão. ${data.overrun?'Um assunto em andamento já ultrapassou a mediana. Informe os minutos restantes por assunto para simular.':data.unit?'Mediana de '+data.sample+' assuntos concluídos com tempo registrado, incluindo prática.':'Com menos de três assuntos concluídos e cronometrados, informe o esforço médio se souber.'}</p>
+   <details ${live?'':'open'}><summary>Simular agenda e ajustar horários</summary><section><h3>${live?'O que cabe até a prova?':'Planejar a continuidade'}</h3><p>${data.pending} assuntos sem conclusão. ${data.unit?'Ritmo '+(data.pace.calibrated?'recente':'histórico provisório')+': '+data.unit+' min por entrada · '+data.sample+' conclusões com tempo, em '+data.pace.days+' dia(s).':'Sem ritmo suficiente para prever conclusões. Use a disponibilidade planejada, ou informe uma estimativa se souber.'} ${data.overrun?data.pace.long.length+' assunto(s) já excederam o tempo típico; o esforço restante desses itens é desconhecido.':''}</p>
+   ${ctx?.balance.horizon?'<p>Até a prova: '+time(ctx.balance.horizon.gross)+' disponíveis · até '+time(ctx.balance.horizon.net)+' para teoria. '+(ctx.balance.horizon.possible===null?'Até '+ctx.balance.horizon.seats+' oportunidades de teoria pelo horário, sem previsão de quantas conclusões.':'Se o ritmo '+(ctx.balance.horizon.manual?'informado':'observado')+' permanecesse igual: '+ctx.balance.horizon.possible+' entradas usando só a capacidade de teoria e '+ctx.balance.horizon.possibleGross+' usando todo o tempo disponível. São cenários de referência, não limite de estudo.')+' Revisão, discursiva, complexidade dos assuntos e evolução do ritmo mudam o resultado. A rota adapta o foco sem excluir assuntos.</p>':''}
    <form><div class="mg">
    ${field('deadline','Data da prova · simulação','date',deadline,'max="9999-12-31"')}
    ${field('unit',isRfb26(p)?'Minutos por entrada':'Minutos restantes por assunto','number',pref.unit||data.unit||'','min="1" max="6000"')}
@@ -1912,7 +1997,7 @@ function automaticLesson(t,slot){
    const names=new Map(items.map(t=>[t.id,t.subject+' · '+t.name]));
    const seen=new Set(days.flatMap(day=>day.slots.map(s=>s.id)));
    const missing=items.filter(t=>p.stages?.[t.id]!==2&&!seen.has(t.id));
-   const range=data.samples.length>=5&&unit===data.unit&&!parts?'<p>Metade central dos tempos observados por assunto concluído · '+Math.round(data.samples[Math.floor((data.sample-1)*.25)])+' a '+Math.round(data.samples[Math.ceil((data.sample-1)*.75)])+' min. Inclui as sessões de revisão registradas.</p>':'';
+   const range=data.samples.length>=5&&unit===data.unit&&!parts?'<p>Metade central dos tempos observados por assunto concluído · '+Math.round(data.samples[Math.floor((data.sample-1)*.25)])+' a '+Math.round(data.samples[Math.ceil((data.sample-1)*.75)])+' min. Não inclui revisão, flashcards isolados, simulados mistos ou discursiva.</p>':'';
    const coverage=work&&v.deadline?'<p>Com os horários indicados cabem até '+Math.min(data.pending,Math.floor(scenarios[0].net/unit))+' de '+data.pending+' assuntos à média informada. Reposições e reestudo consomem parte desse tempo.</p>':'';
    const pending=sum(blocks.map(x=>x.min)),extra=sum(queue.map(x=>x.min));
    let cut='';
@@ -1978,7 +2063,7 @@ function automaticLesson(t,slot){
    catch{answer.textContent='Use Copiar no texto selecionado.'}
   }
  }
- return {writingBudget,practicePlan,moduleSignals,evidenceLabel,reviewUsed,minContinuation,rememberRoute,untouchedRoute,projectionCommit,projectionSpecials,dayFit,isTheorySlot,isHighSlot,activityLabel,slotActivity,manualPlan,plannedSubjects,priorities,rotation,groupRank,compareGroups,reviewBudget,planLogs,officialNovelty,earlyTopic,nextBlockAdvice,nextBlockPanel,decisionMatrix,priorEvidenceTotals,rowMaterial,setMaterial,nitLesson,studySelection,selectedFor,savedSelection,completionCarry,reuseCompletion,revenueConfig:()=>structuredClone(base26),isRfb26,mockReadiness,nitConfig:()=>structuredClone(nitPreset),isNit,nitPanel,correlate,coursePanel,courseUrl,courseAnchor,linkSummary,groupedEvidence,priorPanel,extract26,verify26,guideToday,sessionData,sessionFields,reviewList,cycle,phaseLabel,phaseText,records,update26,group26,evidence26,related26,entry,open,edit,link,valid,safe,projection,dayCapacity,theoryLimit,committedMinutes,facts,overdue,retainsRecovery}
+ return {studyPace,paceHorizon,writingBudget,practicePlan,moduleSignals,evidenceLabel,reviewUsed,minContinuation,rememberRoute,untouchedRoute,projectionCommit,projectionSpecials,dayFit,isTheorySlot,isHighSlot,activityLabel,slotActivity,manualPlan,plannedSubjects,priorities,rotation,groupRank,compareGroups,reviewBudget,planLogs,officialNovelty,earlyTopic,nextBlockAdvice,nextBlockPanel,decisionMatrix,priorEvidenceTotals,rowMaterial,setMaterial,nitLesson,studySelection,selectedFor,savedSelection,completionCarry,reuseCompletion,revenueConfig:()=>structuredClone(base26),isRfb26,mockReadiness,nitConfig:()=>structuredClone(nitPreset),isNit,nitPanel,correlate,coursePanel,courseUrl,courseAnchor,linkSummary,groupedEvidence,priorPanel,extract26,verify26,guideToday,sessionData,sessionFields,reviewList,cycle,phaseLabel,phaseText,records,update26,group26,evidence26,related26,entry,open,edit,link,valid,safe,projection,dayCapacity,theoryLimit,committedMinutes,facts,overdue,retainsRecovery}
 })();
 if(typeof module!=='undefined')module.exports=Mentor;
 
