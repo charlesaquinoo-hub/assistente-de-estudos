@@ -1631,6 +1631,150 @@ function automaticLesson(t,slot){
   return null;
  }
  // Novelty is verified against an edition, not inferred from missing history.
+ // Named additions to the ATRFB syllabus. Exact program keys only, not a
+ // match on a date, a missing rate, a generic keyword or every descendant.
+ const additions27=new Map([
+ [
+  "Raciocínio Lógico-Matemático e Estatística|2.2.3. Teorema de Bayes.",
+  "2.2.3"
+ ],
+ [
+  "Raciocínio Lógico-Matemático e Estatística|2.2.4. Distribuições de probabilidade.",
+  "2.2.4"
+ ],
+ [
+  "Raciocínio Lógico-Matemático e Estatística|2.3.1. Amostragem.",
+  "2.3.1"
+ ],
+ [
+  "Administração Geral e Pública e Finanças Públicas|3.1. Funções econômicas do Estado.",
+  "3.1"
+ ],
+ [
+  "Administração Geral e Pública e Finanças Públicas|3.2. Financiamento da atuação estatal.",
+  "3.2"
+ ],
+ [
+  "Administração Geral e Pública e Finanças Públicas|2.2.3.2. Experiência e satisfação dos usuários.",
+  "2.2.3.2"
+ ],
+ [
+  "Fluência em Dados|3.1. Microsoft Fabric.",
+  "3.1"
+ ],
+ [
+  "Fluência em Dados|3.2. Bibliotecas de visualização de dados para Python, R e JavaScript.",
+  "3.2"
+ ],
+ [
+  "Fluência em Dados|5. Qualidade de Dados.",
+  "5"
+ ],
+ [
+  "Fluência em Dados|6. Versionamento de códigos.",
+  "6"
+ ],
+ [
+  "Fluência em Dados|7.1. SQL.",
+  "7.1"
+ ],
+ [
+  "Fluência em Dados|8.1. Bancos de dados relacionais.",
+  "8.1"
+ ],
+ [
+  "Fluência em Dados|8.3. Modelagem de dados.",
+  "8.3"
+ ],
+ [
+  "Fluência em Dados|13. Inteligência artificial generativa.",
+  "13"
+ ],
+ [
+  "Fluência em Dados|14. Ética, riscos e governança da inteligência artificial.",
+  "14"
+ ],
+ [
+  "Fluência em Dados|16. Segurança da informação aplicada à fluência em dados.",
+  "16"
+ ],
+ [
+  "Fluência em Dados|17. Criptografia e proteção técnica básica.",
+  "17"
+ ],
+ [
+  "Fluência em Dados|18. Riscos humanos e engenharia social: phishing, smishing, golpes por e-mail e mensagens falsas.",
+  "18"
+ ],
+ [
+  "Fluência em Dados|19. Segurança em dados usados por IA e automação.",
+  "19"
+ ],
+ [
+  "Contabilidade Geral|10. Folha de pagamentos: cálculos, tratamento de encargos e contabilização.",
+  "10"
+ ],
+ [
+  "Legislação Tributária|8. Contribuição Social sobre Bens e Serviços nas Operações sobre Bens e Serviços.",
+  "8"
+ ],
+ [
+  "Legislação Tributária|9. Imposto Seletivo.",
+  "9"
+ ],
+ [
+  "Legislação Tributária|1.4.9. Preços de transferência.",
+  "1.4.9"
+ ],
+ [
+  "Legislação Aduaneira|3.1.3. Novos Procedimentos de Importação e Exportação - Portal Único de Comércio Exterior.",
+  "3.1.3"
+ ],
+ [
+  "Legislação Aduaneira|5.3.1.5. Impactos da Reforma Tributária.",
+  "5.3.1.5"
+ ],
+ [
+  "Legislação Aduaneira|5.3.2. Imposto Seletivo Vinculado à Importação.",
+  "5.3.2"
+ ],
+ [
+  "Legislação Aduaneira|5.3.3. Contribuição Social sobre Bens e Serviços na Importação e na Exportação.",
+  "5.3.3"
+ ],
+ [
+  "Legislação Aduaneira|5.3.5. Adicional ao Frete para Renovação da Marinha Mercante (AFRMM).",
+  "5.3.5"
+ ],
+ [
+  "Legislação Aduaneira|5.3.7. Taxa de Utilização do Mercante.",
+  "5.3.7"
+ ],
+ [
+  "Legislação Aduaneira|5.4.3. Regime de Tributação Unificada (RTU).",
+  "5.4.3"
+ ],
+ [
+  "Legislação Aduaneira|6.2. Denúncia Espontânea e Autorregularização.",
+  "6.2"
+ ],
+ [
+  "Legislação Aduaneira|9.1. Acordo sobre Facilitação de Comércio (AFC/OMC).",
+  "9.1"
+ ],
+ [
+  "Legislação Aduaneira|9.2. Convenção de Quioto Revisada (CQR/OMA).",
+  "9.2"
+ ],
+ [
+  "Legislação Aduaneira|10.1. Operador Econômico Autorizado (OEA).",
+  "10.1"
+ ],
+ [
+  "Legislação Aduaneira|10.2. Programa Remessa Conforme (PRC).",
+  "10.2"
+ ]
+]);
  function officialNovelty(p,t,phase,official=false){
   if(phase?.phase!=='post'||!(official||p.edital?.examDay===phase.exam&&phase.exam)||!p.edital?.bindings?.[t.id]||p.practiceOnly?.includes(t.id))return '';
   const mark=p.incidence?.[t.id]?.novelty;
@@ -1639,6 +1783,8 @@ function automaticLesson(t,slot){
    if(typeof mark.source==='string'&&mark.source.trim())return 'Comparação informada por você: '+mark.source.trim().slice(0,240);
   }
   if(!official)return '';
+  const item=additions27.get(t.group+'|'+t.name);
+  if(item)return 'Anexo I de 2026, item '+item+' · inclusão explícita em relação ao programa de Analista de 2022';
   const name=normal(t.name),group=normal(t.group);
   if(group==='direito tributario e previdenciario'&&/^1 18 codigo de defesa do contribuinte/.test(name)&&/225 2026/.test(name))return 'LC nº 225/2026 · Anexo I, item 1.18 · novo em relação ao edital de 2022';
   if(group==='fluencia em dados'&&/^14 5 politica de inteligencia artificial/.test(name)&&/647 2026/.test(name))return 'Portaria RFB nº 647/2026 · Anexo I, item 14.5 · nova em relação ao edital de 2022';
@@ -1647,18 +1793,18 @@ function automaticLesson(t,slot){
  function earlyTopic(ctx,p,allowed,regular,{size,done=false,carried=false}={}){
   if(done||carried||size<30||!regular||ctx.cycle.phase!=='post')return null;
   const same=ctx.entries.get(regular.id);
-  if(same?.measuredMinimumRisk||same?.decision?.action==='Destravar conteúdo prioritário'
+  if(same?.measuredMinimumRisk||same?.blockAdviceNeedsPrerequisite||same?.decision?.action==='Destravar conteúdo prioritário'
    ||same?.decision?.action==='Recuperação prioritária'||p.stages?.[regular.id]===1)return null;
   return allowed.find(t=>{
    const e=ctx.entries.get(t.id);
-   return e?.earlyNovelty&&!e.noveltySeen&&!e.blockAdviceNeedsPrerequisite&&(t.id===regular.id||t.group===regular.group&&t.subject===regular.subject);
+   return e?.earlyNovelty&&!e.noveltySeen&&!e.measuredMinimumRisk&&!e.blockAdviceNeedsPrerequisite&&(t.id===regular.id||t.group===regular.group&&t.subject===regular.subject);
   })||null;
  }
  function noveltyPanel(ctx){
   const marked=[...(ctx?.entries.values()||[])].filter(e=>e.novelty);
   if(!marked.length)return '';
-  const show=marked.slice(0,12).map(e=>'<li><b>'+esc(e.t.name)+'</b> · '+esc(e.novelty)+(e.noveltySeen?' · já iniciado; siga pelo desempenho':e.earlyNovelty?' · vale diagnosticar cedo':' · no ciclo normal, sem aumento automático')+'</li>').join('');
-  return '<section><h3>Novos no edital</h3><ul>'+show+'</ul>'+(marked.length>12?'<p>Mostrando 12 de '+marked.length+' assuntos sinalizados. Veja os demais em Assuntos.</p>':'')+'<small>Novidade não é frequência de prova. Quando couber na mesma matéria, reserve até 15 min do bloco já previsto para uma primeira leitura ou algumas inéditas. Não use esse trecho para substituir uma recuperação prioritária.</small></section>';
+  const show=marked.map(e=>'<li><b>'+esc(e.t.name)+'</b> · '+esc(e.novelty)+(e.noveltySeen?' · já iniciado; siga pelo desempenho':e.earlyNovelty?' · vale diagnosticar cedo':' · no ciclo normal, sem aumento automático')+'</li>').join('');
+  return '<section><h3>Novos no edital</h3><details><summary>'+marked.filter(e=>!e.noveltySeen).length+' de '+marked.length+' sem primeiro contato</summary><ul>'+show+'</ul></details>'+'<small>Novidade não é frequência de prova. A Semana pode reservar 15 min de um bloco da mesma matéria para o primeiro contato, independentemente do peso. Até uma reserva por dia, sem aumentar a carga. Em dias de até 60 min, um bloco curto de pelo menos 30 min pode ser usado inteiro uma vez na semana. Não use esse trecho para substituir uma recuperação prioritária.</small></section>';
  }
  function nextBlockPanel(advice){
   if(!advice)return '';
