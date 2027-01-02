@@ -370,3 +370,21 @@ Build `20270101-mentor-v511`. A referência de retorno desta entrega é a V5.1 d
 Se alguma prova falhar antes da integração, manter a versão publicada. Se for necessário voltar após a publicação, abrir uma reversão do commit de integração, conferindo a árvore de execução com a referência `77b6cff` e preservando mudanças posteriores independentes. Repetir as provas de compatibilidade com uma cópia isolada do estado mais recente, conferir os checks e verificar o site e o identificador anterior `20270101-mentor-v51`. **Nunca restaurar JSON, limpar armazenamento, reinstalar o aplicativo, desfazer escolhas, repetir questões ou apagar histórico.** Interromper se a reversão exigir alterar fatos.
 
 Em bateria baixa ou com vínculo de cronômetro ativo, preservar a sessão e conectar o carregador antes de provar a troca de versão no aparelho. Na conferência física, aguardar sincronização, conferir totais ou avanço legítimo e a Semana, reabrir após cinco minutos e observar o próximo uso normal. Não registrar treino fictício. A prova isolada não substitui homologação física.
+
+## Candidata de incidência FGV — mentor-fgv1 (01/01/2027)
+
+**Candidata, não publicação.** Base oficial PR #47 `379c5f061559323c4def0cc6e9b57b0b8c7a8ecd`. [Triagem, fontes e limites](INCIDENCIA-FGV-20270101.md).
+
+| Área | Intervenção |
+| --- | --- |
+| index.html / fgvEvidence26, fgvBetter26, fgvFirst26 | Referência estática identificada; 216 chaves ativas. Comparação apenas na mesma amostra; nenhum percentual próprio criado. Ponderação de matérias, Wilson, riscos, retomadas, manutenção e duração dos blocos preservados. |
+| index.html / missingAccountingBase, adaptiveRank | 15 relações de precedência de Contabilidade, resolvidas apenas no pool automático; sem impedir início explícito, sem alterar etapas ou eventos. |
+| index.html / canonicalWeekFingerprint e syncBuild, sw.js | Atualização coordenada de shell; replanejamento derivado, sem fabricar fatos ou pendência. |
+| tests/fgv-secondary.test.cjs | Reconstituição dos testes v2 e contraprovas de fonte, pré-requisitos, orçamento e imutabilidade do histórico. O teste de preferência contábil muda intencionalmente conforme o Raio-X de Analista; mantém asserções de ausência de taxa, peso e cobertura invariáveis. |
+| Banco, dados e demais motores | Nenhuma migração, nenhuma escrita em produção. |
+
+**Bateria:** preservar todos os 671 testes oficiais da V5.1.1 e os testes novos, verificador da fonte, exemplo, 60 dias, 150 trajetórias, todos os testes Chromium, medições isoladas sob mesmas condições e limites 30/15/15 s, revisão real somente leitura, recuperação/retorno e checks PR/main/Pages. A RC1 original de 640 testes é distinta da base oficial de 671; não afirmar execução do arquivo original se indisponível.
+
+**Fallback de código:** enquanto candidata, manter o PR #47 em produção. Se houver publicação comprovada, retorno exclusivo do código para `379c5f061559323c4def0cc6e9b57b0b8c7a8ecd`; jamais restaurar JSON antigo, remover armazenamento ou repetir estudo. Para homologação física, conectar carregador se bateria baixa, preservar sessão em andamento, conferir sincronização, versão, cobertura, questões, tempo e Semana. As verificações desta candidata serão registradas conforme efetivamente aprovadas.
+
+Resultado local de 01/01/2027: 671/671 oficiais, 684/684 totais, Chromium integral, 150/150 trajetórias, 21/21 simulações, teste de retorno em cópia isolada e 5 rodadas de desempenho dentro dos limites originais. A base histórica de 633 testes foi executada literalmente em ambas as versões: 629/633 em cada, mesmas quatro falhas antigas já tratadas pela suíte oficial atual. Os sete testes exclusivos da RC1 antiga não puderam ser recuperados. Na validação local, mantendo a produção V5.1.1. Charles autorizou às 22h15 (BRT) utilizar a suíte oficial atual como critério, mantendo explícita a ausência dos sete testes RC1. Integrar apenas após os checks do PR e verificar a publicação. Fallback de código PR #47 (379c5f0). Detalhes em INCIDENCIA-FGV-20270101.md.
