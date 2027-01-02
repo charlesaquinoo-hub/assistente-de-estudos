@@ -10087,6 +10087,7 @@ function render(){
  else if(tab==='Edital e IA'){html=(welcome?'':progressSummary())+editalScreen()}
  else if(tab==='Acompanhamento'){html=followScreen()}
  else{html='<h1>Objetivos e ajustes</h1><section class="box settingsPlan">'+(welcome?'':objectiveControls())+btn('Novo objetivo','newPlan')+' '+btn('Ver exemplos opcionais','examples')+archivedPlans()+'</section>'+drivePanel()+(welcome?'':'<section class="box"><h2>Pesos do plano</h2><p>'+esc(p.ref)+'</p>'+btn('Revisar pesos','weights')+'</section>'+priorityPanel())+displayPreferences()+'<section class="box storageSummary"><h2>Cópia dos seus estudos</h2><p>Seu histórico é guardado neste aparelho. Exporte uma cópia para guardar ou restaurar em outro navegador.</p><div class="actions">'+btn('Exportar cópia','backup')+' '+btn('Restaurar cópia','restore')+' '+btn('Cópias automáticas','studyCheckpoints')+'</div><p id="checkpointStatus" role="status">'+esc(studyCheckpointMessage)+'</p><details class="advancedSettings"><summary>Detalhes do armazenamento</summary><p>'+esc(storageMode)+(storageBlocked?' · Gravação bloqueada. Confira a mensagem de armazenamento.':'')+'</p></details><input hidden type="file" accept=".json" id="file"></section>'}
+ if(tab==='Objetivos'&&!welcome&&state.declaredScores?.length)html+=declaredScorePanel(p);
  if(tab==='Hoje'&&Mentor.planLogs(p).some(l=>p.ids.includes(l.id))){
  const recent=Mentor.planLogs(p).filter(l=>p.ids.includes(l.id)).slice(-5).reverse();
  html+='<details><summary>Últimas sessões</summary>'+recent.map(l=>'<div class="row">'+esc(state.topics.find(t=>t.id===l.id).name)+'<small>'+new Date(l.time).toLocaleDateString('pt-BR')+' · '+l.ok+'/'+l.n+' · '+(l.fresh?'Inéditas':'Revisão')+'</small></div>').join('')+btn('Ver assuntos estudados','studiedTopics')+'</details>'
@@ -10308,11 +10309,11 @@ function scorePanel(p){
   rows.push('<div class="row"><div><strong>'+esc(t.subject)+' · '+l.ok+' de '+l.n+'</strong><br>'+esc(t.name)+
    '<br><small>'+esc(new Date(l.time).toLocaleString('pt-BR')+' · '+(l.origin==='cronometro'?'Cronômetro':l.origin==='manual'?'Atividade manual':'Registro antigo'))+'</small>'+
    (reason?'<p><b>Fora dos totais</b> · '+esc(reason)+'</p>':'')+
-   (error?'<p>'+esc([l.subject,l.topicName,l.sessionId].filter(Boolean).join(' · '))+'</p>':holds?.some(h=>h.declared)?'<small>Desfaça pelo painel da correção declarada.</small>':btn(holds?'Desfazer suspensão':'Suspender resultado','scoreReview',key))+
+   (error?'<p>'+esc([l.subject,l.topicName,l.sessionId].filter(Boolean).join(' · '))+'</p>':holds?.some(h=>h.declared)?'<small>Para desfazer, abra Correções declaradas em Objetivos e ajustes.</small>':btn(holds?'Desfazer suspensão':'Suspender resultado','scoreReview',key))+
    (history.length?'<details><summary>Histórico</summary>'+history.map(a=>'<p>'+esc(new Date(a.at).toLocaleString('pt-BR')+' · '+a.reason)+'</p>').join('')+'</details>':'')+'</div></div>')
  }
  const count=[...seen].filter(k=>held.has(k)||invalid.has(k)).length;
- return (state.declaredScores?.length?declaredScorePanel(p):'')+'<details data-scores><summary>Conferir lançamentos'+(count?' · '+count+' fora dos totais':'')+'</summary><p>Todos os períodos. Suspender preserva o original e o tempo estudado.</p>'+btn('Recuperar resultado de cópia','scoreRecovery')+rows.join('')+'</details>'
+ return '<details data-scores><summary>Conferir lançamentos'+(count?' · '+count+' fora dos totais':'')+'</summary><p>Todos os períodos. Suspender preserva o original e o tempo estudado.</p>'+btn('Recuperar resultado de cópia','scoreRecovery')+rows.join('')+'</details>'
 }
 async function reviewScore(key,reason){
  const previous=state,edit=driveEdit,l=state.logs.find(r=>scoreKey(r)===key);

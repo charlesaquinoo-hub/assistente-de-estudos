@@ -201,10 +201,12 @@ test('denominadores: 10/766 e 121/138 no Painel e Acompanhamento, sem somar prá
  assert.deepEqual(decode(r('JSON.stringify([alternate.correct,alternate.questions,alternate.total])')),[99,99,1]);
 });
 
-test('Painel recolhe as correções declaradas sem esconder o resumo, mudar projeção ou perder acesso ao desfazer',()=>{
+test('Correções fora do Painel, disponíveis nos ajustes sem mudar projeção ou perder acesso ao desfazer',()=>{
  const r=app();r('state.declaredScores=[bundle]');
  const before=r('JSON.stringify(state)'),rows=r('JSON.stringify(declaredScoreRows(p))');
  const html=r('declaredScorePanel(p)');
+ assert.doesNotMatch(r('scorePanel(p)'),/data-declared-scores/);
+ assert.match(r('scorePanel(p)'),/Objetivos e ajustes/);
  assert.match(html,/<details data-declared-scores><summary>Correções declaradas/);
  assert.doesNotMatch(html,/<details[^>]*\bopen\b[^>]*data-declared-scores/);
  assert.match(html,/27\/30/);
