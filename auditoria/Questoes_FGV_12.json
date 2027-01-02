@@ -1,0 +1,185 @@
+{
+  "format": "assistente-questoes-v1",
+  "questions": [
+    {
+      "subject": "Direito Tributário e Previdenciário",
+      "topic": "2.5.4. Relação Jurídica de Previdência Social.",
+      "prompt": "[Adaptada] Ao pedir o benefício, uma empregada percebe que o vínculo e os salários não constam dos registros previdenciários. De quem era a obrigação de informar esses dados no caso da prova?",
+      "options": [
+        "Do sindicato",
+        "Do empregador",
+        "Do banco pagador",
+        "Da empregada exclusivamente",
+        "Do conselho profissional"
+      ],
+      "correct": "B",
+      "sourceId": "adaptacao-v1-FGV RFB Auditor 2023 tarde tipo 1 Q22",
+      "explanation": "Cabe ao empregador comunicar o vínculo e as remunerações. Adaptada de FGV RFB Auditor 2023 tarde tipo 1 Q22. Original: https://conhecimento.fgv.br/sites/default/files/concursos/cns201-auditor-fiscal-da-receita-federal-do-brasil-afrfbcns201-tipo-1.pdf#page=8 · Gabarito: https://conhecimento.fgv.br/sites/default/files/concursos/serfb-gabarito-defintivo-auditor-_0.pdf"
+    },
+    {
+      "subject": "Direito Tributário e Previdenciário",
+      "topic": "2.8.6.1. Obrigações da empresa e demais contribuintes.",
+      "prompt": "[Adaptada] Um profissional afirma que pessoas físicas jamais se equiparam a empresas para fins previdenciários. Qual é a avaliação correta?",
+      "options": [
+        "Correto para qualquer pessoa física",
+        "Correto se houver empregados",
+        "A equiparação vale só para entes públicos",
+        "A equiparação depende exclusivamente da vontade do interessado",
+        "A lei admite equiparação em situações determinadas"
+      ],
+      "correct": "E",
+      "sourceId": "adaptacao-v1-FGV RFB Auditor 2023 tarde tipo 1 Q23",
+      "explanation": "A legislação previdenciária prevê hipóteses de equiparação da pessoa física à empresa. Adaptada de FGV RFB Auditor 2023 tarde tipo 1 Q23. Original: https://conhecimento.fgv.br/sites/default/files/concursos/cns201-auditor-fiscal-da-receita-federal-do-brasil-afrfbcns201-tipo-1.pdf#page=8 · Gabarito: https://conhecimento.fgv.br/sites/default/files/concursos/serfb-gabarito-defintivo-auditor-_0.pdf"
+    },
+    {
+      "subject": "Direito Tributário e Previdenciário",
+      "topic": "1.19. Processo Administrativo Fiscal (Decreto nº 70.235/1972).",
+      "prompt": "[Adaptada] Uma empresa contesta uma multa federal em recurso administrativo e ajuíza ação anulatória com o mesmo objeto. Qual efeito a banca considerou correto?",
+      "options": [
+        "Vale o primeiro julgamento definitivo",
+        "A ação é automaticamente inadmissível",
+        "O recurso administrativo tem preferência",
+        "Encerra-se a discussão administrativa do mesmo objeto",
+        "A multa é automaticamente cancelada"
+      ],
+      "correct": "D",
+      "sourceId": "adaptacao-v1-FGV RFB Auditor 2023 tarde tipo 1 Q32",
+      "explanation": "A opção pela via judicial afasta o prosseguimento administrativo da mesma discussão. Adaptada de FGV RFB Auditor 2023 tarde tipo 1 Q32. Original: https://conhecimento.fgv.br/sites/default/files/concursos/cns201-auditor-fiscal-da-receita-federal-do-brasil-afrfbcns201-tipo-1.pdf#page=10 · Gabarito: https://conhecimento.fgv.br/sites/default/files/concursos/serfb-gabarito-defintivo-auditor-_0.pdf"
+    },
+    {
+      "subject": "Legislação Tributária",
+      "topic": "1.4.4. Despesas dedutíveis e indedutíveis.",
+      "prompt": "[Adaptada] Uma empresa no lucro real quer deduzir a própria CSLL ao apurar o IRPJ. Como tratar essa parcela no caso examinado?",
+      "options": [
+        "Deduzir sempre",
+        "Deduzir metade",
+        "Deduzir no exercício seguinte",
+        "Não deduzir a CSLL na apuração do lucro real",
+        "Deduzir somente se a empresa for industrial"
+      ],
+      "correct": "D",
+      "sourceId": "adaptacao-v1-FGV RFB Auditor 2023 tarde tipo 1 Q36",
+      "explanation": "A destinação de parte do lucro ao pagamento da CSLL não autoriza a dedução pretendida. Adaptada de FGV RFB Auditor 2023 tarde tipo 1 Q36. Original: https://conhecimento.fgv.br/sites/default/files/concursos/cns201-auditor-fiscal-da-receita-federal-do-brasil-afrfbcns201-tipo-1.pdf#page=11 · Gabarito: https://conhecimento.fgv.br/sites/default/files/concursos/serfb-gabarito-defintivo-auditor-_0.pdf"
+    },
+    {
+      "subject": "Legislação Aduaneira",
+      "topic": "1.2. Locais e Recintos Alfandegados.",
+      "prompt": "[Adaptada] Em um entreposto alfandegado situado no interior do país, qual repartição exerce o controle indicado pela prova?",
+      "options": [
+        "Sempre a do porto de chegada",
+        "A repartição aduaneira com jurisdição sobre o recinto",
+        "A prefeitura do município de destino",
+        "A repartição do domicílio do comprador, obrigatoriamente",
+        "Nenhuma, pois o recinto está na zona secundária"
+      ],
+      "correct": "B",
+      "sourceId": "adaptacao-v1-FGV RFB Auditor 2023 tarde tipo 1 Q60",
+      "explanation": "O controle cabe à unidade com jurisdição sobre o local do recinto. Adaptada de FGV RFB Auditor 2023 tarde tipo 1 Q60. Original: https://conhecimento.fgv.br/sites/default/files/concursos/cns201-auditor-fiscal-da-receita-federal-do-brasil-afrfbcns201-tipo-1.pdf#page=15 · Gabarito: https://conhecimento.fgv.br/sites/default/files/concursos/serfb-gabarito-defintivo-auditor-_0.pdf"
+    },
+    {
+      "subject": "Direito Tributário e Previdenciário",
+      "topic": "1.14. Pagamento indevido, repetição do indébito e compensação.",
+      "prompt": "[Adaptada] O contribuinte pede em juízo apenas a declaração do direito de compensar créditos tributários. O que se pode afirmar sobre o interesse processual?",
+      "options": [
+        "É indispensável pedir condenação em dinheiro",
+        "A legitimidade é dispensável",
+        "Pode haver interesse em obter somente a declaração da relação jurídica",
+        "Toda ação declaratória é vedada em matéria tributária",
+        "A declaração substitui automaticamente a conferência dos valores"
+      ],
+      "correct": "C",
+      "sourceId": "adaptacao-v1-FGV SEF MG Tributação 2023 tarde tipo 1 Q12",
+      "explanation": "Uma pretensão declaratória pode atender ao requisito de interesse processual. Adaptada de FGV SEF MG Tributação 2023 tarde tipo 1 Q12. Original: https://conhecimento.fgv.br/sites/default/files/concursos/auditor_fiscal_da_receita_estadual_tributacaocns003_tipo_1.pdf#page=6 · Gabarito: https://conhecimento.fgv.br/sites/default/files/concursos/sefazmg2022_gabarito_definitivo_atualizado_28.02.2023.pdf#page=1"
+    },
+    {
+      "subject": "Direito Tributário e Previdenciário",
+      "topic": "1.13.3. Lançamento.",
+      "prompt": "[Adaptada] Após declaração de IRPF, o Fisco comprova omissão de honorários no prazo de homologação. Como proceder segundo o caso da FGV?",
+      "options": [
+        "Esperar exclusivamente a retificação espontânea",
+        "Desconsiderar rendas omitidas",
+        "Esperar obrigatoriamente o fim do prazo",
+        "Efetuar revisão de ofício dentro do prazo aplicável",
+        "Pedir autorização do contribuinte para revisar"
+      ],
+      "correct": "D",
+      "sourceId": "adaptacao-v1-FGV SEF MG Tributação 2023 tarde tipo 1 Q32",
+      "explanation": "A omissão comprovada permite a atuação de ofício no prazo. Adaptada de FGV SEF MG Tributação 2023 tarde tipo 1 Q32. Original: https://conhecimento.fgv.br/sites/default/files/concursos/auditor_fiscal_da_receita_estadual_tributacaocns003_tipo_1.pdf#page=10 · Gabarito: https://conhecimento.fgv.br/sites/default/files/concursos/sefazmg2022_gabarito_definitivo_atualizado_28.02.2023.pdf#page=1"
+    },
+    {
+      "subject": "Direito Tributário e Previdenciário",
+      "topic": "1.13.4.1. Modalidades.",
+      "prompt": "[Adaptada] Uma empresa discute um tributo e deposita judicialmente o montante integral em dinheiro. Qual o efeito imediato sobre a exigibilidade?",
+      "options": [
+        "Suspensão",
+        "Extinção por remissão",
+        "Decadência",
+        "Conversão automática em renda",
+        "Exclusão por isenção"
+      ],
+      "correct": "A",
+      "sourceId": "adaptacao-v1-FGV SEF MG Tributação 2023 tarde tipo 1 Q39",
+      "explanation": "O depósito integral em dinheiro suspende a exigibilidade. A consignação em pagamento tem pressupostos próprios. Adaptada de FGV SEF MG Tributação 2023 tarde tipo 1 Q39. Original: https://conhecimento.fgv.br/sites/default/files/concursos/auditor_fiscal_da_receita_estadual_tributacaocns003_tipo_1.pdf#page=11 · Gabarito: https://conhecimento.fgv.br/sites/default/files/concursos/sefazmg2022_gabarito_definitivo_atualizado_28.02.2023.pdf#page=1"
+    },
+    {
+      "subject": "Contabilidade Geral",
+      "topic": "1. Estrutura Conceitual para Elaboração e Divulgação de Relatório Contábil-Financeiro aprovado pelo Conselho Federal de Contabilidade (Normas Brasileiras de Contabilidade – Técnicas Gerais (NBC TG)).",
+      "prompt": "[Adaptada] Ao decidir entre capital físico e financeiro na estrutura conceitual, qual critério deve orientar a entidade?",
+      "options": [
+        "Quantidade de filiais",
+        "Tamanho da diretoria",
+        "Prazo dos empréstimos",
+        "Necessidades dos usuários das demonstrações",
+        "Valor do caixa no encerramento"
+      ],
+      "correct": "D",
+      "sourceId": "adaptacao-v1-FGV CFC 2/2024 Contabilidade (não fiscal) tipo 1 Q15",
+      "explanation": "O conceito de capital deve atender às necessidades informacionais dos usuários. Adaptada de FGV CFC 2/2024 Contabilidade (não fiscal) tipo 1 Q15. Original: https://conhecimento.fgv.br/sites/default/files/concursos/cfc20242t01_0.pdf#page=6 · Gabarito: https://conhecimento.fgv.br/sites/default/files/concursos/cfc-2024_02-exame-de-suficiencia-gabarito-definitivo.pdf"
+    },
+    {
+      "subject": "Contabilidade Geral",
+      "topic": "9. Despesas antecipadas e receitas antecipadas.",
+      "prompt": "[Adaptada] Uma loja pagou R$ 180 mil em 1º de maio por 36 meses de aluguel, sem reajuste. Pelo regime de competência, qual parcela a apropriar após os próximos 12 meses em 31 de dezembro do segundo ano do contrato?",
+      "options": [
+        "R$ 60 mil",
+        "R$ 20 mil",
+        "R$ 80 mil",
+        "R$ 40 mil",
+        "R$ 100 mil"
+      ],
+      "correct": "B",
+      "sourceId": "adaptacao-v1-FGV CFC 2/2024 Contabilidade (não fiscal) tipo 1 Q22",
+      "explanation": "Após 20 meses, restam 16 parcelas de R$ 5 mil. Quatro excedem os 12 meses seguintes, totalizando R$ 20 mil. Adaptada de FGV CFC 2/2024 Contabilidade (não fiscal) tipo 1 Q22. Original: https://conhecimento.fgv.br/sites/default/files/concursos/cfc20242t01_0.pdf#page=7 · Gabarito: https://conhecimento.fgv.br/sites/default/files/concursos/cfc-2024_02-exame-de-suficiencia-gabarito-definitivo.pdf"
+    },
+    {
+      "subject": "Contabilidade Geral",
+      "topic": "10. Folha de pagamentos: cálculos, tratamento de encargos e contabilização.",
+      "prompt": "[Adaptada] A folha bruta é R$ 500 mil e o único desconto é IRRF de R$ 120 mil. Qual lançamento reconhece a folha antes do pagamento?",
+      "options": [
+        "Débito em salários de 380 mil e crédito em caixa de 380 mil",
+        "Débito em despesa de 620 mil e crédito em salários de 620 mil",
+        "Débito em despesa de 500 mil e créditos em IRRF a recolher de 120 mil e salários a pagar de 380 mil",
+        "Débito em caixa de 500 mil e crédito em receitas de 500 mil",
+        "Débito em salários de 120 mil e crédito em IRRF de 120 mil"
+      ],
+      "correct": "C",
+      "sourceId": "adaptacao-v1-FGV CFC 2/2024 Contabilidade (não fiscal) tipo 1 Q23",
+      "explanation": "A despesa é bruta. O imposto retido e o líquido devido ao pessoal são obrigações distintas. Adaptada de FGV CFC 2/2024 Contabilidade (não fiscal) tipo 1 Q23. Original: https://conhecimento.fgv.br/sites/default/files/concursos/cfc20242t01_0.pdf#page=8 · Gabarito: https://conhecimento.fgv.br/sites/default/files/concursos/cfc-2024_02-exame-de-suficiencia-gabarito-definitivo.pdf"
+    },
+    {
+      "subject": "Contabilidade Geral",
+      "topic": "1.5. Passivos: conceitos, estrutura, classificações, contas, processos de avaliação, registros contábeis e evidenciações.",
+      "prompt": "[Adaptada] Em balanço que separa circulante e não circulante, qual destas obrigações não se apresenta como passivo circulante?",
+      "options": [
+        "Imposto de renda diferido",
+        "Salários vencíveis no mês seguinte",
+        "Fornecedor a pagar em 30 dias no ciclo normal",
+        "Aluguel vencido a pagar imediatamente",
+        "Empréstimo vencível amanhã sem direito de diferimento"
+      ],
+      "correct": "A",
+      "sourceId": "adaptacao-v1-FGV CFC 2/2024 Contabilidade (não fiscal) tipo 1 Q24",
+      "explanation": "O passivo fiscal diferido é classificado como não circulante. Adaptada de FGV CFC 2/2024 Contabilidade (não fiscal) tipo 1 Q24. Original: https://conhecimento.fgv.br/sites/default/files/concursos/cfc20242t01_0.pdf#page=8 · Gabarito: https://conhecimento.fgv.br/sites/default/files/concursos/cfc-2024_02-exame-de-suficiencia-gabarito-definitivo.pdf"
+    }
+  ]
+}

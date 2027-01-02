@@ -27,7 +27,7 @@ test('FGV • Analista antes de Auditor e amostra própria antes de referência 
  assert.ok(r(`pair=[a,b];p.incidence={[a.id]:{value:10,source:'FGV ATRFB 2023',scope:'materia',priority:1}};refresh();top()===a.id`))
 });
 test('FGV • sem promoção de fonte avulsa de outra banca nem transferência para um filho',()=>{
- const r=fixture();assert.ok(r(`var other=list.find(t=>t.name.startsWith('1.2. '));pair=[a,other];p.incidence={[other.id]:{value:98,source:'CEBRASPE Auditor Fiscal',priority:1}};refresh(); top()===a.id&& !fgvEvidence26.has('Legislação Tributária|10.3.9. Fiscalização.')`))
+ const r=fixture();assert.ok(r(`var other=list.find(t=>t.name.startsWith('1.3. '));if(fgvEvidence26.has(other.group+'|'+other.name))throw Error('Controle com fonte FGV');pair=[a,other];p.incidence={[other.id]:{value:98,source:'CEBRASPE Auditor Fiscal',priority:1}};refresh(); top()===a.id&& !fgvEvidence26.has('Legislação Tributária|10.3.9. Fiscalização.')`))
 });
 test('FGV • mantém prioridade explícita, pré-requisito, risco e retomada',()=>{
  for(const cmd of ["p.incidence={[a.id]:{priority:2}};refresh()","p.incidence={[b.id]:{prerequisites:[a.name]}};refresh()","ctx.balance.rows.get(a.group).risk=true","p.stages={[a.id]:1};refresh()","p.priorityConfig.mode='original';refresh()"]){
@@ -79,4 +79,79 @@ test('FGV • dependências sem ciclos e catálogo literal sem multiplicar amost
 
 test('FGV • hierarquia sem comparação entre amostras distintas nem desconto arbitrário',()=>{
  const r=fixture();assert.ok(r(`!fgvBetter26([0,'a','A',9999,2],[0,'b','B',1,2])&&fgvBetter26([0,'a','A',9999,2],[0,'b','A',1,2])&&fgvBetter26([0,'a','A',1,2],[0,'b','B',9999,1])&&fgvBetter26([1,'prova Analista'],[0,'b','B',9999,2])`))
+});
+test('Contabilidade • base pendente continua visível mesmo com oferta ou tempo, sem gravação',()=>{
+ const r=fixture();
+ assert.ok(r(`var ca=items.filter(t=>t.group==='Contabilidade Geral'),pat=ca.find(t=>t.name.startsWith('1.1. ')),conta=ca.find(t=>t.name.startsWith('3. ')),slot={distribution:'Alternância',min:60};
+ p.stages={[pat.id]:1};p.focusHistory=[{id:pat.id,ms:3600000,date:'2027-01-01',ended:+d}];var snap=JSON.stringify([state,slot]);
+ accountingOfferNote26(conta,slot,p).includes(pat.name)&&JSON.stringify([state,slot])===snap`));
+ assert.ok(r(`p.stages[pat.id]=2;accountingOfferNote26(conta,slot,p)==='Alternância'`));
+});
+test('Contabilidade • base ausente avisa, não bloqueia e não duplica o motivo',()=>{
+ const r=fixture();assert.ok(r(`var ca=items.filter(t=>t.group==='Contabilidade Geral'),pat=ca.find(t=>t.name.startsWith('1.1. ')),conta=ca.find(t=>t.name.startsWith('3. ')),slot={distribution:'Base de Contabilidade antes de 14.1 · Base de Contabilidade antes de 2'};
+ var once=accountingOfferNote26(pat,slot,p)==='Base de Contabilidade antes de 14.1';delete p.edital.bindings[pat.id];
+ once&&accountingOfferNote26(conta,slot,p).includes('Confira a base 1.1')&&accountingOfferNote26(conta,{...slot,done:true},p)===slot.distribution`))
+});
+test('Recintos • Q60 altera a Semana sem converter referência em percentual nem alterar histórico',()=>{
+ const r=fixture();assert.ok(r(`var rec=list.find(t=>t.name.startsWith('1.2. '));pair=[a,rec];
+ p.capacity={minutes:Array(7).fill(240),block:60,auto:false};p.stages=Object.fromEntries(items.filter(t=>!pair.includes(t)).map(t=>[t.id,2]));refresh();
+ var snapshot=JSON.stringify(state),first=makeWeek(d)[0].slots[0];
+ first.id===rec.id&&first.distribution.includes('Q60')&&ctx.entries.get(rec.id).inc===null&&snapshot===JSON.stringify(state)`))
+});
+test('Recintos • mesma dupla com referência FGV e sem ela, CEBRASPE não decide',()=>{
+ const r=fixture();assert.ok(r(`var rec=list.find(t=>t.name.startsWith('1.2. '));pair=[a,rec];p.incidence={[rec.id]:{value:98,source:'CEBRASPE Auditor Fiscal',priority:1}};refresh();var withRef=top();fgvEvidence26.delete(rec.group+'|'+rec.name);refresh();withRef===rec.id&&top()===a.id`))
+});
+test('Doze questões distintas • CFC abaixo das fiscais e ausência de taxa inferida',()=>{
+ const r=fixture();assert.ok(r(`var plus=[...fgvEvidence26.values()].filter(v=>v[1].includes('tipo 1 Q')),cf=plus.filter(v=>v[4]===-1);
+ plus.length===12&&new Set(plus.map(v=>v[1])).size===12&&plus.every(v=>v[0]===0&&!v[2]&&!v[3])&&cf.length===4&&cf.every(v=>fgvBetter26([0,'fiscal'],v)&&!fgvBetter26(v,[0,'fiscal'])&&fgvBetter26(v,null))`))
+});
+test('FGV • 244 vínculos consultáveis e 12 adaptações no fluxo de importação, sem duplicação',()=>{
+ const r=fixture(),bank=fs.readFileSync(path.join(__dirname,'../auditoria/Questoes_FGV_12.json'),'utf8');
+ const s=JSON.parse(r(`var before27=JSON.stringify(state),batch27=${bank},opts27={five:true,reserved:false,quizOnly:false},pre27=previewMockBulk(batch27,opts27);
+ JSON.stringify({bad:pre27.rejected,count:pre27.accepted.length,again:Simulados.previewImport(batch27,studyItems(),pre27.accepted,opts27).accepted.length,ok:pre27.accepted.every((q,i)=>!q.mockReserve&&!q.quizOnly&&q.answers[0]===batch27.questions[i].options['ABCDE'.indexOf(batch27.questions[i].correct)]),rows:items.filter(t=>rxNote27(t,p).includes('Percentual do tema')).length,stable:before27===JSON.stringify(state)})`));
+ assert.deepEqual(s,{bad:[],count:12,again:0,ok:true,rows:244,stable:true})
+});
+
+function dreFixture(){
+ const r=fixture();r(`var ca=items.filter(t=>t.group==='Contabilidade Geral'),pick=n=>ca.find(t=>t.name.startsWith(n+'. ')),dre=pick('14.2'),ant=pick('9'),ap=pick('13'),base=pick('4');
+ pair=[ant,dre];p.stages={[base.id]:2};refresh()`);return r
+}
+test('Grupos • DRE vence antecipações na Semana por 5,83% contra 1,67%, sem gravar incidência',()=>{
+ const r=dreFixture();assert.ok(r(`var snap27=JSON.stringify(state),id27=top(),why=ctx.distributionReasons.get(id27);
+ id27===dre.id&&why.includes('Referência do grupo')&&why.includes('5,83%')&&why.includes('120')&&pair.every(t=>ctx.entries.get(t.id).inc===null)&&snap27===JSON.stringify(state)`));
+ assert.ok(r(`p.capacity={minutes:Array(7).fill(240),block:60,auto:false};p.stages=Object.fromEntries(items.filter(t=>!pair.includes(t)).map(t=>[t.id,2]));var before27=JSON.stringify(state),w27=makeWeek(d);w27[0].slots[0].id===dre.id&&before27===JSON.stringify(state)`));
+});
+test('Grupos • uma unidade de quatro membros e um único percentual, sem extrapolar entre tabelas',()=>{
+ const r=dreFixture();assert.ok(r(`var four=rxUnits27.find(u=>u[0]==='Contabilidade Geral#G3+4+5/J4+5'),all27=rxUnits27.flatMap(u=>u[5]);
+ four[5].length===4&&four[3]===667&&four[5].every(k=>rxMembers27.get(k)===four)&&rxUnits27.length===31&&new Set(all27).size===all27.length&&all27.filter(k=>!fgvEvidence26.has(k)).length===49&&fgvEvidence26.size===228&&all27.every(k=>items.filter(t=>t.group+'|'+t.name===k).length===1)&&!fgvBetter26(rxUnitRef27(four),rxUnitRef27(rxUnits27.find(u=>u[0]==='Português#10')))`))
+});
+test('Grupos • contato real ou projetado em apuração retira o bônus de DRE e contato antigo expira',()=>{
+ const r=dreFixture();assert.ok(r(`p.focusHistory=[{id:ap.id,date:'2026-12-15',ended:+d-17*86400000,ms:3600000}];refresh();top()===ant.id`));
+ assert.ok(r(`p.focusHistory=[{id:ap.id,date:'2026-11-12',ended:+d-50*86400000,ms:3600000}];refresh();top()===dre.id`));
+ assert.ok(r(`var backup27=JSON.stringify(state);ctx.projectContact({id:ap.id,min:60},dayKey(d),+d);top()===ant.id&&backup27===JSON.stringify(state)`))
+});
+test('Grupos • risco, prioridade manual, retomada, incidência própria e base pendente protegidos',()=>{
+ const r=dreFixture();
+ assert.ok(r(`ctx.balance.rows.get(dre.group).risk=true;top()===ant.id`));
+ assert.ok(r(`refresh();adaptiveRank(pair,null,null,60,ctx,[ant.id])[0].id===ant.id`));
+ assert.ok(r(`p.incidence={[ant.id]:{priority:2}};refresh();top()===ant.id`));
+ assert.ok(r(`p.incidence={[ant.id]:{value:12,priority:1,source:'FGV ATRFB 2023',scope:'materia'}};refresh();top()===ant.id`));
+ assert.ok(r(`p.incidence={};p.stages={};pair=[dre,base];refresh();top()===base.id`))
+});
+test('Grupos • uma ocorrência direta continua acima da unidade e grupo misto de linguagens fica fora',()=>{
+ const r=dreFixture();assert.ok(r(`pair=[dre,pick('14.1')];top()===pair[1].id&&!rxUnits27.some(u=>u[0]==='Fluência em Dados#5')&&rxUnits27.every(u=>u[3]>0)`))
+});
+
+test('Novidades • 37 entradas confirmadas no programa, inclusive matérias menores, sem criar taxa',()=>{
+ const r=fixture();assert.ok(r(`var novos27=[...ctx.entries.values()].filter(e=>e.novelty),pol27=novos27.find(e=>e.t.name.includes('647/2026'));
+ novos27.length===37&&novos27.every(e=>e.earlyNovelty)&&pol27.inc===null&&novos27.some(e=>e.t.name.includes('225/2026'))&&novos27.some(e=>e.t.name.includes('Remessa Conforme'))&&novos27.some(e=>e.t.name.includes('Microsoft Fabric'))&&items.some(t=>!ctx.entries.get(t.id).novelty&&ctx.entries.get(t.id).inc===null)`));
+ assert.ok(r(`p.focusHistory=[{id:pol27.t.id,ms:900000,ended:+d-86400000,date:'2026-12-31'}];refresh();ctx.entries.get(pol27.t.id).noveltySeen&&!ctx.entries.get(pol27.t.id).earlyNovelty`))
+});
+test('Novidades • primeira semana de 4h oferece LC e política de IA, sem repetir reserva, nem fabricar estudo',()=>{
+ const r=fixture();assert.ok(r(`var snapN=JSON.stringify(state),cfgN={minutes:Array(7).fill(240),block:60,auto:false},weekN=makeWeek(d,[],null,{cfg:cfgN}),
+ novelSlots=s=>s.distribution?.includes('Novo no edital'), diagN=weekN.flatMap(day=>day.slots.filter(novelSlots));
+ weekN.every(day=>day.slots.filter(novelSlots).length<=1&&day.slots.reduce((s,t)=>s+t.min,0)===240)&&diagN.length===new Set(diagN.map(s=>s.id)).size&&diagN.every(s=>s.min===15)&&['647/2026','225/2026'].every(x=>diagN.some(s=>ctx.entries.get(s.id).t.name.includes(x)))&&snapN===JSON.stringify(state)&&JSON.stringify(weekN)===JSON.stringify(makeWeek(d,[],null,{cfg:cfgN}))`))
+});
+test('Novidades • agenda de trinta minutos mantém dias inteiros e no máximo uma substituição curta',()=>{
+ const r=fixture();assert.ok(r(`var daysN=makeWeek(d,[],null,{cfg:{minutes:Array(7).fill(30),block:30,auto:false}});daysN.every(day=>day.slots.reduce((m,s)=>m+s.min,0)===30)&&daysN.flatMap(day=>day.slots.filter(s=>s.distribution?.includes('primeiro contato em bloco curto'))).length===1`))
 });
