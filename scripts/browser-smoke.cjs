@@ -925,6 +925,8 @@ async function run(){
  await checkIndependentGoal(origin);
  const desktop=await startContext(origin,{width:1365,height:900}),{page,context}=desktop;
  assert.equal(await page.locator('h1').innerText(),'Painel de desempenho');
+ assert.ok(await page.locator('.metric-rhythm').isVisible());
+ assert.match(await page.locator('.metric-rhythm').innerText(),/Seu recorde: 0 dias seguidos/);
  assert.equal(await page.evaluate(()=>state.cards.length),4415);
  checks.push('boot real + migração de 4.415 cartões fictícios para IndexedDB');
 
@@ -984,6 +986,10 @@ async function run(){
  await context.close();
 
  const mobile=await startContext(origin,{width:390,height:844});
+ assert.ok(await mobile.page.locator('.metric-rhythm').isVisible());
+ assert.match(await mobile.page.locator('.metric-rhythm').innerText(),/Seu recorde: 0 dias seguidos/);
+ assert.ok(await mobile.page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2));
+ checks.push('Painel em desktop e celular: sequência, recorde e layout sem rolagem horizontal');
  const labels=await mobile.page.locator('.studyMobileNav button').evaluateAll(nodes=>nodes.map(n=>n.dataset.act==='navMore'?'Mais':n.dataset.id));
  assert.deepEqual(labels,['Painel','Hoje','Flashcards','Praticar','Mais']);
  await navigate(mobile.page,'Assuntos',true);await mobile.page.locator('#topicSearch').fill('sintaxe');

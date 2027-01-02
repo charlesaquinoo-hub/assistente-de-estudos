@@ -39,6 +39,11 @@ test('Drive transport and replacement unchanged; only derived Week worker routin
  // Assessments add one optional validator and dispatch. Studied-contact display
  // adds four exact fragments; every other byte remains bound to the original hash.
  const contactView=source=>source
+  // Normalize only the exact read-only UI relocation, collapsed attribute and help text; keep the original digest for every other byte.
+  .replace("<details data-declared-scores>","<details open data-declared-scores>")
+  .replace(" if(tab==='Objetivos'&&!welcome&&state.declaredScores?.length)html+=declaredScorePanel(p);\n","")
+  .replace("return '<details data-scores>","return (state.declaredScores?.length?declaredScorePanel(p):'')+'<details data-scores>")
+  .replace("Para desfazer, abra Correções declaradas em Objetivos e ajustes.","Desfaça pelo painel da correção declarada.")
   .replace("topics=()=>{\n const p=plan(),included=new Set(p.ids),local=p.own?new Set(p.localIds||[]):null;\n return state.topics.filter(t=>included.has(t.id)).map(t=>p.edital?.bindings?.[t.id]?{...t,...p.edital.bindings[t.id]}:local&&!local.has(t.id)?{...t,inc:null,source:'Sem referência de incidência para este objetivo'}:t)\n}","topics=()=>state.topics.filter(t=>plan().ids.includes(t.id)).map(t=>plan().edital?.bindings?.[t.id]?{...t,...plan().edital.bindings[t.id]}:plan().own&&!(plan().localIds||[]).includes(t.id)?{...t,inc:null,source:'Sem referência de incidência para este objetivo'}:t)")
   .replace(",contacted=studiedContactIds(p);",";")
   .replace("const visible=t=>!studied||studiedTopic(t.id,practiced,contacted)","const visible=t=>!studied||practiced.has(t.id)||stage(t.id,practiced)>0")
